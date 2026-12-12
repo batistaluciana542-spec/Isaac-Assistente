@@ -44,12 +44,28 @@ async function fetchPages(results){
  }catch{}
  return out;
 }
+function relevantWords(question){
+ return [...new Set(String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().match(/[a-z0-9]{4,}/g)||[])]
+   .filter(w=>!["para","como","qual","quais","quando","onde","quem","porque","sobre","falar","fala","pode","meu","minha"].includes(w));
+}
+function relevanceScore(text,question){
+ const ws=relevantWords(question),n=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ return ws.reduce((s,w)=>s+(n.includes(w)?1:0),0);
+}
 async function fallbackKnowledge(question){
  const out=[];
  try{
-  const u="https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent(question)+"&gsrnamespace=0&gsrlimit=5&prop=extracts&exintro=1&explaintext=1&format=json&origin=*";
+  const u="https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent(question)+"&gsrnamespace=0&gsrlimit=8&prop=extracts&exintro=1&explaintext=1&format=json&origin=*";
   const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/2.0"},signal:AbortSignal.timeout(7000)});
-  if(r.ok){const d=await r.json();for(const p of Object.values(d.query?.pages||{})){if(p.extract)out.push({title:p.title,url:"https://pt.wikipedia.org/wiki/"+encodeURIComponent(p.title.replace(/ /g,"_")),content:p.extract,snippet:p.extract.slice(0,500)});}}
+  if(r.ok){
+   const d=await r.json();
+   for(const p of Object.values(d.query?.pages||{})){
+    if(!p.extract)continue;
+    const score=relevanceScore((p.title||"")+" "+p.extract,question);
+    if(score>=1)out.push({title:p.title,url:"https://pt.wikipedia.org/wiki/"+encodeURIComponent(p.title.replace(/ /g,"_")),content:p.extract,snippet:p.extract.slice(0,500),_score:score});
+   }
+   out.sort((a,b)=>b._score-a._score);
+  }
  }catch{}
  return out;
 }
@@ -67,7 +83,12 @@ function synthesizeResearch(question,r,tool){
   const top=r.sources.slice(0,5);
   const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>80);
   const qn=question.toLowerCase();
-  const answerBits=usable.slice(0,3).map((s,i)=>{const txt=(s.content||s.snippet||"").replace(/\s+/g," ").trim();return txt.slice(0,520)}).filter(Boolean);
+  const answerBits=usable.slice(0,3).map(s=>{
+   const txt=(s.content||s.snippet||"").replace(/\s+/g," ").trim();
+   const sentences=txt.split(/(?<=[.!?])\s+/).filter(Boolean);
+   const relevant=sentences.filter(sentence=>relevanceScore(sentence,question)>0);
+   return (relevant.length?relevant:sentences).slice(0,3).join(" ").slice(0,700);
+  }).filter(Boolean);
   if(answerBits.length){
    lines.push(answerBits.join(" "));
   } else lines.push("Encontrei fontes relacionadas, mas elas não forneceram texto suficiente para montar uma resposta confiável.");
