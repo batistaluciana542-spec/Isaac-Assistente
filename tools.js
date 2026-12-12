@@ -45,7 +45,13 @@ function convert(value,from,to){
 }
 export function runTools(question){
   const q=String(question||"").trim(), n=q.replace(",",".");
-  const calcMatch=n.match(/(?:quanto é|quanto e|calcule|calcular|resolva|resultado de)\s+([0-9+\-*/%^().\s]+)$/i);
+  const spoken=n
+    .replace(/\b(vezes|multiplicado por)\b/gi,"*")
+    .replace(/\b(dividido por)\b/gi,"/")
+    .replace(/\bmais\b/gi,"+")
+    .replace(/\bmenos\b/gi,"-")
+    .replace(/\bporcento\b/gi,"%");
+  const calcMatch=spoken.match(/(?:quanto é|quanto e|calcule|calcular|resolva|resultado de)\s+([0-9+\-*/%^().\s]+)$/i) || spoken.match(/^\s*([0-9]+\s*[+\-*/%^]\s*[0-9+\-*/%^().\s]*)$/i);
   if(calcMatch){try{return {type:"calculator",result:calculate(calcMatch[1]),detail:calcMatch[1]}}catch{}}
   const conv=q.match(/(-?\d+(?:[.,]\d+)?)\s*(km|m|metros?|cm|mm|kg|g|gramas?|lb|libras?|celsius|fahrenheit|°c|°f)\s*(?:para|em|to)\s*(km|m|metros?|cm|mm|kg|g|gramas?|lb|libras?|celsius|fahrenheit|°c|°f)/i);
   if(conv){try{return {type:"conversion",result:convert(Number(conv[1].replace(",",".")),conv[2].replace("°",""),conv[3].replace("°","")),detail:conv[0]}}catch{}}
@@ -57,7 +63,7 @@ export function runTools(question){
 }
 export function formatToolResult(tool){
   if(!tool)return "";
-  if(tool.type==="calculator")return "Cálculo próprio do Isaac: "+tool.detail+" = "+tool.result;
+  if(tool.type==="calculator")return "O resultado é "+tool.result+".";
   if(tool.type==="conversion")return "Conversão calculada pelo Isaac: "+tool.detail+" = "+tool.result;
   if(tool.type==="percentChange")return "Variação calculada pelo Isaac: "+(tool.result===null?"indefinida":tool.result.toFixed(2)+"%");
   if(tool.type==="statistics"){const r=tool.result;return "Estatísticas calculadas pelo Isaac: quantidade="+r.count+", soma="+r.sum+", média="+r.mean+", mediana="+r.median+", mínimo="+r.min+", máximo="+r.max;}
