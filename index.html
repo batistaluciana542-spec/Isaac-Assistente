@@ -494,9 +494,9 @@
                 ctx.globalCompositeOperation = 'lighter';
 
                 const rings = [
-                    { rx: r * 1.48, ry: r * 0.44, rot: 0.35 + Math.sin(t * 0.25) * 0.12, speed: 0.65, color: '60, 195, 240', alpha: 0.22 },
-                    { rx: r * 1.72, ry: r * 0.52, rot: -0.58 + Math.cos(t * 0.2) * 0.14, speed: -0.45, color: '175, 75, 235', alpha: 0.18 },
-                    { rx: r * 1.28, ry: r * 0.38, rot: 1.15 + Math.sin(t * 0.3) * 0.1, speed: 0.85, color: '235, 175, 85', alpha: 0.16 }
+                    { rx: r * 1.48, ry: r * 0.44, rot: 0.35 + Math.sin(t * 0.55) * 0.22, speed: 1.65, color: '60, 195, 240', alpha: 0.30 },
+                    { rx: r * 1.72, ry: r * 0.52, rot: -0.58 + Math.cos(t * 0.42) * 0.24, speed: -1.20, color: '175, 75, 235', alpha: 0.26 },
+                    { rx: r * 1.28, ry: r * 0.38, rot: 1.15 + Math.sin(t * 0.70) * 0.18, speed: 2.05, color: '235, 175, 85', alpha: 0.24 }
                 ];
 
                 for (let i = 0; i < rings.length; i++) {
@@ -775,12 +775,14 @@
 
                 // Posição da íris e pupila baseada no olhar com paralaxe 3D e encurtamento de perspectiva
                 const maxOffset = r * 0.42;
-                const irisX = centerX + eye.lookX * maxOffset;
-                const irisY = centerY + eye.lookY * maxOffset;
+                const activeLookX = eye.lookX + Math.sin(t * 0.82) * 0.10 + Math.sin(t * 1.47 + 1.2) * 0.045;
+                const activeLookY = eye.lookY + Math.cos(t * 0.68 + 0.7) * 0.075 + Math.sin(t * 1.13) * 0.035;
+                const irisX = centerX + activeLookX * maxOffset;
+                const irisY = centerY + activeLookY * maxOffset;
                 const irisR = r * 0.64;
 
-                const gazeMag = Math.min(1, Math.hypot(eye.lookX, eye.lookY) / 0.52);
-                const gazeAngle = Math.atan2(eye.lookY, eye.lookX);
+                const gazeMag = Math.min(1, Math.hypot(activeLookX, activeLookY) / 0.52);
+                const gazeAngle = Math.atan2(activeLookY, activeLookX);
                 const foreshorten = 1 - gazeMag * gazeMag * 0.16;
 
                 // Desenho da íris vibrante com perspectiva esférica
@@ -799,8 +801,8 @@
                 ctx.restore();
 
                 // Paralaxe profunda da pupila
-                const pupilX = irisX + eye.lookX * (r * 0.045);
-                const pupilY = irisY + eye.lookY * (r * 0.045);
+                const pupilX = irisX + activeLookX * (r * 0.045);
+                const pupilY = irisY + activeLookY * (r * 0.045);
                 const pupilR = irisR * eye.pupilScale;
 
                 // Anel de plasma intenso ao redor da pupila
@@ -837,8 +839,8 @@
 
                 // Reflexos especulares nítidos na superfície externa da córnea
                 ctx.globalCompositeOperation = 'lighter';
-                const catch1X = centerX - r * 0.28 + eye.lookX * maxOffset * 0.24;
-                const catch1Y = centerY - r * 0.28 + eye.lookY * maxOffset * 0.24;
+                const catch1X = centerX - r * 0.28 + activeLookX * maxOffset * 0.24;
+                const catch1Y = centerY - r * 0.28 + activeLookY * maxOffset * 0.24;
                 ctx.save();
                 ctx.translate(catch1X, catch1Y);
                 ctx.rotate(-Math.PI * 0.25);
@@ -848,8 +850,8 @@
                 ctx.fill();
                 ctx.restore();
 
-                const catch2X = centerX + r * 0.27 + eye.lookX * maxOffset * 0.20;
-                const catch2Y = centerY + r * 0.25 + eye.lookY * maxOffset * 0.20;
+                const catch2X = centerX + r * 0.27 + activeLookX * maxOffset * 0.20;
+                const catch2Y = centerY + r * 0.25 + activeLookY * maxOffset * 0.20;
                 ctx.beginPath();
                 ctx.arc(catch2X, catch2Y, r * 0.055, 0, Math.PI * 2);
                 ctx.fillStyle = 'rgba(145, 235, 255, 0.68)';
