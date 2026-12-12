@@ -62,14 +62,16 @@ async function handleChat(b){
  const memory=await memoryPromise,decision=decide(q,memory),tool=runTools(q);
  const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);
  const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
- const explicitResearch=/pesquise|pesquisar|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar/i.test(q);
+ const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
  let r={queries:[],sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
- if(explicitResearch||(!tool&&decision.kind==="question")){searched=true;r=await research(q);}
- let answer=buildLocalAnswer(q,memory);
+ const researchMode=explicitResearch||decision.kind==="research";
+ const researchQuestion=b.location&&b.location.city?`${q} ${b.location.city} ${b.location.region||""}`.trim():q;
+ if(researchMode||(!tool&&decision.kind==="question")){searched=true;r=await research(researchQuestion);}
+ let answer=researchMode?synthesizeResearch(q,r,tool):buildLocalAnswer(q,memory);
  if(!answer)answer=synthesizeResearch(q,r,tool);
- if(conversationContext.length && !/^Olá\.|^Aprendi e guardei:/.test(answer)){
-  const recalled=conversationContext.slice(0,5).map(x=>x.content).join(" | ").slice(0,1800);
-  answer += "\n\nContexto recuperado da conversa: "+recalled;
+ if(asksHistory&&conversationContext.length){
+  const recalled=conversationContext.slice(0,8).map(x=>`${x.role}: ${x.content}`).join(" | ").slice(0,2200);
+  answer += "\n\nHistórico recuperado: "+recalled;
  }
  const updated=learnFromExchange(memory,q,answer,0);memoryPromise=Promise.resolve(updated);saveMemory(updated);
  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:tool?.type||null}});
