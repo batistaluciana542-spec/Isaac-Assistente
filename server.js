@@ -16,6 +16,16 @@ function json(res,status,data){res.writeHead(status,{"Content-Type":"application
 async function readBody(req){let raw="";for await(const c of req)raw+=c;if(raw.length>1000000)throw Error("Mensagem muito grande.");return raw?JSON.parse(raw):{};}
 function clean(s){return sanitizeWebText(String(s||"")).replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;/g,"'");}
 
+async function locationName(location){
+ if(!location||!Number.isFinite(Number(location.lat))||!Number.isFinite(Number(location.lon)))return "";
+ try{
+  const u="https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+encodeURIComponent(location.lat)+"&lon="+encodeURIComponent(location.lon)+"&zoom=10&addressdetails=1";
+  const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/2.0"},signal:AbortSignal.timeout(5000)});
+  if(!r.ok)return "";
+  const d=await r.json(),a=d.address||{};
+  return [a.city,a.town,a.municipality,a.village,a.state].filter(Boolean).slice(0,2).join(" ");
+ }catch{return ""}
+}
 async function searchWeb(query){
  const q=encodeURIComponent(query),targets=["https://html.duckduckgo.com/html/?q="+q,"https://www.google.com/search?q="+q+"&hl=pt-BR"];
  let html="";
@@ -65,7 +75,8 @@ async function handleChat(b){
  const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
  let r={queries:[],sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
  const researchMode=explicitResearch||decision.kind==="research";
- const researchQuestion=b.location&&b.location.city?`${q} ${b.location.city} ${b.location.region||""}`.trim():q;
+ const place=b.location?.city?`${b.location.city} ${b.location.region||""}`.trim():await locationName(b.location);
+ const researchQuestion=place?`${q} ${place}`.trim():q;
  if(researchMode||(!tool&&decision.kind==="question")){searched=true;r=await research(researchQuestion);}
  let answer=researchMode?synthesizeResearch(q,r,tool):buildLocalAnswer(q,memory);
  if(!answer)answer=synthesizeResearch(q,r,tool);
