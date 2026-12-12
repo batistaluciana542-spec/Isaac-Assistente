@@ -1,7 +1,26 @@
 const STOP=new Set(["a","o","e","de","do","da","dos","das","em","no","na","nos","nas","um","uma","que","para","por","com","sem","sobre","como","qual","quais","quando","onde","quem","é","ser","ao","aos","às","as","os","se","ou","mais","menos","muito","hoje","agora","me","te","eu","voce","você"]);
 export function normalize(s){return String(s||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();}
 export function words(s){return[...new Set(normalize(s).match(/[a-z0-9]{3,}/g)||[])].filter(x=>!STOP.has(x));}
-export function buildQueries(question){const w=words(question),base=question.trim(),q=[base];if(w.length>2)q.push(w.slice(0,14).join(" "));if(/por que|porque|motivo|raz[aã]o/i.test(question))q.push(base+" explicação causa fonte confiável");if(/o que|oque|significa/i.test(question))q.push(base+" definição");if(/como|funciona/i.test(question))q.push(base+" como funciona explicação");if(/quem/i.test(question))q.push(base+" quem biografia");if(/quando|ano|data/i.test(question))q.push(base+" data ano fonte");if(/onde|local/i.test(question))q.push(base+" localização");if(/preço|preco|valor|quanto custa/i.test(question))q.push(base+" preço atual fonte oficial");if(/notícia|noticia|hoje|agora|atual|recente|últim|ultim/i.test(question))q.push(base+" notícias recentes");if(/compar|melhor|versus|vs\\b/i.test(question))q.push(base+" comparação");if(/estatística|estatistica|dados|número|numero|percent|crescimento|queda/i.test(question))q.push(base+" estatísticas dados oficiais");return[...new Set(q)].slice(0,9);}
+export function extractMainTerms(question){
+ const raw=String(question||"").trim();
+ const qualifiers=[];
+ if(/por que|porque|motivo|raz[aã]o/i.test(raw))qualifiers.push("causa");
+ else if(/o que|oque|significa|defini[cç][aã]o/i.test(raw))qualifiers.push("definição");
+ else if(/como|funciona|maneira/i.test(raw))qualifiers.push("como funciona");
+ else if(/quem/i.test(raw))qualifiers.push("quem");
+ else if(/quando|ano|data/i.test(raw))qualifiers.push("data");
+ else if(/onde|localiza[cç][aã]o/i.test(raw))qualifiers.push("localização");
+ if(/pre[cç]o|preco|valor|quanto custa/i.test(raw))qualifiers.push("preço atual");
+ if(/not[ií]cia|hoje|agora|atual|recente|[uú]ltim/i.test(raw))qualifiers.push("atual");
+ if(/compar|melhor|versus|vs\\b/i.test(raw))qualifiers.push("comparação");
+ const main=words(raw).slice(0,12);
+ const numbers=(normalize(raw).match(/\\b\\d+(?:[.,]\\d+)?(?:%|kg|g|km|m|cm|h|horas?|anos?|reais?)?\\b/g)||[]);
+ return [...new Set([...main,...numbers,...qualifiers])].slice(0,16);
+}
+export function buildSearchQuery(question){
+ return extractMainTerms(question).join(" ").trim();
+}
+export function buildQueries(question){const w=words(question),base=question.trim(),q=[buildSearchQuery(question)||base];if(w.length>2)q.push(w.slice(0,14).join(" "));if(/por que|porque|motivo|raz[aã]o/i.test(question))q.push(base+" explicação causa fonte confiável");if(/o que|oque|significa/i.test(question))q.push(base+" definição");if(/como|funciona/i.test(question))q.push(base+" como funciona explicação");if(/quem/i.test(question))q.push(base+" quem biografia");if(/quando|ano|data/i.test(question))q.push(base+" data ano fonte");if(/onde|local/i.test(question))q.push(base+" localização");if(/preço|preco|valor|quanto custa/i.test(question))q.push(base+" preço atual fonte oficial");if(/notícia|noticia|hoje|agora|atual|recente|últim|ultim/i.test(question))q.push(base+" notícias recentes");if(/compar|melhor|versus|vs\\b/i.test(question))q.push(base+" comparação");if(/estatística|estatistica|dados|número|numero|percent|crescimento|queda/i.test(question))q.push(base+" estatísticas dados oficiais");return[...new Set(q)].slice(0,9);}
 export function scoreSource(item,question){const text=normalize((item.title||"")+" "+(item.snippet||"")+" "+question),q=words(question);let score=0;for(const x of q)if(text.includes(x))score+=2;try{const host=new URL(item.url).hostname.replace(/^www\\./,"");if(/gov\\.br$|edu\\.br$|ibge\\.gov\\.br$|bcb\\.gov\\.br$|ipea\\.gov\\.br$/.test(host))score+=14;if(/reuters\\.com$|apnews\\.com$|bbc\\.com$|bbc\\.co\\.uk$|agenciabrasil\\.ebc\\.com\\.br$/.test(host))score+=7;if(/wikipedia\\.org$/.test(host))score+=2;}catch{}if(/login|signup|cookie|javascript|shopping|pinterest/i.test(text))score-=3;return score;}
 export function rankSources(items,question){const seen=new Set();return items.map(x=>({...x,_score:scoreSource(x,question)})).filter(x=>{try{const u=new URL(x.url),key=u.hostname+u.pathname;if(seen.has(key))return false;seen.add(key);return true}catch{return true}}).sort((a,b)=>b._score-a._score).slice(0,15);}
 function toNumber(s){let x=String(s).replace(/R\\$|%/g,"").trim();if(/milh[aã]o|milh[oõ]es/i.test(x))return parseFloat(x.replace(/[^0-9,.-]/g,"").replace(".","").replace(",","."))*1000000;if(/mil\\b/i.test(x))return parseFloat(x.replace(/[^0-9,.-]/g,"").replace(",","."))*1000;x=x.replace(/\\./g,"").replace(",",".");const n=parseFloat(x.replace(/[^0-9.-]/g,""));return Number.isFinite(n)?n:null;}
