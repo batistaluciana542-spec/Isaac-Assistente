@@ -5,6 +5,7 @@ import path from "node:path";
 import { URL } from "node:url";
 import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
+import { runPrimorisAction, primorisStats } from "./primoris-capabilities.js";
 import { loadMemory, saveMemory } from "./memory.js";
 import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer } from "./brain.js";
 import { addMessage, searchConversation, recentConversation, conversationStats } from "./conversation.js";
@@ -122,7 +123,7 @@ async function research(question){
  if(!usable.length)usable=await fallbackKnowledge(question);
  if(!usable.length)usable=unique;
  const r=buildResearchContext(question,usable);
- r.queries=queries;r.searchQuery=searchQuery;
+ r.queries=queries;r.searchQuery=queries.join(" ");
  if(r.sources.length<2){
   const wiki=await fallbackKnowledge(question);
   if(wiki.length){
@@ -158,12 +159,14 @@ function synthesizeResearch(question,r,tool){
  return lines.join("\n\n");
 }
 let memoryPromise=loadMemory();
-async function handleChat(b){
+async function handleChat(b, progress=()=>{}){
  const rawQuestion=String(b.question||"").trim();if(!rawQuestion)throw Error("Escreva uma pergunta.");
+ progress("recebendo","Recebendo sua solicitação");
  const sessionId=String(b.sessionId||"default");
  const candidates=Array.isArray(b.candidates)?b.candidates.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5):[];
  const q=candidates[0]||rawQuestion;
  const quality=inputQuality(q);
+ progress("analisando","Analisando a solicitação");
  await addMessage({sessionId,role:"user",content:rawQuestion});
  if(!quality.ok){
   const answer="Não consegui entender bem o que foi dito. Tente falar novamente um pouco mais devagar.";
@@ -171,10 +174,13 @@ async function handleChat(b){
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"unknown",questionType:"open",subject:"",entities:[],tool:null,learning:{},queries:[],sources:[],analysis:{totalSources:0}};
  }
  const memory=await memoryPromise;
+ progress("memoria","Consultando memória local");
  let tool=null;
+ progress("ferramentas","Verificando ferramentas e cálculos");
  for(const candidate of candidates.length?candidates:[q]){tool=runTools(candidate);if(tool)break;}
 
  if(tool){
+  progress("executando","Executando ferramenta: "+tool.type);
   const answer=formatToolResult(tool);
   const updated=learnFromExchange(memory,rawQuestion,answer,1);
   memoryPromise=Promise.resolve(updated);saveMemory(updated);
@@ -182,7 +188,19 @@ async function handleChat(b){
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"math",questionType:"calculation",subject:"",entities:[],tool:{type:tool.type,result:tool.result},learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
  }
 
+ progress("primoris","Verificando capacidades PRIMORIS");
+ const primorisAction=await runPrimorisAction(rawQuestion);
+ if(primorisAction){
+  progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
+  const answer=primorisAction.answer||"";
+  const updated=learnFromExchange(memory,rawQuestion,answer,1);
+  memoryPromise=Promise.resolve(updated);saveMemory(updated);
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type}});
+  return {answer,provider:"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:"",entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
+
  const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|que eu te conte|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);
+ progress("contexto","Recuperando contexto da conversa");
  const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
  const analysis=analyzeQuestion(q,conversationContext);
  const decision=decide(q,memory,conversationContext);
@@ -195,24 +213,102 @@ async function handleChat(b){
  const interpreted=analysis.resolvedQuestion||q;
  const researchQuestion=place?(interpreted+" "+place).trim():interpreted;
  let r={queries:[],searchQuery:"",sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
- if(researchMode){searched=true;r=await research(researchQuestion);}
+ if(researchMode){
+  searched=true;
+  progress("pesquisando","Pesquisando informações na web");
+  r=await research(researchQuestion);
+  progress("sintetizando","Organizando as informações encontradas");
+ } else {
+  progress("raciocinando","Construindo a resposta com o conhecimento local");
+ }
  let answer=memoryIntent?buildLocalAnswer(q,memory):researchMode?synthesizeResearch(researchQuestion,r,null):buildLocalAnswer(q,memory);
  if(!answer)answer=researchMode?synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
  if(memoryIntent&&conversationContext.length){
   const recalled=conversationContext.slice(0,8).map(x=>x.role+": "+x.content).join(" | ").slice(0,2200);
   answer += "\n\nHistórico recuperado: "+recalled;
  }
+ progress("finalizando","Finalizando resposta");
  const updated=learnFromExchange(memory,rawQuestion,answer,0);memoryPromise=Promise.resolve(updated);saveMemory(updated);
  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:null}});
  return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},searchQuery:r.searchQuery||"",queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
+// =====================================================
+// VOZ DO PRIMORIS: TTS ElevenLabs
+// Mantém a mesma configuração de voz usada pelo PRIMORIS,
+// sem copiar chaves para o cliente.
+// =====================================================
+async function primorisTTS(text){
+ const apiKey=process.env.ELEVENLABS_API_KEY;
+ if(!apiKey)throw Object.assign(new Error("ELEVENLABS_API_KEY não está configurada no servidor."),{status:503,code:"elevenlabs_not_configured"});
+ const cleanText=String(text||"").replace(/\\s+/g," ").trim();
+ if(!cleanText)throw Object.assign(new Error("Texto para voz vazio."),{status:400,code:"text_required"});
+ if(cleanText.length>4000)throw Object.assign(new Error("Texto para voz muito longo."),{status:400,code:"text_too_long"});
+ const voiceId=process.env.ELEVENLABS_VOICE_ID||"JBFqnCBsd6RMkjVDRZzb";
+ const modelId=process.env.ELEVENLABS_MODEL||"eleven_flash_v2_5";
+ const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format=mp3_44100_128",{
+  method:"POST",
+  headers:{"xi-api-key":apiKey,"Content-Type":"application/json","Accept":"audio/mpeg"},
+  body:JSON.stringify({
+   text:cleanText,
+   model_id:modelId,
+   language_code:"pt",
+   voice_settings:{stability:0.5,similarity_boost:0.75,style:0.15,use_speaker_boost:true}
+  })
+ });
+ const raw=await response.arrayBuffer();
+ if(!response.ok){
+  let detail="ElevenLabs respondeu com erro HTTP "+response.status+".";
+  try{
+   const j=JSON.parse(Buffer.from(raw).toString("utf8"));
+   detail=j?.detail?.message||j?.detail||j?.message||detail;
+  }catch{}
+  throw Object.assign(new Error(detail),{status:response.status,code:"elevenlabs_error"});
+ }
+ return Buffer.from(raw);
+}
+
 http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
  try{
   const u=new URL(req.url,"http://localhost");
   if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true});
+  if(u.pathname==="/api/primoris/status"&&req.method==="GET")return json(res,200,{ok:true,layer:"PRIMORIS local",stats:await primorisStats()});
   if(u.pathname==="/api/search"&&req.method==="GET"){const q=u.searchParams.get("q")?.trim();if(!q)return json(res,400,{error:"Informe uma pesquisa."});const r=await research(q);return json(res,200,{query:q,searchQuery:r.searchQuery||"",queries:r.queries,analysis:r.analysis,results:r.sources.map(s=>({title:s.title,url:s.url,score:s._score}))});}
+  if(u.pathname==="/api/tts"&&req.method==="POST"){
+   try{
+    const b=await readBody(req);
+    const audio=await primorisTTS(b.text);
+    res.writeHead(200,{"Content-Type":"audio/mpeg","Cache-Control":"no-store","Access-Control-Allow-Origin":"*"});
+    res.end(audio);
+   }catch(e){
+    const status=Number(e?.status)||502;
+    return json(res,status,{error:e?.code||"elevenlabs_error",details:e?.message||"Falha no serviço de voz."});
+   }
+  }
   if(u.pathname==="/api/chat"&&req.method==="POST")return json(res,200,await handleChat(await readBody(req)));
+  if(u.pathname==="/api/chat/stream"&&req.method==="POST"){
+   const b=await readBody(req);
+   res.writeHead(200,{
+    "Content-Type":"text/event-stream; charset=utf-8",
+    "Cache-Control":"no-cache, no-store, must-revalidate",
+    "Connection":"keep-alive",
+    "Access-Control-Allow-Origin":"*",
+    "Access-Control-Allow-Headers":"Content-Type",
+    "Access-Control-Allow-Methods":"GET,POST,OPTIONS",
+    "X-Accel-Buffering":"no"
+   });
+   const send=(event,data)=>res.write("event: "+event+"\\ndata: "+JSON.stringify(data)+"\\n\\n");
+   send("status",{state:"recebendo",message:"Recebendo sua solicitação"});
+   try{
+    const result=await handleChat(b,(state,message)=>send("status",{state,message}));
+    send("done",result);
+   }catch(e){
+    send("error",{error:e.message||"Erro interno."});
+   }finally{
+    res.end();
+   }
+   return;
+  }
   if(u.pathname==="/api/feedback"&&req.method==="POST"){const b=await readBody(req),q=String(b.question||"").trim(),score=Number(b.score);if(!q||![1,-1].includes(score))return json(res,400,{error:"Feedback inválido."});const memory=await memoryPromise,example=memory.examples.find(x=>x.input===q);if(example)example.score=Math.max(-10,Math.min(10,(example.score||0)+score));memory.stats=memory.stats||{seen:0,positive:0,negative:0};if(score>0)memory.stats.positive++;else memory.stats.negative++;memoryPromise=Promise.resolve(memory);saveMemory(memory);return json(res,200,{ok:true});}
   if(u.pathname==="/api/memory"&&req.method==="GET"){const m=await memoryPromise;return json(res,200,{facts:m.facts,learnedExamples:m.examples.length,stats:m.stats,conversation:await conversationStats()});}
   if(u.pathname==="/api/conversation"&&req.method==="GET"){const sessionId=u.searchParams.get("sessionId")||"default",q=u.searchParams.get("q")?.trim(),all=u.searchParams.get("all")==="1";if(q)return json(res,200,{sessionId,allSessions:all,results:await searchConversation(q,{sessionId,limit:50,allSessions:all})});return json(res,200,{sessionId,allSessions:all,messages:await recentConversation(sessionId,100,{allSessions:all})});}
