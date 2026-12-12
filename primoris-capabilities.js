@@ -1,0 +1,228 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+
+const FILE=process.env.ISAAC_PRIMORIS_FILE||path.join(process.cwd(),"isaac-primoris-data.json");
+
+const DEFAULT={
+  version:1,
+  profile:{name:"Anthony"},
+  finances:{opening:0,transactions:[]},
+  tasks:[],
+  reminders:[],
+  studies:[],
+  opportunities:[],
+  events:[],
+  notes:[],
+  notifications:[]
+};
+
+let dbPromise=null;
+let saveQueue=Promise.resolve();
+
+function cloneDefault(){return structuredClone(DEFAULT);}
+
+async function load(){
+  try{
+    const raw=JSON.parse(await fs.readFile(FILE,"utf8"));
+    return {
+      ...cloneDefault(),
+      ...raw,
+      finances:{...DEFAULT.finances,...(raw.finances||{}),transactions:Array.isArray(raw.finances?.transactions)?raw.finances.transactions:[]},
+      tasks:Array.isArray(raw.tasks)?raw.tasks:[],
+      reminders:Array.isArray(raw.reminders)?raw.reminders:[],
+      studies:Array.isArray(raw.studies)?raw.studies:[],
+      opportunities:Array.isArray(raw.opportunities)?raw.opportunities:[],
+      events:Array.isArray(raw.events)?raw.events:[],
+      notes:Array.isArray(raw.notes)?raw.notes:[],
+      notifications:Array.isArray(raw.notifications)?raw.notifications:[]
+    };
+  }catch{return cloneDefault();}
+}
+
+async function getDB(){
+  if(!dbPromise)dbPromise=load();
+  return dbPromise;
+}
+
+function save(db){
+  saveQueue=saveQueue.then(async()=>{
+    const tmp=FILE+".tmp";
+    await fs.writeFile(tmp,JSON.stringify(db,null,2),"utf8");
+    await fs.rename(tmp,FILE);
+  }).catch(()=>{});
+  return saveQueue;
+}
+
+function normalize(s){
+  return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+}
+
+function money(v){
+  return Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+}
+
+function parseAmount(text){
+  const m=String(text||"").match(/(?:r\$\s*)?(-?\d+(?:[.,]\d+)?)/i);
+  return m?Number(m[1].replace(",",".")):null;
+}
+
+function dateText(text){
+  const n=normalize(text);
+  const now=new Date();
+  if(/\bhoje\b/.test(n))return now.toISOString().slice(0,10);
+  if(/\bamanha\b/.test(n)){now.setDate(now.getDate()+1);return now.toISOString().slice(0,10);}
+  const m=String(text||"").match(/\b(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?\b/);
+  if(m){
+    let y=m[3]?Number(m[3]):now.getFullYear();
+    if(y<100)y+=2000;
+    return y+"-"+String(Number(m[2])).padStart(2,"0")+"-"+String(Number(m[1])).padStart(2,"0");
+  }
+  return null;
+}
+
+function timeText(text){
+  const m=String(text||"").match(/\b([01]?\d|2[0-3])(?:[:h]([0-5]\d))?\s*(?:h(?:oras?)?)?\b/i);
+  return m?String(Number(m[1])).padStart(2,"0")+":"+String(Number(m[2]||0)).padStart(2,"0"):null;
+}
+
+function titleAfter(text,patterns){
+  for(const re of patterns){
+    const m=String(text||"").match(re);
+    if(m?.[1])return m[1].trim().replace(/[.!?]+$/,"");
+  }
+  return "";
+}
+
+function addNotification(db,title,message,type="assistant"){
+  db.notifications.unshift({id:randomUUID(),title,message,type,read:false,createdAt:new Date().toISOString()});
+  db.notifications=db.notifications.slice(0,50);
+}
+
+function financeBalance(f){
+  return Number(f.opening||0)+f.transactions.reduce((s,x)=>s+(x.type==="entrada"?Number(x.amount||0):x.type==="gasto"||x.type==="pagamento"?-Number(x.amount||0):0),0);
+}
+
+function financeDebt(f){
+  return Math.max(0,f.transactions.reduce((s,x)=>s+(x.type==="divida"?Number(x.amount||0):x.type==="pagamento"?-Number(x.amount||0):0),0));
+}
+
+function detectAction(q){
+  const n=normalize(q);
+
+  if(/\b(?:saldo|quanto tenho|quanto eu tenho|minhas financas|minhas finanças|resumo financeiro)\b/.test(n))
+    return {type:"finance_summary"};
+
+  if(/\b(?:entrada|recebi|ganhei|recebimento)\b/.test(n)&&parseAmount(q)>0)
+    return {type:"finance",financeType:"entrada",amount:parseAmount(q),title:q};
+
+  if(/\b(?:gasto|gastei|despesa|paguei)\b/.test(n)&&parseAmount(q)>0)
+    return {type:"finance",financeType:"gasto",amount:parseAmount(q),title:q};
+
+  if(/\b(?:divida|dívida|devo)\b/.test(n)&&parseAmount(q)>0)
+    return {type:"finance",financeType:"divida",amount:parseAmount(q),title:q};
+
+  if(/\b(?:crie|criar|adicione|adicionar|registre|registrar|salve|salvar)\b/.test(n)&&/\boportunidade/.test(n))
+    return {type:"opportunity",title:titleAfter(q,[/oportunidade(?:\s+para|\s+de|\s+sobre)?\s+(.+)$/i,/oportunidade.*?[:\-]\s*(.+)$/i])||q};
+
+  if(/\b(?:crie|criar|adicione|adicionar|registre|registrar|monte|montar)\b/.test(n)&&/\b(?:estudo|estudar|sessao de estudo|sessão de estudo)\b/.test(n))
+    return {type:"study",title:titleAfter(q,[/estudo(?:\s+de|\s+sobre|\s+em)?\s+(.+?)(?:\s+(?:por|durante)\s+\d+\s*minutos?)?$/i,/estudar\s+(.+)$/i])||q};
+
+  if(/\b(?:lembrete|lembrar)\b/.test(n))
+    return {type:"reminder",title:titleAfter(q,[/lembrete(?:\s+de)?\s+(.+?)(?:\s+(?:hoje|amanha|amanhã|\d{1,2}[\/-]\d{1,2}))?$/i,/lembrar(?:\s+de)?\s+(.+?)(?:\s+(?:hoje|amanha|amanhã))?$/i])||q,date:dateText(q),time:timeText(q)};
+
+  if(/\b(?:compromisso|evento|agenda)\b/.test(n)&&/\b(?:marque|marcar|crie|criar|adicione|adicionar|registre|registrar)\b/.test(n))
+    return {type:"event",title:titleAfter(q,[/(?:compromisso|evento)\s+(?:de|para|com)?\s*(.+?)(?:\s+(?:hoje|amanha|amanhã|\d{1,2}[\/-]\d{1,2}))?$/i])||q,date:dateText(q),time:timeText(q)};
+
+  if(/\b(?:crie|criar|adicione|adicionar|registre|registrar)\b/.test(n)&&/\b(?:tarefa|task)\b/.test(n))
+    return {type:"task",title:titleAfter(q,[/(?:tarefa|task)\s+(?:de|para)?\s*(.+?)(?:\s+(?:hoje|amanha|amanhã))?$/i])||q,date:dateText(q),time:timeText(q)};
+
+  if(/\b(?:anote|anotar|guarde|guardar|memorize|lembre)\b/.test(n))
+    return {type:"note",title:q.replace(/^(?:anote|anotar|guarde|guardar|memorize|lembre)\s*/i,"").trim()||q};
+
+  return null;
+}
+
+export async function runPrimorisAction(question){
+  const q=String(question||"").trim();
+  if(!q)return null;
+  const action=detectAction(q);
+  if(!action)return null;
+
+  const db=await getDB();
+
+  if(action.type==="finance_summary"){
+    const balance=financeBalance(db.finances);
+    const debt=financeDebt(db.finances);
+    const income=db.finances.transactions.filter(x=>x.type==="entrada").reduce((s,x)=>s+Number(x.amount||0),0);
+    const spent=db.finances.transactions.filter(x=>x.type==="gasto").reduce((s,x)=>s+Number(x.amount||0),0);
+    return {type:"finance_summary",result:{balance,income,spent,debt},answer:"Resumo financeiro: saldo "+money(balance)+", entradas "+money(income)+", gastos "+money(spent)+" e dívidas "+money(debt)+"."};
+  }
+
+  if(action.type==="finance"){
+    const description=String(action.title||"Movimentação registrada pelo Isaac").trim();
+    db.finances.transactions.push({id:randomUUID(),description,type:action.financeType,amount:Number(action.amount),category:"Outros",date:new Date().toISOString().slice(0,10),source:"isaac"});
+    addNotification(db,"Finanças atualizadas",description+" · "+money(action.amount),"finance");
+    await save(db);
+    const label=action.financeType==="entrada"?"Entrada":"Gasto";
+    return {type:"finance",result:action,answer:label+" de "+money(action.amount)+" registrada no PRIMORIS."};
+  }
+
+  if(action.type==="task"||action.type==="reminder"){
+    const title=String(action.title||"").trim();
+    if(!title)return {type:action.type,answer:"Qual é o título da tarefa?"};
+    const item={id:randomUUID(),title,date:action.date||null,dueTime:action.time||null,done:false,priority:"media",createdAt:new Date().toISOString(),source:"isaac"};
+    db.tasks.push(item);
+    if(action.type==="reminder")db.reminders.push({...item});
+    addNotification(db,action.type==="reminder"?"Lembrete criado":"Tarefa criada",title,action.type);
+    await save(db);
+    return {type:action.type,result:item,answer:(action.type==="reminder"?"Lembrete":"Tarefa")+" “"+title+"” registrado no PRIMORIS."};
+  }
+
+  if(action.type==="study"){
+    const title=String(action.title||"").trim();
+    db.studies.push({id:randomUUID(),title,kind:"matéria",minutes:0,date:action.date||new Date().toISOString().slice(0,10),notes:"",createdAt:new Date().toISOString(),source:"isaac"});
+    await save(db);
+    return {type:"study",result:{title},answer:"Estudo “"+title+"” salvo no PRIMORIS."};
+  }
+
+  if(action.type==="opportunity"){
+    const title=String(action.title||"").trim();
+    db.opportunities.push({id:randomUUID(),title,link:"",notes:"",date:new Date().toISOString(),source:"isaac"});
+    await save(db);
+    return {type:"opportunity",result:{title},answer:"Oportunidade “"+title+"” salva no PRIMORIS."};
+  }
+
+  if(action.type==="event"){
+    const title=String(action.title||"").trim();
+    const item={id:randomUUID(),title,date:action.date||null,time:action.time||null,description:"",createdAt:new Date().toISOString(),source:"isaac"};
+    db.events.push(item);
+    addNotification(db,"Compromisso registrado",title, "event");
+    await save(db);
+    return {type:"event",result:item,answer:action.date&&action.time?"Compromisso “"+title+"” registrado para "+action.date+" às "+action.time+".":"Compromisso “"+title+"” registrado no PRIMORIS."};
+  }
+
+  if(action.type==="note"){
+    const title=String(action.title||"").trim();
+    db.notes.push({id:randomUUID(),text:title,createdAt:new Date().toISOString(),source:"isaac"});
+    await save(db);
+    return {type:"note",result:{text:title},answer:"Anotação salva na memória do PRIMORIS."};
+  }
+
+  return null;
+}
+
+export async function primorisStats(){
+  const db=await getDB();
+  return {
+    finances:db.finances.transactions.length,
+    tasks:db.tasks.length,
+    reminders:db.reminders.length,
+    studies:db.studies.length,
+    opportunities:db.opportunities.length,
+    events:db.events.length,
+    notes:db.notes.length,
+    notifications:db.notifications.filter(x=>!x.read).length,
+    balance:financeBalance(db.finances)
+  };
+}
