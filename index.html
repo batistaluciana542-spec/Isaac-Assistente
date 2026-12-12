@@ -1046,9 +1046,9 @@
                 setIsaacState('pensando');
 
                 try {
-                    const response = await fetch('/api/chat', {
+                    const response = await fetch('/api/chat/stream', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
                         body: JSON.stringify({
                             question,
                             candidates,
@@ -1057,17 +1057,82 @@
                         })
                     });
 
-                    const data = await response.json();
-                    if (!response.ok) throw new Error(data.error || 'Erro no servidor.');
-
-                    const action = data?.tool?.type;
-                    if (action) {
-                        setIsaacState('executando');
-                        await new Promise(r => setTimeout(r, 180));
+                    if (!response.ok || !response.body) {
+                        const fallback = await fetch('/api/chat', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                question,
+                                candidates,
+                                sessionId,
+                                location: userLocation
+                            })
+                        });
+                        const fallbackData = await fallback.json();
+                        if (!fallback.ok) throw new Error(fallbackData.error || 'Erro no servidor.');
+                        thinking = false;
+                        speak(fallbackData.answer || 'Não consegui encontrar uma resposta.');
+                        return;
                     }
 
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder();
+                    let buffer = '';
+                    let finalData = null;
+
+                    function applyStatus(status) {
+                        const state = String(status?.state || '');
+                        const message = String(status?.message || '');
+                        if (state === 'recebendo' || state === 'analisando' || state === 'raciocinando') {
+                            setIsaacState('pensando');
+                        } else if (state === 'memoria' || state === 'contexto') {
+                            setIsaacState('pensando');
+                        } else if (state === 'pesquisando' || state === 'sintetizando') {
+                            setIsaacState('pesquisando');
+                        } else if (state === 'ferramentas' || state === 'primoris' || state === 'executando') {
+                            setIsaacState('executando');
+                        } else if (state === 'finalizando') {
+                            setIsaacState('pensando');
+                        }
+                        // Guarda o texto exato da etapa para o subtítulo visual.
+                        if (message) window.isaacActivityMessage = message;
+                    }
+
+                    function processSseChunk(chunk) {
+                        buffer += chunk;
+                        const blocks = buffer.split(/\\n\\n/);
+                        buffer = blocks.pop() || '';
+
+                        for (const block of blocks) {
+                            const dataLine = block.split(/\\n/).find(line => line.startsWith('data:'));
+                            if (!dataLine) continue;
+                            const raw = dataLine.slice(5).trim();
+                            if (!raw) continue;
+                            try {
+                                const data = JSON.parse(raw);
+                                if (block.startsWith('event: status')) applyStatus(data);
+                                else if (block.startsWith('event: done')) finalData = data;
+                                else if (block.startsWith('event: error')) throw new Error(data.error || 'Erro no servidor.');
+                            } catch (e) {
+                                if (e instanceof Error && e.message && !String(e.message).includes('Unexpected token')) throw e;
+                            }
+                        }
+                    }
+
+                    while (true) {
+                        const { value, done } = await reader.read();
+                        if (value) processSseChunk(decoder.decode(value, { stream: !done }));
+                        if (done) break;
+                    }
+                    if (buffer.trim()) processSseChunk('\\n\\n');
+
+                    if (!finalData) throw new Error('O servidor encerrou o fluxo sem enviar a resposta final.');
+
+                    const action = finalData?.tool?.type;
+                    if (action) setIsaacState('executando');
+
                     thinking = false;
-                    speak(data.answer || 'Não consegui encontrar uma resposta.');
+                    speak(finalData.answer || 'Não consegui encontrar uma resposta.');
                 } catch (error) {
                     thinking = false;
                     speak('Não consegui responder agora. ' + error.message);
