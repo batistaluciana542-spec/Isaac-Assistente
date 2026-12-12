@@ -101,8 +101,8 @@ http.createServer(async(req,res)=>{
   if(u.pathname==="/api/search"&&req.method==="GET"){const q=u.searchParams.get("q")?.trim();if(!q)return json(res,400,{error:"Informe uma pesquisa."});const r=await research(q);return json(res,200,{query:q,queries:r.queries,analysis:r.analysis,results:r.sources.map(s=>({title:s.title,url:s.url,score:s._score}))});}
   if(u.pathname==="/api/chat"&&req.method==="POST"){
    const b=await readBody(req),q=String(b.question||"").trim();if(!q)return json(res,400,{error:"Escreva uma pergunta."});
-   const r=b.search===false?{queries:[],sources:[],analysis:{totalSources:0,numbers:[],years:[],percentages:[],hasTables:false},sourceText:""}:await research(q);
-   const a=await generateAnswer(q,b.history||[],r);
+   const r=b.search===false?{queries:[],sources:[],analysis:{totalSources:0,numbers:[],numericValues:[],years:[],percentages:[],hasTables:false,numericTrend:"indefinida"},conflicts:[],followups:[],sourceText:""}:await research(q);
+   if(r.followups?.length && r.sources.length<3){ const extra=[]; for(const fq of r.followups){ const z=await searchWeb(fq); extra.push(...z); } const more=await fetchPages(extra); r=buildResearchContext(q,[...r.sources,...(more.length?more:extra)]); r.queries=[...r.queries,...r.followups]; }\n   const a=await generateAnswer(q,b.history||[],r);
    return json(res,200,{answer:a.answer,provider:a.provider,searched:b.search!==false,engine:"Isaac Research Engine",queries:r.queries,analysis:r.analysis,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url}))});
   }
   if(u.pathname==="/"){res.writeHead(200,{"Content-Type":"text/plain; charset=utf-8"});return res.end("Isaac Research Engine online.");}
