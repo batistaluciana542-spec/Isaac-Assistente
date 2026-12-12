@@ -75,9 +75,11 @@ async function handleChat(b){
  const q=String(b.question||"").trim();if(!q)throw Error("Escreva uma pergunta.");
  const sessionId=String(b.sessionId||"default");
  await addMessage({sessionId,role:"user",content:q});
- const memory=await memoryPromise,decision=decide(q,memory),tool=runTools(q);
+ const memory=await memoryPromise,tool=runTools(q);
  const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);
  const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
+ const analysis=analyzeQuestion(q,conversationContext);
+ const decision=decide(q,memory,conversationContext);
  const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
  let r={queries:[],sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
  const needsAnswer=analysis.isQuestion||decision.kind==="research"||decision.kind==="conversation";
