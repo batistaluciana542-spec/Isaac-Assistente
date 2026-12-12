@@ -15,6 +15,19 @@ const ROOT=path.dirname(fileURLToPath(import.meta.url));
 function json(res,status,data){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type","Access-Control-Allow-Methods":"GET,POST,OPTIONS"});res.end(JSON.stringify(data));}
 async function readBody(req){let raw="";for await(const c of req)raw+=c;if(raw.length>1000000)throw Error("Mensagem muito grande.");return raw?JSON.parse(raw):{};}
 function clean(s){return sanitizeWebText(String(s||"")).replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;/g,"'");}
+function inputQuality(text){
+ const q=String(text||"").trim();
+ if(!q)return {ok:false,reason:"empty"};
+ const n=q.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const words=n.match(/[a-záàâãéêíóôõúç0-9]+/gi)||[];
+ if(words.length===1 && words[0].length<3)return {ok:false,reason:"too_short"};
+ if(words.length<=2 && !/[?]|^(oi|ola|olá|hey|e ai|bom dia|boa tarde|boa noite|sim|nao|não)\\b/i.test(q) && !/\\d/.test(q))return {ok:false,reason:"too_short"};
+ const weird=words.filter(w=>/[a-z]{3,}/i.test(w) && !/[aeiouáàâãéêíóôõú]/i.test(w));
+ const vowellessRatio=words.length?weird.length/words.length:1;
+ const repeated=(n.match(/\\b(\\w+)\\s+\\1\\b/g)||[]).length;
+ if(words.length>=2 && (vowellessRatio>.65 || repeated>=2))return {ok:false,reason:"garbled"};
+ return {ok:true,reason:"ok"};
+}
 
 async function locationName(location){
  if(!location||!Number.isFinite(Number(location.lat))||!Number.isFinite(Number(location.lon)))return "";
@@ -78,7 +91,7 @@ async function research(question){
 }
 function synthesizeResearch(question,r,tool){
  const lines=[];
- if(tool)lines.push(formatToolResult(tool));
+ if(tool)return formatToolResult(tool);
  if(r.sources.length){
   const top=r.sources.slice(0,5);
   const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>80);
@@ -90,21 +103,23 @@ function synthesizeResearch(question,r,tool){
    return (relevant.length?relevant:sentences).slice(0,3).join(" ").slice(0,700);
   }).filter(Boolean);
   if(answerBits.length){
-   lines.push(answerBits.join(" "));
-  } else lines.push("Encontrei fontes relacionadas, mas elas não forneceram texto suficiente para montar uma resposta confiável.");
-  lines.push("Pesquisei a web e encontrei "+r.sources.length+" fontes relevantes.");
-  for(let i=0;i<top.length;i++){const s=top[i],snippet=(s.content||s.snippet||"").replace(/\s+/g," ").slice(0,420);lines.push("["+(i+1)+"] "+s.title+(snippet?"\n"+snippet:""));}
-  if(r.analysis?.numericTrend&&r.analysis.numericTrend!=="indefinida")lines.push("Análise numérica automática: tendência de "+r.analysis.numericTrend+".");
-  if(r.conflicts?.length)lines.push("Atenção: encontrei números potencialmente divergentes entre fontes. Isso precisa ser conferido pelo contexto de cada dado.");
-  lines.push("Fontes:\n"+top.map((s,i)=>"["+(i+1)+"] "+s.title+" — "+s.url).join("\n"));
- }else if(!tool)lines.push("Não encontrei uma fonte utilizável, mas não vou ficar em silêncio: não consegui confirmar a resposta pela web. Posso estar errado, então trate esta resposta como uma estimativa.");
+   lines.push(answerBits.join(" ").slice(0,1500));
+  } else lines.push("Encontrei fontes relacionadas, mas não consegui montar uma resposta confiável.");
+ }else lines.push("Não encontrei uma fonte utilizável para confirmar isso.");
+
  return lines.join("\n\n");
 }
 let memoryPromise=loadMemory();
 async function handleChat(b){
  const q=String(b.question||"").trim();if(!q)throw Error("Escreva uma pergunta.");
  const sessionId=String(b.sessionId||"default");
+ const quality=inputQuality(q);
  await addMessage({sessionId,role:"user",content:q});
+ if(!quality.ok){
+  const answer="Não consegui entender bem o que foi dito. Tente falar novamente um pouco mais devagar.";
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,ignored:true}});
+  return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"unknown",questionType:"open",subject:"",entities:[],tool:null,learning:{},queries:[],sources:[],analysis:{totalSources:0}};
+ }
  const memory=await memoryPromise,tool=runTools(q);
 
  // Ferramentas determinísticas têm prioridade absoluta.
