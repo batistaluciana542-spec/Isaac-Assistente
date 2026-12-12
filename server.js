@@ -116,7 +116,7 @@ async function research(question){
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
  const unique=[],seen=new Set();
  for(const x of all)try{
-  const u=new URL(x.url),key=u.hostname.replace(/^www\\./,"")+u.pathname.replace(/\\/$/,"");
+  const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
   if(seen.has(key))continue;
   seen.add(key);unique.push(x);
  }catch{}
