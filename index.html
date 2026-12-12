@@ -42,6 +42,7 @@
             let isaacState = 'pronto';
             let isaacStateSince = 0;
             let isaacStatePulse = 0;
+            window.isaacActivityMessage = 'Isaac online';
             let speaking = false;
             let listening = false;
             let thinking = false;
@@ -961,7 +962,9 @@
                     ? 'EXECUTANDO'
                     : 'PRONTO';
 
-                const subtitle = isaacState === 'ouvindo'
+                const subtitle = (window.isaacActivityMessage && isaacState !== 'falando' && isaacState !== 'ouvindo')
+                    ? window.isaacActivityMessage
+                    : isaacState === 'ouvindo'
                     ? 'Aguardando sua voz'
                     : isaacState === 'pensando'
                     ? 'Analisando sua solicitação'
