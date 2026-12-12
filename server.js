@@ -39,21 +39,47 @@ async function locationName(location){
   return [a.city,a.town,a.municipality,a.village,a.state].filter(Boolean).slice(0,2).join(" ");
  }catch{return ""}
 }
+function decodeSearchUrl(raw){
+ let url=clean(raw);
+ if(url.startsWith("//"))url="https:"+url;
+ try{
+  const u=new URL(url,"https://www.google.com");
+  const redirected=u.searchParams.get("uddg")||u.searchParams.get("q")||u.searchParams.get("url");
+  if(redirected)url=decodeURIComponent(redirected);
+ }catch{}
+ return url;
+}
+function anchorText(raw){return clean(raw).replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();}
 async function searchWeb(query){
- const q=encodeURIComponent(query),targets=["https://html.duckduckgo.com/html/?q="+q,"https://www.google.com/search?q="+q+"&hl=pt-BR"];
- let html="";
- for(const url of targets){try{const r=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(8000)});if(r.ok){html=await r.text();if(html.length>1000)break;}}catch{}}
- const out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;let m;
- while((m=re.exec(html))&&out.length<12){let url=clean(m[1]),title=clean(m[2]);if(url.startsWith("//"))url="https:"+url;if(!/^https?:\/\//i.test(url)||/duckduckgo\.com|google\.com/i.test(url)||title.length<4)continue;if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});}
+ const q=encodeURIComponent(query),targets=[
+  "https://html.duckduckgo.com/html/?q="+q,
+  "https://www.google.com/search?q="+q+"&hl=pt-BR"
+ ];
+ const out=[];
+ for(const target of targets){
+  try{
+   const r=await fetch(target,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(8000)});
+   if(!r.ok)continue;
+   const html=await r.text();
+   const re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;let m;
+   while((m=re.exec(html))&&out.length<20){
+    const url=decodeSearchUrl(m[1]),title=anchorText(m[2]);
+    if(!/^https?:\/\//i.test(url)||/duckduckgo\.com|google\.com/i.test(new URL(url).hostname)||title.length<4)continue;
+    if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
+   }
+   if(out.length>=8)break;
+  }catch{}
+ }
  return out;
 }
 async function fetchPages(results){
  const out=[];
- for(const item of results.slice(0,8))try{
+ for(const item of results.slice(0,10))try{
   const r=await fetch(item.url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(7000)});
   const type=r.headers.get("content-type")||"";
   if(!r.ok||(!type.includes("text/html")&&!type.includes("text/plain")))continue;
-  const content=clean(await r.text()).slice(0,10000);if(content.length>100)out.push({...item,content});
+  const content=clean(await r.text()).slice(0,12000);
+  if(content.length>100)out.push({...item,content});
  }catch{}
  return out;
 }
@@ -86,8 +112,30 @@ async function research(question){
  const queries=buildQueries(question),all=[];
  for(const q of queries)all.push(...await searchWeb(q));
  const unique=[],seen=new Set();
- for(const x of all)try{const u=new URL(x.url),key=u.origin+u.pathname;if(seen.has(key))continue;seen.add(key);unique.push(x);}catch{}
- const pages=await fetchPages(unique);let usable=pages;if(!usable.length)usable=await fallbackKnowledge(question);if(!usable.length)usable=unique;const r=buildResearchContext(question,usable);r.queries=queries;return r;
+ for(const x of all)try{
+  const u=new URL(x.url),key=u.hostname+u.pathname;
+  if(seen.has(key))continue;
+  seen.add(key);unique.push(x);
+ }catch{}
+ const pages=await fetchPages(unique);
+ let usable=pages;
+ if(!usable.length)usable=await fallbackKnowledge(question);
+ if(!usable.length)usable=unique;
+ const r=buildResearchContext(question,usable);
+ r.queries=queries;
+ if(r.sources.length<2){
+  const wiki=await fallbackKnowledge(question);
+  if(wiki.length){
+   const merged=[...r.sources,...wiki];
+   const extra=buildResearchContext(question,merged);
+   r.sources=extra.sources;
+   r.analysis=extra.analysis;
+   r.conflicts=extra.conflicts;
+   r.followups=extra.followups;
+   r.sourceText=extra.sourceText;
+  }
+ }
+ return r;
 }
 function synthesizeResearch(question,r,tool){
  const lines=[];
