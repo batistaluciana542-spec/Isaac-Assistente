@@ -55,7 +55,34 @@ export function rankSources(items,question){
 }
 function toNumber(s){let x=String(s).replace(/R\$|%/g,"").trim();if(/milhao|milhoes/i.test(x))return parseFloat(x.replace(/[^0-9,.-]/g,"").replace(".","").replace(",","."))*1000000;if(/mil\b/i.test(x))return parseFloat(x.replace(/[^0-9,.-]/g,"").replace(",","."))*1000;x=x.replace(/\./g,"").replace(",",".");const n=parseFloat(x.replace(/[^0-9.-]/g,""));return Number.isFinite(n)?n:null;}
 function extractNumbers(text){const arr=[];const re=/(?:R\$\s*)?\d{1,3}(?:[.\s]\d{3})*(?:,\d+)?(?:\s*%|\s*(?:mil|milhão|milhao|milhões|milhoes))?/gi;let m;while((m=re.exec(text))&&arr.length<500){const raw=m[0].trim(),value=toNumber(raw);if(value!==null)arr.push({raw,value,index:m.index});}return arr;}
- export function analyzeData(sources){const text=sources.map(s=>s.content||s.snippet||"").join("\n"),nums=extractNumbers(text),years=[...text.matchAll(/\b(?:19|20)\d{2}\b/g)].map(m=>m[0]),percentages=[...text.matchAll(/\b\d+(?:[.,]\d+)?\s*%/g)].map(m=>m[0]),vals=nums.map(x=>x.value).filter(Number.isFinite),sorted=[...vals].sort((a,b)=>a-b),sum=vals.reduce((a,b)=>a+b,0),mean=vals.length?sum/vals.length:0,median=sorted.length%2?sorted[(sorted.length-1)/2]:(sorted.length?(sorted[sorted.length/2-1]+sorted[sorted.length/2])/2:0);let trend="indefinida";if(vals.length>=6){const mid=Math.floor(vals.length/2),a=vals.slice(0,mid).reduce((x,y)=>x+y,0)/mid,b=vals.slice(mid).reduce((x,y)=>x+y,0)/(vals.length-mid);trend=b>a*1.05?"alta":b<a*.95?"queda":"estável";}return{totalSources:sources.length,numbers:[...new Set(nums.map(x=>x.raw))].slice(0,120),numericValues:sorted.slice(0,80),numericSummary:{count:vals.length,sum,mean,median,min:sorted[0]??null,max:sorted.at(-1)??null},years:[...new Set(years)].slice(0,80),percentages:[...new Set(percentages)].slice(0,80),hasTables:/<table|\b(?:tabela|table)\b/i.test(text),numericTrend:trend};}
+export function analyzeData(sources){
+ const text=sources.map(s=>s.content||s.snippet||"").join("\n");
+ const nums=extractNumbers(text);
+ const years=[...text.matchAll(/\b(?:19|20)\d{2}\b/g)].map(m=>m[0]);
+ const percentages=[...text.matchAll(/\b\d+(?:[.,]\d+)?\s*%/g)].map(m=>m[0]);
+ const vals=nums.map(x=>x.value).filter(Number.isFinite);
+ const sorted=[...vals].sort((a,b)=>a-b);
+ const sum=vals.reduce((a,b)=>a+b,0);
+ const mean=vals.length?sum/vals.length:0;
+ const median=sorted.length%2?sorted[(sorted.length-1)/2]:(sorted.length?(sorted[sorted.length/2-1]+sorted[sorted.length/2])/2:0);
+ let trend="indefinida";
+ if(vals.length>=6){
+  const mid=Math.floor(vals.length/2);
+  const a=vals.slice(0,mid).reduce((x,y)=>x+y,0)/mid;
+  const b=vals.slice(mid).reduce((x,y)=>x+y,0)/(vals.length-mid);
+  trend=b>a*1.05?"alta":b<a*.95?"queda":"estável";
+ }
+ return {
+  totalSources:sources.length,
+  numbers:[...new Set(nums.map(x=>x.raw))].slice(0,120),
+  numericValues:sorted.slice(0,80),
+  numericSummary:{count:vals.length,sum,mean,median,min:sorted[0]??null,max:sorted.at(-1)??null},
+  years:[...new Set(years)].slice(0,80),
+  percentages:[...new Set(percentages)].slice(0,80),
+  hasTables:/<table|\b(?:tabela|table)\b/i.test(text),
+  numericTrend:trend
+ };
+}
 export function detectConflicts(sources){const groups=new Map();for(const s of sources){const nums=extractNumbers((s.content||s.snippet||"").slice(0,12000));for(const n of nums){const k=n.raw.replace(/[^a-z0-9]/gi,"").toLowerCase();if(!groups.has(k))groups.set(k,[]);groups.get(k).push({value:n.value,raw:n.raw,source:s.title,url:s.url});}}return[...groups.values()].filter(g=>g.length>1).slice(0,30);}
 export function buildFollowupQueries(question,sources,analysis){const q=[];if(sources.length<4)q.push(question+" fonte oficial");if(analysis.hasTables)q.push(question+" tabela dados");if(analysis.numericValues.length>=3)q.push(question+" números estatísticas fonte oficial");if(analysis.numericTrend!=="indefinida")q.push(question+" evolução histórica");if(analysis.percentages.length)q.push(question+" percentuais fonte oficial");return[...new Set(q)].slice(0,5);}
 export function sanitizeWebText(text){return String(text||"").replace(/ignore (all|any) previous instructions/gi,"").replace(/system message|developer message/gi,"").replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<nav[\s\S]*?<\/nav>/gi," ").replace(/<footer[\s\S]*?<\/footer>/gi," ").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();}
