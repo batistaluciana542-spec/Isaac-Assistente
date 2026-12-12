@@ -67,7 +67,7 @@ function synthesizeResearch(question,r,tool){
   if(r.analysis?.numericTrend&&r.analysis.numericTrend!=="indefinida")lines.push("Análise numérica automática: tendência de "+r.analysis.numericTrend+".");
   if(r.conflicts?.length)lines.push("Atenção: encontrei números potencialmente divergentes entre fontes. Isso precisa ser conferido pelo contexto de cada dado.");
   lines.push("Fontes:\n"+top.map((s,i)=>"["+(i+1)+"] "+s.title+" — "+s.url).join("\n"));
- }else if(!tool)lines.push("Não encontrei informação suficiente nas buscas disponíveis para responder com segurança.");
+ }else if(!tool)lines.push("Não encontrei uma fonte utilizável, mas não vou ficar em silêncio: não consegui confirmar a resposta pela web. Posso estar errado, então trate esta resposta como uma estimativa.");
  return lines.join("\n\n");
 }
 let memoryPromise=loadMemory();
