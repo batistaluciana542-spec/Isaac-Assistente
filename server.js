@@ -5,7 +5,7 @@ import { runTools, formatToolResult } from "./tools.js";
 import { loadMemory, saveMemory } from "./memory.js";
 import { decide, learnFromExchange, buildLocalAnswer } from "./brain.js";
 import { addMessage, searchConversation, recentConversation, conversationStats } from "./conversation.js";
-import { retrieveContext } from "./memory-search.js";
+import { retrieveContext, formatContext } from "./memory-search.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 function json(res,status,data){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type","Access-Control-Allow-Methods":"GET,POST,OPTIONS"});res.end(JSON.stringify(data));}
@@ -55,7 +55,7 @@ async function handleChat(b){
  const q=String(b.question||"").trim();if(!q)throw Error("Escreva uma pergunta.");
  const sessionId=String(b.sessionId||"default");
  await addMessage({sessionId,role:"user",content:q});
- const memory=await memoryPromise,conversationContext=await retrieveContext(q,{sessionId,limit:12}),decision=decide(q,memory),tool=runTools(q);
+ const memory=await memoryPromise,decision=decide(q,memory),tool=runTools(q);\n const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);\n const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
  const explicitResearch=/pesquise|pesquisar|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar/i.test(q);
  let r={queries:[],sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
  if(explicitResearch||(!tool&&decision.kind==="question")){searched=true;r=await research(q);}
@@ -67,7 +67,7 @@ async function handleChat(b){
  }
  const updated=learnFromExchange(memory,q,answer,0);memoryPromise=Promise.resolve(updated);saveMemory(updated);
  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:tool?.type||null}});
- return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length},tool:tool?{type:tool.type,result:tool.result}:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
+ return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},tool:tool?{type:tool.type,result:tool.result}:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
 http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
@@ -78,7 +78,7 @@ http.createServer(async(req,res)=>{
   if(u.pathname==="/api/chat"&&req.method==="POST")return json(res,200,await handleChat(await readBody(req)));
   if(u.pathname==="/api/feedback"&&req.method==="POST"){const b=await readBody(req),q=String(b.question||"").trim(),score=Number(b.score);if(!q||![1,-1].includes(score))return json(res,400,{error:"Feedback inválido."});const memory=await memoryPromise,example=memory.examples.find(x=>x.input===q);if(example)example.score=Math.max(-10,Math.min(10,(example.score||0)+score));memory.stats=memory.stats||{seen:0,positive:0,negative:0};if(score>0)memory.stats.positive++;else memory.stats.negative++;memoryPromise=Promise.resolve(memory);saveMemory(memory);return json(res,200,{ok:true});}
   if(u.pathname==="/api/memory"&&req.method==="GET"){const m=await memoryPromise;return json(res,200,{facts:m.facts,learnedExamples:m.examples.length,stats:m.stats,conversation:await conversationStats()});}
-  if(u.pathname==="/api/conversation"&&req.method==="GET"){const sessionId=u.searchParams.get("sessionId")||"default",q=u.searchParams.get("q")?.trim();if(q)return json(res,200,{sessionId,results:await searchConversation(q,{sessionId,limit:30})});return json(res,200,{sessionId,messages:await recentConversation(sessionId,100)});}
+  if(u.pathname==="/api/conversation"&&req.method==="GET"){const sessionId=u.searchParams.get("sessionId")||"default",q=u.searchParams.get("q")?.trim(),all=u.searchParams.get("all")==="1";if(q)return json(res,200,{sessionId,allSessions:all,results:await searchConversation(q,{sessionId,limit:50,allSessions:all})});return json(res,200,{sessionId,allSessions:all,messages:await recentConversation(sessionId,100,{allSessions:all})});}
   if(u.pathname==="/"){res.writeHead(200,{"Content-Type":"text/plain; charset=utf-8"});return res.end("Isaac Core online. IA própria sem API de modelo.");}
   return json(res,404,{error:"Rota não encontrada."});
  }catch(e){return json(res,500,{error:e.message||"Erro interno."});}
