@@ -1,6 +1,7 @@
 import http from "node:http";
 import { URL } from "node:url";
 import { buildQueries, buildResearchContext, sanitizeWebText } from "./researcher.js";
+import { runTools, formatToolResult } from "./tools.js";
 
 const PORT=process.env.PORT||3000, HOST="0.0.0.0";
 const PROVIDERS=[
@@ -57,7 +58,7 @@ async function askGemini(messages){
  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:{temperature:.15,maxOutputTokens:2200}})});
  if(!r.ok)throw Error("Gemini HTTP "+r.status);const d=await r.json();return d.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
 }
-async function generateAnswer(question,history,research){
+async function generateAnswer(question,history,research,tool){
  const messages=[
   {role:"system",content:SYSTEM},
   ...(Array.isArray(history)?history.slice(-8).filter(x=>x&&(x.role==="user"||x.role==="assistant")).map(x=>({role:x.role,content:String(x.content).slice(0,5000)})):[]),
@@ -102,8 +103,8 @@ http.createServer(async(req,res)=>{
   if(u.pathname==="/api/chat"&&req.method==="POST"){
    const b=await readBody(req),q=String(b.question||"").trim();if(!q)return json(res,400,{error:"Escreva uma pergunta."});
    const r=b.search===false?{queries:[],sources:[],analysis:{totalSources:0,numbers:[],numericValues:[],years:[],percentages:[],hasTables:false,numericTrend:"indefinida"},conflicts:[],followups:[],sourceText:""}:await research(q);
-   if(r.followups?.length && r.sources.length<3){ const extra=[]; for(const fq of r.followups){ const z=await searchWeb(fq); extra.push(...z); } const more=await fetchPages(extra); r=buildResearchContext(q,[...r.sources,...(more.length?more:extra)]); r.queries=[...r.queries,...r.followups]; }\n   const a=await generateAnswer(q,b.history||[],r);
-   return json(res,200,{answer:a.answer,provider:a.provider,searched:b.search!==false,engine:"Isaac Research Engine",queries:r.queries,analysis:r.analysis,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url}))});
+   if(r.followups?.length && r.sources.length<3){ const extra=[]; for(const fq of r.followups){ const z=await searchWeb(fq); extra.push(...z); } const more=await fetchPages(extra); r=buildResearchContext(q,[...r.sources,...(more.length?more:extra)]); r.queries=[...r.queries,...r.followups]; }\n   const a=await generateAnswer(q,b.history||[],r,tool);
+   return json(res,200,{answer:a.answer,provider:a.provider,searched:b.search!==false,engine:"Isaac Research Engine",tool:tool?{type:tool.type,result:tool.result}:null,queries:r.queries,analysis:r.analysis,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url}))});
   }
   if(u.pathname==="/"){res.writeHead(200,{"Content-Type":"text/plain; charset=utf-8"});return res.end("Isaac Research Engine online.");}
   return json(res,404,{error:"Rota não encontrada."});
