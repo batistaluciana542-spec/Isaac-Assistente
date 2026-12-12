@@ -74,7 +74,7 @@ async function research(question){
  for(const q of queries)all.push(...await searchWeb(q));
  const unique=[],seen=new Set();
  for(const x of all)try{const u=new URL(x.url),key=u.origin+u.pathname;if(seen.has(key))continue;seen.add(key);unique.push(x);}catch{}
- const pages=await fetchPages(unique);let usable=pages.length?pages:unique;if(!usable.length)usable=await fallbackKnowledge(question);const r=buildResearchContext(question,usable);r.queries=queries;return r;
+ const pages=await fetchPages(unique);let usable=pages;if(!usable.length)usable=await fallbackKnowledge(question);if(!usable.length)usable=unique;const r=buildResearchContext(question,usable);r.queries=queries;return r;
 }
 function synthesizeResearch(question,r,tool){
  const lines=[];
