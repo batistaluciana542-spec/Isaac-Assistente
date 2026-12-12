@@ -123,7 +123,7 @@ async function research(question){
  if(!usable.length)usable=await fallbackKnowledge(question);
  if(!usable.length)usable=unique;
  const r=buildResearchContext(question,usable);
- r.queries=queries;r.searchQuery=searchQuery;
+ r.queries=queries;r.searchQuery=queries.join(" ");
  if(r.sources.length<2){
   const wiki=await fallbackKnowledge(question);
   if(wiki.length){
