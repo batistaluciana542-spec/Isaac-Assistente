@@ -383,7 +383,7 @@
                             const dist = 0.18 + Math.pow(Math.random(), 0.75) * 0.34;
                             eye.targetX = Math.cos(angle) * dist;
                             eye.targetY = Math.sin(angle) * dist;
-                            eye.nextGazeEvent = 0.9 + Math.random() * 2.4;
+                            eye.nextGazeEvent = 0.65 + Math.random() * 1.65;
                             eye.targetPupilScale = 0.31 + Math.random() * 0.10;
                             eye.microOffsetX = 0;
                             eye.microOffsetY = 0;
@@ -398,7 +398,7 @@
                             // Retorno breve ao centro
                             eye.targetX = (Math.random() - 0.5) * 0.05;
                             eye.targetY = (Math.random() - 0.5) * 0.05;
-                            eye.nextGazeEvent = 1.4 + Math.random() * 2.2;
+                            eye.nextGazeEvent = 0.9 + Math.random() * 1.8;
                             eye.targetPupilScale = 0.37;
                         }
                     }
@@ -412,12 +412,17 @@
                     }
                 }
 
-                // Tremor ocular fisiológico sutil
-                const physTremorX = Math.sin(t * 28.0) * 0.0025 + Math.cos(t * 17.0) * 0.002;
-                const physTremorY = Math.cos(t * 24.0) * 0.0025 + Math.sin(t * 19.0) * 0.002;
+                // Movimento autônomo contínuo: mesmo parado, o olho nunca fica congelado.
+                // A combinação de respiração orbital + micro-sacadas mantém a íris viva.
+                const idleX = Math.sin(t * 0.72) * 0.055 + Math.sin(t * 1.37 + 1.4) * 0.025;
+                const idleY = Math.cos(t * 0.61 + 0.8) * 0.040 + Math.sin(t * 1.11) * 0.020;
 
-                const finalTargetX = eye.targetX + eye.microOffsetX + physTremorX;
-                const finalTargetY = eye.targetY + eye.microOffsetY + physTremorY;
+                // Tremor ocular fisiológico sutil
+                const physTremorX = Math.sin(t * 28.0) * 0.0035 + Math.cos(t * 17.0) * 0.0025;
+                const physTremorY = Math.cos(t * 24.0) * 0.0035 + Math.sin(t * 19.0) * 0.0025;
+
+                const finalTargetX = eye.targetX + idleX + eye.microOffsetX + physTremorX;
+                const finalTargetY = eye.targetY + idleY + eye.microOffsetY + physTremorY;
 
                 // Física de mola amortecida para sacadas rápidas e precisas
                 const stiffness = pointer.active ? 140 : 210;
@@ -1272,11 +1277,11 @@
 
                     function processSseChunk(chunk) {
                         buffer += chunk;
-                        const blocks = buffer.split(/\\n\\n/);
+                        const blocks = buffer.split(/\n\n/);
                         buffer = blocks.pop() || '';
 
                         for (const block of blocks) {
-                            const dataLine = block.split(/\\n/).find(line => line.startsWith('data:'));
+                            const dataLine = block.split(/\n/).find(line => line.startsWith('data:'));
                             if (!dataLine) continue;
                             const raw = dataLine.slice(5).trim();
                             if (!raw) continue;
