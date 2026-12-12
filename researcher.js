@@ -50,7 +50,7 @@ export function scoreSource(item,question){
 export function rankSources(items,question){
  const seen=new Set();
  return items.map(x=>({...x,_score:scoreSource(x,question)}))
- .filter(x=>{try{const u=new URL(x.url),key=u.hostname.replace(/^www\\./,"")+u.pathname.replace(/\\/$/,"");if(seen.has(key))return false;seen.add(key);return true}catch{return true}})
+ .filter(x=>{try{const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");if(seen.has(key))return false;seen.add(key);return true}catch{return true}})
  .sort((a,b)=>b._score-a._score).slice(0,15);
 }
 function toNumber(s){let x=String(s).replace(/R\\$|%/g,"").trim();if(/milhao|milhoes/i.test(x))return parseFloat(x.replace(/[^0-9,.-]/g,"").replace(".","").replace(",","."))*1000000;if(/mil\\b/i.test(x))return parseFloat(x.replace(/[^0-9,.-]/g,"").replace(",","."))*1000;x=x.replace(/\\./g,"").replace(",",".");const n=parseFloat(x.replace(/[^0-9.-]/g,""));return Number.isFinite(n)?n:null;}
