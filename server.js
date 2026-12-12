@@ -74,15 +74,16 @@ async function searchWeb(query){
  return out;
 }
 async function fetchPages(results){
- const out=[];
- for(const item of results.slice(0,10))try{
-  const r=await fetch(item.url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(7000)});
+ const selected=results.slice(0,15);
+ const settled=await Promise.allSettled(selected.map(async item=>{
+  const r=await fetch(item.url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(6500)});
   const type=r.headers.get("content-type")||"";
-  if(!r.ok||(!type.includes("text/html")&&!type.includes("text/plain")))continue;
-  const content=clean(await r.text()).slice(0,12000);
-  if(content.length>100)out.push({...item,content});
- }catch{}
- return out;
+  if(!r.ok||(!type.includes("text/html")&&!type.includes("text/plain")))return null;
+  const content=clean(await r.text()).slice(0,14000);
+  if(content.length<160)return null;
+  return {...item,content};
+ }));
+ return settled.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
 }
 function relevantWords(question){
  return [...new Set(String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().match(/[a-z0-9]{4,}/g)||[])]
@@ -110,30 +111,49 @@ async function fallbackKnowledge(question){
  return out;
 }
 async function research(question){
- const queries=buildQueries(question),all=[];
- for(const q of queries)all.push(...await searchWeb(q));
+ const queries=buildQueries(question);
+ const batches=await Promise.allSettled(queries.map(q=>searchWeb(q)));
+ const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
  const unique=[],seen=new Set();
  for(const x of all)try{
-  const u=new URL(x.url),key=u.hostname+u.pathname;
+  const u=new URL(x.url),key=u.hostname.replace(/^www\\./,"")+u.pathname.replace(/\\/$/,"");
   if(seen.has(key))continue;
   seen.add(key);unique.push(x);
  }catch{}
  const pages=await fetchPages(unique);
  let usable=pages;
- if(!usable.length)usable=await fallbackKnowledge(question);
+ if(usable.length<2){
+  const wiki=await fallbackKnowledge(question);
+  usable=[...usable,...wiki];
+ }
  if(!usable.length)usable=unique;
  const r=buildResearchContext(question,usable);
- r.queries=queries;r.searchQuery=queries.join(" ");
- if(r.sources.length<2){
-  const wiki=await fallbackKnowledge(question);
-  if(wiki.length){
-   const merged=[...r.sources,...wiki];
-   const extra=buildResearchContext(question,merged);
-   r.sources=extra.sources;
-   r.analysis=extra.analysis;
-   r.conflicts=extra.conflicts;
-   r.followups=extra.followups;
-   r.sourceText=extra.sourceText;
+ r.queries=queries;
+ r.searchQuery=queries.join(" | ");
+ r.researchQuality={
+  queriesAttempted:queries.length,
+  searchResults:unique.length,
+  pagesRead:pages.length,
+  sourcesUsed:r.sources.length,
+  strongSources:r.sources.filter(s=>Number(s._score)>=8).length,
+  fallbackUsed:pages.length<2
+ };
+ if(r.sources.length<3){
+  const followups=(r.followups||[]).slice(0,2);
+  if(followups.length){
+   const extraBatches=await Promise.allSettled(followups.map(q=>searchWeb(q)));
+   const extra=extraBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
+   const more=await fetchPages(extra.filter(x=>!r.sources.some(s=>s.url===x.url)).slice(0,8));
+   if(more.length){
+    const extraContext=buildResearchContext(question,[...r.sources,...more]);
+    r.sources=extraContext.sources;
+    r.analysis=extraContext.analysis;
+    r.conflicts=extraContext.conflicts;
+    r.followups=extraContext.followups;
+    r.sourceText=extraContext.sourceText;
+    r.researchQuality.followupPages=more.length;
+    r.researchQuality.sourcesUsed=r.sources.length;
+   }
   }
  }
  return r;
