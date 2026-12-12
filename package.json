@@ -1,1 +1,1 @@
-{"name":"isaac-pesquisador","version":"1.0.0","private":true,"description":"Assistente de IA com pesquisa na web e múltiplos provedores.","type":"module","scripts":{"start":"node server.js"},"engines":{"node":">=18"}}
+{"name":"isaac-core","version":"2.0.0","private":true,"description":"IA experimental própria em JavaScript: regras, ferramentas, pesquisa direta na web e aprendizagem local, sem APIs de modelos.","type":"module","scripts":{"start":"node server.js"},"engines":{"node":">=18"}}
