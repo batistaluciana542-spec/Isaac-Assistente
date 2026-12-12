@@ -9,7 +9,7 @@ export async function retrieveContext(question,{sessionId="default",limit=10,all
   const scored=new Map();
   for(const m of matches){
     const semantic=similarity(question,m.content);
-    const scopeBonus=!allSessions&&m.sessionId===sessionId?.08:0;
+    const scopeBonus=!allSessions&&m.sessionId===sessionId?0.08:0;
     const score=m._score*.5+semantic*.42+scopeBonus;
     scored.set(m.id,{...m,_score:score});
   }
