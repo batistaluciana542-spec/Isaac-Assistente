@@ -44,12 +44,21 @@ async function fetchPages(results){
  }catch{}
  return out;
 }
+async function fallbackKnowledge(question){
+ const out=[];
+ try{
+  const u="https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent(question)+"&gsrnamespace=0&gsrlimit=5&prop=extracts&exintro=1&explaintext=1&format=json&origin=*";
+  const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/2.0"},signal:AbortSignal.timeout(7000)});
+  if(r.ok){const d=await r.json();for(const p of Object.values(d.query?.pages||{})){if(p.extract)out.push({title:p.title,url:"https://pt.wikipedia.org/wiki/"+encodeURIComponent(p.title.replace(/ /g,"_")),content:p.extract,snippet:p.extract.slice(0,500)});}}
+ }catch{}
+ return out;
+}
 async function research(question){
  const queries=buildQueries(question),all=[];
  for(const q of queries)all.push(...await searchWeb(q));
  const unique=[],seen=new Set();
  for(const x of all)try{const u=new URL(x.url),key=u.origin+u.pathname;if(seen.has(key))continue;seen.add(key);unique.push(x);}catch{}
- const pages=await fetchPages(unique),r=buildResearchContext(question,pages.length?pages:unique);r.queries=queries;return r;
+ const pages=await fetchPages(unique);let usable=pages.length?pages:unique;if(!usable.length)usable=await fallbackKnowledge(question);const r=buildResearchContext(question,usable);r.queries=queries;return r;
 }
 function synthesizeResearch(question,r,tool){
  const lines=[];
