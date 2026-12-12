@@ -1007,36 +1007,168 @@
                 ctx.restore();
             }
 
-            function speak(text) {
-                const clean = cleanSpeech(text);
-                if (!clean) return;
-                if (!('speechSynthesis' in window)) {
-                    setIsaacState('pronto');
-                    return;
+            let primorisAudio = null;
+            let primorisAudioUrl = null;
+            let primorisAudioContext = null;
+            let primorisAudioSource = null;
+            let primorisAudioAnalyser = null;
+            let primorisAudioFrame = 0;
+
+            function stopPrimorisVoice() {
+                try {
+                    if (primorisAudio) {
+                        primorisAudio.pause();
+                        primorisAudio.currentTime = 0;
+                    }
+                } catch {}
+                primorisAudio = null;
+
+                if (primorisAudioUrl) {
+                    try { URL.revokeObjectURL(primorisAudioUrl); } catch {}
+                    primorisAudioUrl = null;
                 }
 
-                speechSynthesis.cancel();
+                if (primorisAudioFrame) {
+                    cancelAnimationFrame(primorisAudioFrame);
+                    primorisAudioFrame = 0;
+                }
+
+                try { primorisAudioSource?.disconnect(); } catch {}
+                try { primorisAudioAnalyser?.disconnect(); } catch {}
+                try { primorisAudioContext?.close(); } catch {}
+                primorisAudioSource = null;
+                primorisAudioAnalyser = null;
+                primorisAudioContext = null;
+            }
+
+            function startPrimorisVoicePulse(audio) {
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx || !audio) return;
+
+                    primorisAudioContext = new AudioCtx();
+                    primorisAudioAnalyser = primorisAudioContext.createAnalyser();
+                    primorisAudioAnalyser.fftSize = 256;
+                    primorisAudioAnalyser.smoothingTimeConstant = 0.78;
+                    primorisAudioSource = primorisAudioContext.createMediaElementSource(audio);
+                    primorisAudioSource.connect(primorisAudioAnalyser);
+                    primorisAudioAnalyser.connect(primorisAudioContext.destination);
+
+                    const data = new Uint8Array(primorisAudioAnalyser.fftSize);
+
+                    const animate = () => {
+                        if (!primorisAudioAnalyser || !audio || audio.paused || audio.ended) {
+                            primorisAudioFrame = 0;
+                            return;
+                        }
+
+                        primorisAudioAnalyser.getByteTimeDomainData(data);
+                        let sum = 0;
+                        for (let i = 0; i < data.length; i++) {
+                            const v = (data[i] - 128) / 128;
+                            sum += v * v;
+                        }
+
+                        const level = Math.min(1, Math.sqrt(sum / data.length) * 3.4);
+                        isaacStatePulse = isaacStatePulse * 0.72 + level * 0.28;
+                        primorisAudioFrame = requestAnimationFrame(animate);
+                    };
+
+                    primorisAudioContext.resume().then(() => {
+                        primorisAudioFrame = requestAnimationFrame(animate);
+                    }).catch(() => {});
+                } catch (error) {
+                    console.warn('Visualizador da voz do PRIMORIS:', error);
+                }
+            }
+
+            async function speak(text) {
+                const clean = cleanSpeech(text);
+                if (!clean) return;
+
+                stopPrimorisVoice();
+                speechQueue = [];
+
                 speaking = true;
                 thinking = false;
                 listening = false;
+                isaacStatePulse = 0;
                 setIsaacState('falando');
+                window.isaacActivityMessage = 'Voz do PRIMORIS ativa';
 
-                const utterance = new SpeechSynthesisUtterance(clean);
-                utterance.lang = 'pt-BR';
-                utterance.rate = 0.96;
-                utterance.pitch = 0.96;
-                utterance.volume = 1;
+                try {
+                    const response = await fetch('/api/tts', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ text: clean })
+                    });
 
-                utterance.onend = () => {
+                    if (!response.ok) {
+                        let detail = 'Serviço de voz indisponível.';
+                        try {
+                            const body = await response.json();
+                            detail = body?.details || body?.error || detail;
+                        } catch {}
+                        throw new Error(detail);
+                    }
+
+                    const blob = await response.blob();
+                    primorisAudioUrl = URL.createObjectURL(blob);
+                    const audio = new Audio(primorisAudioUrl);
+                    primorisAudio = audio;
+                    audio.preload = 'auto';
+
+                    audio.onended = () => {
+                        speaking = false;
+                        isaacStatePulse = 0;
+                        setIsaacState('pronto');
+                        window.isaacActivityMessage = 'Isaac online';
+                        stopPrimorisVoice();
+                    };
+
+                    audio.onerror = () => {
+                        speaking = false;
+                        isaacStatePulse = 0;
+                        setIsaacState('pronto');
+                        window.isaacActivityMessage = 'Isaac online';
+                        stopPrimorisVoice();
+                    };
+
+                    await audio.play();
+                    startPrimorisVoicePulse(audio);
+                } catch (error) {
                     speaking = false;
+                    isaacStatePulse = 0;
                     setIsaacState('pronto');
-                };
-                utterance.onerror = () => {
-                    speaking = false;
-                    setIsaacState('pronto');
-                };
+                    window.isaacActivityMessage = 'Voz do PRIMORIS indisponível';
 
-                speechSynthesis.speak(utterance);
+                    // Fallback local somente para manter o Isaac utilizável quando
+                    // o serviço remoto não estiver disponível.
+                    if ('speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
+                        try {
+                            const utterance = new SpeechSynthesisUtterance(clean);
+                            utterance.lang = 'pt-BR';
+                            utterance.rate = 0.94;
+                            utterance.pitch = 0.94;
+                            utterance.volume = 1;
+                            speaking = true;
+                            setIsaacState('falando');
+                            utterance.onend = () => {
+                                speaking = false;
+                                isaacStatePulse = 0;
+                                setIsaacState('pronto');
+                                window.isaacActivityMessage = 'Isaac online';
+                            };
+                            utterance.onerror = utterance.onend;
+                            speechSynthesis.cancel();
+                            speechSynthesis.speak(utterance);
+                        } catch {
+                            setIsaacState('pronto');
+                        }
+                    } else {
+                        console.warn('Voz do PRIMORIS:', error);
+                    }
+                }
             }
 
             async function askIsaac(text, candidates = []) {
