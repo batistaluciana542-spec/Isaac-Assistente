@@ -2,3 +2,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Dados locais do PRIMORIS/Isaac (não versionar dados pessoais)
+isaac-primoris-data.json
+isaac-primoris-data.json.tmp
