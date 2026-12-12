@@ -6,7 +6,7 @@ import { URL } from "node:url";
 import { buildQueries, buildResearchContext, sanitizeWebText } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
 import { loadMemory, saveMemory } from "./memory.js";
-import { decide, learnFromExchange, buildLocalAnswer } from "./brain.js";
+import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer } from "./brain.js";
 import { addMessage, searchConversation, recentConversation, conversationStats } from "./conversation.js";
 import { retrieveContext, formatContext } from "./memory-search.js";
 
@@ -80,7 +80,7 @@ async function handleChat(b){
  const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
  const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
  let r={queries:[],sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
- const needsAnswer=decision.kind==="question"||decision.kind==="research"||decision.kind==="conversation";
+ const needsAnswer=analysis.isQuestion||decision.kind==="research"||decision.kind==="conversation";
  const researchMode=explicitResearch||needsAnswer;
  const place=b.location?.city?`${b.location.city} ${b.location.region||""}`.trim():await locationName(b.location);
  const researchQuestion=place?`${q} ${place}`.trim():q;
@@ -93,7 +93,7 @@ async function handleChat(b){
  }
  const updated=learnFromExchange(memory,q,answer,0);memoryPromise=Promise.resolve(updated);saveMemory(updated);
  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:tool?.type||null}});
- return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},tool:tool?{type:tool.type,result:tool.result}:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
+ return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,tool:tool?{type:tool.type,result:tool.result}:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
 http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
