@@ -1,4 +1,7 @@
 import http from "node:http";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { URL } from "node:url";
 import { buildQueries, buildResearchContext, sanitizeWebText } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
@@ -8,6 +11,7 @@ import { addMessage, searchConversation, recentConversation, conversationStats }
 import { retrieveContext, formatContext } from "./memory-search.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
+const ROOT=path.dirname(fileURLToPath(import.meta.url));
 function json(res,status,data){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type","Access-Control-Allow-Methods":"GET,POST,OPTIONS"});res.end(JSON.stringify(data));}
 async function readBody(req){let raw="";for await(const c of req)raw+=c;if(raw.length>1000000)throw Error("Mensagem muito grande.");return raw?JSON.parse(raw):{};}
 function clean(s){return sanitizeWebText(String(s||"")).replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;/g,"'");}
@@ -81,7 +85,8 @@ http.createServer(async(req,res)=>{
   if(u.pathname==="/api/feedback"&&req.method==="POST"){const b=await readBody(req),q=String(b.question||"").trim(),score=Number(b.score);if(!q||![1,-1].includes(score))return json(res,400,{error:"Feedback inválido."});const memory=await memoryPromise,example=memory.examples.find(x=>x.input===q);if(example)example.score=Math.max(-10,Math.min(10,(example.score||0)+score));memory.stats=memory.stats||{seen:0,positive:0,negative:0};if(score>0)memory.stats.positive++;else memory.stats.negative++;memoryPromise=Promise.resolve(memory);saveMemory(memory);return json(res,200,{ok:true});}
   if(u.pathname==="/api/memory"&&req.method==="GET"){const m=await memoryPromise;return json(res,200,{facts:m.facts,learnedExamples:m.examples.length,stats:m.stats,conversation:await conversationStats()});}
   if(u.pathname==="/api/conversation"&&req.method==="GET"){const sessionId=u.searchParams.get("sessionId")||"default",q=u.searchParams.get("q")?.trim(),all=u.searchParams.get("all")==="1";if(q)return json(res,200,{sessionId,allSessions:all,results:await searchConversation(q,{sessionId,limit:50,allSessions:all})});return json(res,200,{sessionId,allSessions:all,messages:await recentConversation(sessionId,100,{allSessions:all})});}
-  if(u.pathname==="/"){res.writeHead(200,{"Content-Type":"text/plain; charset=utf-8"});return res.end("Isaac Core online. IA própria sem API de modelo.");}
+  if(u.pathname==="/"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});return res.end(html);}
+  if(u.pathname==="/index.html"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});return res.end(html);}
   return json(res,404,{error:"Rota não encontrada."});
  }catch(e){return json(res,500,{error:e.message||"Erro interno."});}
 }).listen(PORT,HOST,()=>console.log("Isaac Core rodando na porta "+PORT));
