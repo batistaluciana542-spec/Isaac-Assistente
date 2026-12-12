@@ -5,6 +5,7 @@ import path from "node:path";
 import { URL } from "node:url";
 import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
+import { runPrimorisAction, primorisStats } from "./primoris-capabilities.js";
 import { loadMemory, saveMemory } from "./memory.js";
 import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer } from "./brain.js";
 import { addMessage, searchConversation, recentConversation, conversationStats } from "./conversation.js";
@@ -182,6 +183,15 @@ async function handleChat(b){
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"math",questionType:"calculation",subject:"",entities:[],tool:{type:tool.type,result:tool.result},learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
  }
 
+ const primorisAction=await runPrimorisAction(rawQuestion);
+ if(primorisAction){
+  const answer=primorisAction.answer||"";
+  const updated=learnFromExchange(memory,rawQuestion,answer,1);
+  memoryPromise=Promise.resolve(updated);saveMemory(updated);
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type}});
+  return {answer,provider:"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:"",entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
+
  const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|que eu te conte|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);
  const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
  const analysis=analyzeQuestion(q,conversationContext);
@@ -211,6 +221,7 @@ http.createServer(async(req,res)=>{
  try{
   const u=new URL(req.url,"http://localhost");
   if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true});
+  if(u.pathname==="/api/primoris/status"&&req.method==="GET")return json(res,200,{ok:true,layer:"PRIMORIS local",stats:await primorisStats()});
   if(u.pathname==="/api/search"&&req.method==="GET"){const q=u.searchParams.get("q")?.trim();if(!q)return json(res,400,{error:"Informe uma pesquisa."});const r=await research(q);return json(res,200,{query:q,searchQuery:r.searchQuery||"",queries:r.queries,analysis:r.analysis,results:r.sources.map(s=>({title:s.title,url:s.url,score:s._score}))});}
   if(u.pathname==="/api/chat"&&req.method==="POST")return json(res,200,await handleChat(await readBody(req)));
   if(u.pathname==="/api/feedback"&&req.method==="POST"){const b=await readBody(req),q=String(b.question||"").trim(),score=Number(b.score);if(!q||![1,-1].includes(score))return json(res,400,{error:"Feedback inválido."});const memory=await memoryPromise,example=memory.examples.find(x=>x.input===q);if(example)example.score=Math.max(-10,Math.min(10,(example.score||0)+score));memory.stats=memory.stats||{seen:0,positive:0,negative:0};if(score>0)memory.stats.positive++;else memory.stats.negative++;memoryPromise=Promise.resolve(memory);saveMemory(memory);return json(res,200,{ok:true});}
