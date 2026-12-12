@@ -159,47 +159,52 @@ function synthesizeResearch(question,r,tool){
 }
 let memoryPromise=loadMemory();
 async function handleChat(b){
- const q=String(b.question||"").trim();if(!q)throw Error("Escreva uma pergunta.");
+ const rawQuestion=String(b.question||"").trim();if(!rawQuestion)throw Error("Escreva uma pergunta.");
  const sessionId=String(b.sessionId||"default");
+ const candidates=Array.isArray(b.candidates)?b.candidates.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5):[];
+ const q=candidates[0]||rawQuestion;
  const quality=inputQuality(q);
- await addMessage({sessionId,role:"user",content:q});
+ await addMessage({sessionId,role:"user",content:rawQuestion});
  if(!quality.ok){
   const answer="Não consegui entender bem o que foi dito. Tente falar novamente um pouco mais devagar.";
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,ignored:true}});
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"unknown",questionType:"open",subject:"",entities:[],tool:null,learning:{},queries:[],sources:[],analysis:{totalSources:0}};
  }
- const memory=await memoryPromise,tool=runTools(q);
+ const memory=await memoryPromise;
+ let tool=null;
+ for(const candidate of candidates.length?candidates:[q]){tool=runTools(candidate);if(tool)break;}
 
- // Ferramentas determinísticas têm prioridade absoluta.
  if(tool){
   const answer=formatToolResult(tool);
-  const updated=learnFromExchange(memory,q,answer,1);
+  const updated=learnFromExchange(memory,rawQuestion,answer,1);
   memoryPromise=Promise.resolve(updated);saveMemory(updated);
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:tool.type}});
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"math",questionType:"calculation",subject:"",entities:[],tool:{type:tool.type,result:tool.result},learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
  }
 
- const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);
+ const asksHistory=/\\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|que eu te conte|voce sabe sobre mim|você sabe sobre mim)\\b/i.test(q);
  const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
  const analysis=analyzeQuestion(q,conversationContext);
  const decision=decide(q,memory,conversationContext);
  const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
- let r={queries:[],sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
+ const memoryIntent=decision.kind==="memory"||asksHistory;
  const needsAnswer=analysis.isQuestion||decision.kind==="research"||decision.kind==="conversation";
- const researchMode=explicitResearch||needsAnswer;
+ const researchMode=!memoryIntent&&(explicitResearch||needsAnswer);
  const asksLocation=/\\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
- const researchQuestion=place?(q+" "+place).trim():q;
- if(researchMode||(!tool&&decision.kind==="question")){searched=true;r=await research(researchQuestion);}
- let answer=researchMode?synthesizeResearch(q,r,tool):buildLocalAnswer(q,memory);
- if(!answer)answer=synthesizeResearch(q,r,tool);
+ const interpreted=analysis.resolvedQuestion||q;
+ const researchQuestion=place?(interpreted+" "+place).trim():interpreted;
+ let r={queries:[],sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
+ if(researchMode){searched=true;r=await research(researchQuestion);}
+ let answer=memoryIntent?buildLocalAnswer(q,memory):researchMode?synthesizeResearch(researchQuestion,r,null):buildLocalAnswer(q,memory);
+ if(!answer)answer=researchMode?synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
  if(memoryIntent&&conversationContext.length){
-  const recalled=conversationContext.slice(0,8).map(x=>`${x.role}: ${x.content}`).join(" | ").slice(0,2200);
-  answer += "\n\nHistórico recuperado: "+recalled;
+  const recalled=conversationContext.slice(0,8).map(x=>x.role+": "+x.content).join(" | ").slice(0,2200);
+  answer += "\\n\\nHistórico recuperado: "+recalled;
  }
  const updated=learnFromExchange(memory,rawQuestion,answer,0);memoryPromise=Promise.resolve(updated);saveMemory(updated);
- await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:tool?.type||null}});
- return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:tool?{type:tool.type,result:tool.result}:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
+ await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:null}});
+ return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
 http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
