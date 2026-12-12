@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { URL } from "node:url";
-import { buildQueries, buildResearchContext, sanitizeWebText } from "./researcher.js";
+import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
 import { loadMemory, saveMemory } from "./memory.js";
 import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer } from "./brain.js";
@@ -122,7 +122,7 @@ async function research(question){
  if(!usable.length)usable=await fallbackKnowledge(question);
  if(!usable.length)usable=unique;
  const r=buildResearchContext(question,usable);
- r.queries=queries;
+ r.queries=queries;r.searchQuery=searchQuery;
  if(r.sources.length<2){
   const wiki=await fallbackKnowledge(question);
   if(wiki.length){
@@ -194,7 +194,7 @@ async function handleChat(b){
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
  const interpreted=analysis.resolvedQuestion||q;
  const researchQuestion=place?(interpreted+" "+place).trim():interpreted;
- let r={queries:[],sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
+ let r={queries:[],searchQuery:"",sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
  if(researchMode){searched=true;r=await research(researchQuestion);}
  let answer=memoryIntent?buildLocalAnswer(q,memory):researchMode?synthesizeResearch(researchQuestion,r,null):buildLocalAnswer(q,memory);
  if(!answer)answer=researchMode?synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
@@ -204,14 +204,14 @@ async function handleChat(b){
  }
  const updated=learnFromExchange(memory,rawQuestion,answer,0);memoryPromise=Promise.resolve(updated);saveMemory(updated);
  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:null}});
- return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
+ return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},searchQuery:r.searchQuery||"",queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
 http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
  try{
   const u=new URL(req.url,"http://localhost");
   if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true});
-  if(u.pathname==="/api/search"&&req.method==="GET"){const q=u.searchParams.get("q")?.trim();if(!q)return json(res,400,{error:"Informe uma pesquisa."});const r=await research(q);return json(res,200,{query:q,queries:r.queries,analysis:r.analysis,results:r.sources.map(s=>({title:s.title,url:s.url,score:s._score}))});}
+  if(u.pathname==="/api/search"&&req.method==="GET"){const q=u.searchParams.get("q")?.trim();if(!q)return json(res,400,{error:"Informe uma pesquisa."});const r=await research(q);return json(res,200,{query:q,searchQuery:r.searchQuery||"",queries:r.queries,analysis:r.analysis,results:r.sources.map(s=>({title:s.title,url:s.url,score:s._score}))});}
   if(u.pathname==="/api/chat"&&req.method==="POST")return json(res,200,await handleChat(await readBody(req)));
   if(u.pathname==="/api/feedback"&&req.method==="POST"){const b=await readBody(req),q=String(b.question||"").trim(),score=Number(b.score);if(!q||![1,-1].includes(score))return json(res,400,{error:"Feedback inválido."});const memory=await memoryPromise,example=memory.examples.find(x=>x.input===q);if(example)example.score=Math.max(-10,Math.min(10,(example.score||0)+score));memory.stats=memory.stats||{seen:0,positive:0,negative:0};if(score>0)memory.stats.positive++;else memory.stats.negative++;memoryPromise=Promise.resolve(memory);saveMemory(memory);return json(res,200,{ok:true});}
   if(u.pathname==="/api/memory"&&req.method==="GET"){const m=await memoryPromise;return json(res,200,{facts:m.facts,learnedExamples:m.examples.length,stats:m.stats,conversation:await conversationStats()});}
