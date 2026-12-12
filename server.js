@@ -106,6 +106,16 @@ async function handleChat(b){
  const sessionId=String(b.sessionId||"default");
  await addMessage({sessionId,role:"user",content:q});
  const memory=await memoryPromise,tool=runTools(q);
+
+ // Ferramentas determinísticas têm prioridade absoluta.
+ if(tool){
+  const answer=formatToolResult(tool);
+  const updated=learnFromExchange(memory,q,answer,1);
+  memoryPromise=Promise.resolve(updated);saveMemory(updated);
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:tool.type}});
+  return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"math",questionType:"calculation",subject:"",entities:[],tool:{type:tool.type,result:tool.result},learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
+
  const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);
  const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
  const analysis=analyzeQuestion(q,conversationContext);
@@ -114,8 +124,9 @@ async function handleChat(b){
  let r={queries:[],sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
  const needsAnswer=analysis.isQuestion||decision.kind==="research"||decision.kind==="conversation";
  const researchMode=explicitResearch||needsAnswer;
- const place=b.location?.city?`${b.location.city} ${b.location.region||""}`.trim():await locationName(b.location);
- const researchQuestion=place?`${q} ${place}`.trim():q;
+ const asksLocation=/\\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\\b/i.test(q);
+ const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
+ const researchQuestion=place?(q+" "+place).trim():q;
  if(researchMode||(!tool&&decision.kind==="question")){searched=true;r=await research(researchQuestion);}
  let answer=researchMode?synthesizeResearch(q,r,tool):buildLocalAnswer(q,memory);
  if(!answer)answer=synthesizeResearch(q,r,tool);
