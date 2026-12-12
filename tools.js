@@ -51,7 +51,8 @@ export function runTools(question){
     .replace(/\bmais\b/gi,"+")
     .replace(/\bmenos\b/gi,"-")
     .replace(/\bporcento\b/gi,"%");
-  const calcMatch=spoken.match(/(?:quanto é|quanto e|calcule|calcular|resolva|resultado de)\s+([0-9+\-*/%^().\s]+)$/i) || spoken.match(/^\s*([0-9]+\s*[+\-*/%^]\s*[0-9+\-*/%^().\s]*)$/i);
+  const compact=spoken.replace(/×/g,"*").replace(/\bx\b/gi,"*");
+  const calcMatch=compact.match(/(?:quanto é|quanto e|calcule|calcular|resolva|resultado de)\s+([0-9+\-*/%^().\s]+)$/i) || compact.match(/^\s*([0-9]+(?:\s*[+\-*/%^]\s*[0-9]+)+)\s*$/i);
   if(calcMatch){try{return {type:"calculator",result:calculate(calcMatch[1]),detail:calcMatch[1]}}catch{}}
   const conv=q.match(/(-?\d+(?:[.,]\d+)?)\s*(km|m|metros?|cm|mm|kg|g|gramas?|lb|libras?|celsius|fahrenheit|°c|°f)\s*(?:para|em|to)\s*(km|m|metros?|cm|mm|kg|g|gramas?|lb|libras?|celsius|fahrenheit|°c|°f)/i);
   if(conv){try{return {type:"conversion",result:convert(Number(conv[1].replace(",",".")),conv[2].replace("°",""),conv[3].replace("°","")),detail:conv[0]}}catch{}}
