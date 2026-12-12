@@ -49,7 +49,7 @@ async function ask(text,candidates){thinking=true;setStatus("Isaac pensando");tr
 function startListening(){if(speaking){speechSynthesis.cancel();speaking=false}if(!("webkitSpeechRecognition"in window||"SpeechRecognition"in window)){speak("O reconhecimento de voz não está disponível neste navegador.");return}const SR=window.SpeechRecognition||window.webkitSpeechRecognition;recognition=new SR();recognition.lang="pt-BR";recognition.interimResults=false;recognition.continuous=false;recognition.maxAlternatives=5;recognition.onstart=()=>{listening=true;setStatus("Isaac ouvindo")};recognition.onresult=e=>{
  const alternatives=Array.from(e.results[0]||[]).map(x=>({text:String(x.transcript||"").trim(),confidence:Number(x.confidence||0)})).filter(x=>x.text);
  const result=alternatives[0],text=(result?.text||"").trim(),confidence=Number(result?.confidence||0);
- const candidates=alternatives.map(x=>x.text);
+ const candidates=alternatives.sort((a,b)=>b.confidence-a.confidence).map(x=>x.text);
  if(!text)return;
  if(confidence>0 && confidence<0.35){speak("Não entendi bem. Fale novamente.");return}
  ask(text)
