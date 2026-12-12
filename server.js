@@ -232,6 +232,41 @@ async function handleChat(b, progress=()=>{}){
  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:null}});
  return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},searchQuery:r.searchQuery||"",queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
+// =====================================================
+// VOZ DO PRIMORIS: TTS ElevenLabs
+// Mantém a mesma configuração de voz usada pelo PRIMORIS,
+// sem copiar chaves para o cliente.
+// =====================================================
+async function primorisTTS(text){
+ const apiKey=process.env.ELEVENLABS_API_KEY;
+ if(!apiKey)throw Object.assign(new Error("ELEVENLABS_API_KEY não está configurada no servidor."),{status:503,code:"elevenlabs_not_configured"});
+ const cleanText=String(text||"").replace(/\\s+/g," ").trim();
+ if(!cleanText)throw Object.assign(new Error("Texto para voz vazio."),{status:400,code:"text_required"});
+ if(cleanText.length>4000)throw Object.assign(new Error("Texto para voz muito longo."),{status:400,code:"text_too_long"});
+ const voiceId=process.env.ELEVENLABS_VOICE_ID||"JBFqnCBsd6RMkjVDRZzb";
+ const modelId=process.env.ELEVENLABS_MODEL||"eleven_flash_v2_5";
+ const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format=mp3_44100_128",{
+  method:"POST",
+  headers:{"xi-api-key":apiKey,"Content-Type":"application/json","Accept":"audio/mpeg"},
+  body:JSON.stringify({
+   text:cleanText,
+   model_id:modelId,
+   language_code:"pt",
+   voice_settings:{stability:0.5,similarity_boost:0.75,style:0.15,use_speaker_boost:true}
+  })
+ });
+ const raw=await response.arrayBuffer();
+ if(!response.ok){
+  let detail="ElevenLabs respondeu com erro HTTP "+response.status+".";
+  try{
+   const j=JSON.parse(Buffer.from(raw).toString("utf8"));
+   detail=j?.detail?.message||j?.detail||j?.message||detail;
+  }catch{}
+  throw Object.assign(new Error(detail),{status:response.status,code:"elevenlabs_error"});
+ }
+ return Buffer.from(raw);
+}
+
 http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
  try{
@@ -239,6 +274,17 @@ http.createServer(async(req,res)=>{
   if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true});
   if(u.pathname==="/api/primoris/status"&&req.method==="GET")return json(res,200,{ok:true,layer:"PRIMORIS local",stats:await primorisStats()});
   if(u.pathname==="/api/search"&&req.method==="GET"){const q=u.searchParams.get("q")?.trim();if(!q)return json(res,400,{error:"Informe uma pesquisa."});const r=await research(q);return json(res,200,{query:q,searchQuery:r.searchQuery||"",queries:r.queries,analysis:r.analysis,results:r.sources.map(s=>({title:s.title,url:s.url,score:s._score}))});}
+  if(u.pathname==="/api/tts"&&req.method==="POST"){
+   try{
+    const b=await readBody(req);
+    const audio=await primorisTTS(b.text);
+    res.writeHead(200,{"Content-Type":"audio/mpeg","Cache-Control":"no-store","Access-Control-Allow-Origin":"*"});
+    res.end(audio);
+   }catch(e){
+    const status=Number(e?.status)||502;
+    return json(res,status,{error:e?.code||"elevenlabs_error",details:e?.message||"Falha no serviço de voz."});
+   }
+  }
   if(u.pathname==="/api/chat"&&req.method==="POST")return json(res,200,await handleChat(await readBody(req)));
   if(u.pathname==="/api/chat/stream"&&req.method==="POST"){
    const b=await readBody(req);
