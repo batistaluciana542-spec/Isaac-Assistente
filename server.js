@@ -19,10 +19,10 @@ async function searchWeb(query){
  const q=encodeURIComponent(query),targets=["https://html.duckduckgo.com/html/?q="+q,"https://www.google.com/search?q="+q+"&hl=pt-BR"];
  let html="";
  for(const url of targets){try{const r=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/1.0)"},signal:AbortSignal.timeout(8000)});if(r.ok){html=await r.text();if(html.length>1000)break;}}catch{}}
- const out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\\/a>/gi;let m;
+ const out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;let m;
  while((m=re.exec(html))&&out.length<12){
   let url=clean(m[1]),title=clean(m[2]);if(url.startsWith("//"))url="https:"+url;
-  if(!/^https?:\\/\\//i.test(url)||/duckduckgo\\.com|google\\.com/i.test(url)||title.length<4)continue;
+  if(!/^https?:\/\//i.test(url)||/duckduckgo\.com|google\.com/i.test(url)||title.length<4)continue;
   if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
  }
  return out;
