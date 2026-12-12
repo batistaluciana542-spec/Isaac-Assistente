@@ -188,7 +188,7 @@ async function handleChat(b){
  const decision=decide(q,memory,conversationContext);
  const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
  const memoryIntent=decision.kind==="memory"||asksHistory;
- const needsAnswer=analysis.isQuestion||decision.kind==="research"||decision.kind==="conversation";
+ const needsAnswer=analysis.isQuestion||decision.kind==="research";
  const researchMode=!memoryIntent&&(explicitResearch||needsAnswer);
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
