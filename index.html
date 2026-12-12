@@ -700,15 +700,52 @@
              * Desenha a esfera central, a corona e o Olho Cósmico detalhado
              */
             function drawSphereAndEye(t) {
-                const stateBoost = speaking ? 0.11 + Math.sin(t * 8.0) * 0.035 : thinking ? 0.055 + Math.sin(t * 5.5) * 0.018 : listening ? 0.08 + Math.sin(t * 6.5) * 0.025 : 0; const pulse = Math.sin(t * 2.2) * 0.03 + Math.cos(t * 3.7) * 0.015 + pointer.surgeEnergy * 0.08 + stateBoost;
+                // A esfera reage visualmente ao estado REAL recebido do servidor.
+                // Não dependemos apenas do texto de status: tamanho, brilho, rotação e
+                // energia mudam de forma evidente para cada atividade.
+                const state = String(isaacState || 'pronto');
+                const stateConfig = {
+                    pronto:      { boost: 0.00, glow: 0.00, speed: 1.00, hue: 190 },
+                    ouvindo:     { boost: 0.07, glow: 0.12, speed: 1.55, hue: 205 },
+                    pensando:    { boost: 0.11, glow: 0.20, speed: 2.10, hue: 265 },
+                    pesquisando: { boost: 0.16, glow: 0.30, speed: 2.70, hue: 285 },
+                    executando:  { boost: 0.20, glow: 0.38, speed: 3.30, hue: 42 },
+                    falando:     { boost: 0.24, glow: 0.48, speed: 4.20, hue: 42 }
+                };
+                const cfg = stateConfig[state] || stateConfig.pronto;
+                const activityPulse = isaacStatePulse * (state === 'falando' ? 0.18 : 0.08);
+                const stateWave = Math.sin(t * cfg.speed * 2.4) * (0.018 + cfg.glow * 0.035);
+                const stateBoost = cfg.boost + stateWave + activityPulse;
+                const pulse = Math.sin(t * 2.2) * 0.03
+                    + Math.cos(t * 3.7) * 0.015
+                    + pointer.surgeEnergy * 0.08
+                    + stateBoost;
                 const r = baseRadius * (1 + pulse);
                 const innerR = r * 0.93;
+
+                // Halo adicional do estado atual. Isto torna a troca de estado
+                // perceptível mesmo em telas pequenas.
+                if (cfg.glow > 0) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    const haloR = r * (1.75 + cfg.glow * 0.75);
+                    const halo = ctx.createRadialGradient(centerX, centerY, r * 0.75, centerX, centerY, haloR);
+                    const alpha = 0.05 + cfg.glow * 0.12 + Math.abs(Math.sin(t * cfg.speed * 2.0)) * 0.035;
+                    halo.addColorStop(0, `hsla(${cfg.hue}, 100%, 65%, ${alpha})`);
+                    halo.addColorStop(0.55, `hsla(${cfg.hue}, 100%, 60%, ${alpha * 0.45})`);
+                    halo.addColorStop(1, `hsla(${cfg.hue}, 100%, 60%, 0)`);
+                    ctx.fillStyle = halo;
+                    ctx.beginPath();
+                    ctx.arc(centerX, centerY, haloR, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
 
                 // 1. Aura volumétrica externa suavizada
                 const auraDrawSize = r * 5.2;
                 ctx.save();
                 ctx.translate(centerX, centerY);
-                ctx.rotate(t * 0.15);
+                ctx.rotate(t * (0.15 + cfg.speed * 0.035));
                 ctx.drawImage(auraSprite, -auraDrawSize * 0.5, -auraDrawSize * 0.5, auraDrawSize, auraDrawSize);
                 ctx.restore();
 
