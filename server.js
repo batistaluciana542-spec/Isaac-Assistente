@@ -193,13 +193,13 @@ async function handleChat(b){
  if(researchMode||(!tool&&decision.kind==="question")){searched=true;r=await research(researchQuestion);}
  let answer=researchMode?synthesizeResearch(q,r,tool):buildLocalAnswer(q,memory);
  if(!answer)answer=synthesizeResearch(q,r,tool);
- if(asksHistory&&conversationContext.length){
+ if(memoryIntent&&conversationContext.length){
   const recalled=conversationContext.slice(0,8).map(x=>`${x.role}: ${x.content}`).join(" | ").slice(0,2200);
   answer += "\n\nHistórico recuperado: "+recalled;
  }
- const updated=learnFromExchange(memory,q,answer,0);memoryPromise=Promise.resolve(updated);saveMemory(updated);
+ const updated=learnFromExchange(memory,rawQuestion,answer,0);memoryPromise=Promise.resolve(updated);saveMemory(updated);
  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:tool?.type||null}});
- return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,tool:tool?{type:tool.type,result:tool.result}:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
+ return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:tool?{type:tool.type,result:tool.result}:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
 http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
