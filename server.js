@@ -55,13 +55,19 @@ function synthesizeResearch(question,r,tool){
  const lines=[];
  if(tool)lines.push(formatToolResult(tool));
  if(r.sources.length){
-  lines.push("Pesquisei a web diretamente e encontrei "+r.sources.length+" fontes relevantes.");
   const top=r.sources.slice(0,5);
+  const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>80);
+  const qn=question.toLowerCase();
+  const answerBits=usable.slice(0,3).map((s,i)=>{const txt=(s.content||s.snippet||"").replace(/\s+/g," ").trim();return txt.slice(0,520)}).filter(Boolean);
+  if(answerBits.length){
+   lines.push(answerBits.join(" "));
+  } else lines.push("Encontrei fontes relacionadas, mas elas não forneceram texto suficiente para montar uma resposta confiável.");
+  lines.push("Pesquisei a web e encontrei "+r.sources.length+" fontes relevantes.");
   for(let i=0;i<top.length;i++){const s=top[i],snippet=(s.content||s.snippet||"").replace(/\s+/g," ").slice(0,420);lines.push("["+(i+1)+"] "+s.title+(snippet?"\n"+snippet:""));}
   if(r.analysis?.numericTrend&&r.analysis.numericTrend!=="indefinida")lines.push("Análise numérica automática: tendência de "+r.analysis.numericTrend+".");
   if(r.conflicts?.length)lines.push("Atenção: encontrei números potencialmente divergentes entre fontes. Isso precisa ser conferido pelo contexto de cada dado.");
   lines.push("Fontes:\n"+top.map((s,i)=>"["+(i+1)+"] "+s.title+" — "+s.url).join("\n"));
- }else if(!tool)lines.push("Ainda não tenho conhecimento suficiente para responder isso sozinho. Posso aprender se você me ensinar uma resposta ou pesquisar diretamente na web.");
+ }else if(!tool)lines.push("Não encontrei informação suficiente nas buscas disponíveis para responder com segurança.");
  return lines.join("\n\n");
 }
 let memoryPromise=loadMemory();
@@ -74,7 +80,8 @@ async function handleChat(b){
  const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
  const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
  let r={queries:[],sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
- const researchMode=explicitResearch||decision.kind==="research";
+ const needsAnswer=decision.kind==="question"||decision.kind==="research"||decision.kind==="conversation";
+ const researchMode=explicitResearch||needsAnswer;
  const place=b.location?.city?`${b.location.city} ${b.location.region||""}`.trim():await locationName(b.location);
  const researchQuestion=place?`${q} ${place}`.trim():q;
  if(researchMode||(!tool&&decision.kind==="question")){searched=true;r=await research(researchQuestion);}
