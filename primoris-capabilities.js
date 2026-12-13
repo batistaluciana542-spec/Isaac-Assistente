@@ -3,6 +3,28 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 const FILE=process.env.ISAAC_PRIMORIS_FILE||path.join(process.cwd(),"isaac-primoris-data.json");
+const SUPABASE_URL=String(process.env.SUPABASE_URL||"").replace(/\\/$/,"");
+const SUPABASE_KEY=String(process.env.SUPABASE_SERVICE_ROLE_KEY||"");
+const SUPABASE_TABLE=String(process.env.ISAAC_SUPABASE_TABLE||"isaac_primoris_state");
+const SUPABASE_ID="default";
+
+function hasSupabasePersistence(){return Boolean(SUPABASE_URL&&SUPABASE_KEY);}
+
+async function supabaseRequest(pathname,options={}){
+  if(!hasSupabasePersistence())return null;
+  const r=await fetch(SUPABASE_URL+"/rest/v1/"+pathname,{
+    ...options,
+    headers:{
+      apikey:SUPABASE_KEY,
+      Authorization:"Bearer "+SUPABASE_KEY,
+      "Content-Type":"application/json",
+      ...(options.headers||{})
+    }
+  });
+  if(!r.ok)throw new Error("Supabase HTTP "+r.status);
+  const text=await r.text();
+  return text?JSON.parse(text):null;
+}
 
 const DEFAULT={
   version:1,
@@ -22,21 +44,38 @@ let saveQueue=Promise.resolve();
 
 function cloneDefault(){return structuredClone(DEFAULT);}
 
+function normalizeDB(raw){
+  raw=raw||{};
+  return {
+    ...cloneDefault(),
+    ...raw,
+    finances:{...DEFAULT.finances,...(raw.finances||{}),transactions:Array.isArray(raw.finances?.transactions)?raw.finances.transactions:[]},
+    tasks:Array.isArray(raw.tasks)?raw.tasks:[],
+    reminders:Array.isArray(raw.reminders)?raw.reminders:[],
+    studies:Array.isArray(raw.studies)?raw.studies:[],
+    opportunities:Array.isArray(raw.opportunities)?raw.opportunities:[],
+    events:Array.isArray(raw.events)?raw.events:[],
+    notes:Array.isArray(raw.notes)?raw.notes:[],
+    notifications:Array.isArray(raw.notifications)?raw.notifications:[]
+  };
+}
+
 async function load(){
+  if(hasSupabasePersistence()){
+    try{
+      const rows=await supabaseRequest(encodeURIComponent(SUPABASE_TABLE)+"?id=eq."+encodeURIComponent(SUPABASE_ID)+"&select=data&limit=1");
+      if(Array.isArray(rows)&&rows[0]?.data)return normalizeDB(rows[0].data);
+      const fresh=cloneDefault();
+      await supabaseRequest(encodeURIComponent(SUPABASE_TABLE),{
+        method:"POST",
+        headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
+        body:JSON.stringify({id:SUPABASE_ID,data:fresh,updated_at:new Date().toISOString()})
+      });
+      return fresh;
+    }catch{}
+  }
   try{
-    const raw=JSON.parse(await fs.readFile(FILE,"utf8"));
-    return {
-      ...cloneDefault(),
-      ...raw,
-      finances:{...DEFAULT.finances,...(raw.finances||{}),transactions:Array.isArray(raw.finances?.transactions)?raw.finances.transactions:[]},
-      tasks:Array.isArray(raw.tasks)?raw.tasks:[],
-      reminders:Array.isArray(raw.reminders)?raw.reminders:[],
-      studies:Array.isArray(raw.studies)?raw.studies:[],
-      opportunities:Array.isArray(raw.opportunities)?raw.opportunities:[],
-      events:Array.isArray(raw.events)?raw.events:[],
-      notes:Array.isArray(raw.notes)?raw.notes:[],
-      notifications:Array.isArray(raw.notifications)?raw.notifications:[]
-    };
+    return normalizeDB(JSON.parse(await fs.readFile(FILE,"utf8")));
   }catch{return cloneDefault();}
 }
 
@@ -47,6 +86,16 @@ async function getDB(){
 
 function save(db){
   saveQueue=saveQueue.then(async()=>{
+    if(hasSupabasePersistence()){
+      try{
+        await supabaseRequest(encodeURIComponent(SUPABASE_TABLE),{
+          method:"POST",
+          headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
+          body:JSON.stringify({id:SUPABASE_ID,data:db,updated_at:new Date().toISOString()})
+        });
+        return;
+      }catch{}
+    }
     const tmp=FILE+".tmp";
     await fs.writeFile(tmp,JSON.stringify(db,null,2),"utf8");
     await fs.rename(tmp,FILE);
