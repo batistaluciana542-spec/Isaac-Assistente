@@ -911,27 +911,6 @@
  voiceBusy=true;
  const a=document.getElementById('isaacActivity');if(a)a.textContent='FALANDO';
 
- const browserFallback=(reason)=>{
-   if(run!==voiceRunId||!voiceBusy)return;
-   console.warn('TTS servidor indisponível, usando voz local:',reason);
-   if('speechSynthesis' in window){
-     try{
-       speechSynthesis.cancel();
-       const u=new SpeechSynthesisUtterance(phrase);
-       u.lang='pt-BR';
-       u.rate=1;
-       u.pitch=1;
-       u.volume=1;
-       u.onend=()=>{if(run===voiceRunId){voiceBusy=false;if(a)a.textContent='PRONTO'}};
-       u.onerror=()=>{if(run===voiceRunId){voiceBusy=false;if(a)a.textContent='PRONTO'}};
-       speechSynthesis.speak(u);
-       return;
-     }catch(_){}
-   }
-   voiceBusy=false;
-   if(a)a.textContent='PRONTO';
- };
-
  const chunks=[];let rest=phrase;
  while(rest.length>3400){
    let cut=Math.max(rest.lastIndexOf('. ',3400),rest.lastIndexOf('! ',3400),rest.lastIndexOf('? ',3400),rest.lastIndexOf('; ',3400));
@@ -942,6 +921,13 @@
  if(rest)chunks.push(rest);
 
  let index=0;
+ const fail=(message)=>{
+   if(run!==voiceRunId)return;
+   voiceBusy=false;
+   if(a)a.textContent='ERRO NA VOZ';
+   if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',message);
+   console.error('ElevenLabs TTS:',message);
+ };
  const playNext=()=>{
    if(run!==voiceRunId||!voiceBusy)return;
    if(index>=chunks.length){voiceBusy=false;if(a)a.textContent='PRONTO';return}
@@ -950,9 +936,7 @@
    .then(async r=>{
      if(!r.ok){
        let e={};try{e=await r.json()}catch(_){}
-       const err=Error(e.details||('Voz do servidor indisponível (HTTP '+r.status+').'));
-       err.status=r.status;
-       throw err;
+       throw Error(e.details||('ElevenLabs indisponível (HTTP '+r.status+').'));
      }
      return r.blob();
    })
@@ -961,13 +945,10 @@
      const url=URL.createObjectURL(blob),audio=new Audio();
      audio.preload='auto';audio.src=url;audio.setAttribute('playsinline','');currentAudio=audio;
      audio.onended=()=>{URL.revokeObjectURL(url);if(run!==voiceRunId){resolve();return}if(currentAudio===audio)currentAudio=null;resolve();playNext()};
-     audio.onerror=()=>{URL.revokeObjectURL(url);if(currentAudio===audio)currentAudio=null;reject(Error('Falha ao reproduzir o áudio da voz.'))};
+     audio.onerror=()=>{URL.revokeObjectURL(url);if(currentAudio===audio)currentAudio=null;reject(Error('Falha ao reproduzir o áudio do ElevenLabs.'))};
      audio.play().catch(()=>setTimeout(()=>audio.play().then(resolve).catch(reject),120));
    }))
-   .catch(err=>{
-     if(run!==voiceRunId)return;
-     browserFallback(err?.message||'falha no TTS');
-   });
+   .catch(err=>fail(err?.message||'Falha no ElevenLabs.'));
  };
  playNext();
 }
