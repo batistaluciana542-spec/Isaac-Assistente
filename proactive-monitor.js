@@ -190,6 +190,7 @@ export async function checkProactivePlans(now=new Date()){
           type:"proactive",
           eventId:item.event.id,
           score:item.score,
+          proactiveStamp:item.start.toISOString().slice(0,16),
           createdAt:new Date().toISOString(),
           read:false
         };
@@ -231,7 +232,7 @@ export function startProactiveMonitor(onQuestion=()=>{}){
   const run=async()=>{
     const questions=await checkProactivePlans(new Date());
     for(const item of questions){
-      try{ await saveProactiveNotification(item); if(item.eventId&&item.id.startsWith("proactive-")){ const stamp=item.id.split("proactive-"+item.eventId+"-")[1]; } await onQuestion(item); }catch(error){ logError(error,{route:"proactive-callback"}); }
+      try{ await saveProactiveNotification(item); if(item.eventId&&item.proactiveStamp) await markEventProactive(item.eventId,item.proactiveStamp); await onQuestion(item); }catch(error){ logError(error,{route:"proactive-callback"}); }
     }
   };
   run();
