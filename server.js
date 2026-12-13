@@ -245,7 +245,7 @@ async function searchWeb(query){
     if(!r.ok)throw httpError(r.status,"Busca HTTP "+r.status);
     const html=await r.text(),out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
     let m;
-    while((m=re.exec(html))&&out.length<15){
+    while((m=re.exec(html))&&out.length<25){
      const url=decodeSearchUrl(m[1]),title=anchorText(m[2]);
      if(!/^https?:\/\//i.test(url)||/duckduckgo\.com|google\.com/i.test(new URL(url).hostname)||title.length<4)continue;
      if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
@@ -254,10 +254,10 @@ async function searchWeb(query){
    },{retries:2,timeout:6000,baseDelay:400});
   }catch{return [];}
  }));
- return settled.flatMap(x=>x.status==="fulfilled"?x.value:[]).slice(0,18);
+ return settled.flatMap(x=>x.status==="fulfilled"?x.value:[]).slice(0,30);
 }
 async function fetchPages(results){
- const selected=results.slice(0,6);
+ const selected=results.slice(0,10);
  const settled=await Promise.allSettled(selected.map(async item=>{
   try{
    return await withRetry(async(signal)=>{
