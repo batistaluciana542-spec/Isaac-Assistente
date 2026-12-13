@@ -443,7 +443,8 @@ http.createServer(async(req,res)=>{\n const requestInfo=attachRequestLogging(req
    clearAgentTelemetry();
    log("SYSTEM","Telemetria do agente limpa",{requestId:req.isaacRequestId});
    return json(res,200,{ok:true});
-  }}\n  if(u.pathname==="/api/logs/clear"&&req.method==="POST"){clearLogs();log("SYSTEM","Logs limpos pelo monitor",{requestId:req.isaacRequestId});return json(res,200,{ok:true});}
+  }
+  if(u.pathname==="/api/logs/clear"&&req.method==="POST"){clearLogs();log("SYSTEM","Logs limpos pelo monitor",{requestId:req.isaacRequestId});return json(res,200,{ok:true});}
   if(u.pathname==="/api/primoris/status"&&req.method==="GET")return json(res,200,{ok:true,layer:"PRIMORIS local",stats:await primorisStats()});
   if(u.pathname==="/api/proactive"&&req.method==="GET"){const stats=await primorisStats();return json(res,200,{ok:true,unread:stats.notifications,source:"PRIMORIS local"});}
   if(u.pathname==="/api/search"&&req.method==="GET"){const q=u.searchParams.get("q")?.trim();if(!q)return json(res,400,{error:"Informe uma pesquisa."});const r=await research(q);return json(res,200,{query:q,searchQuery:r.searchQuery||"",queries:r.queries,analysis:r.analysis,results:r.sources.map(s=>({title:s.title,url:s.url,score:s._score}))});}
