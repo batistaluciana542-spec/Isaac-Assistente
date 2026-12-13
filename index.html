@@ -33,7 +33,6 @@
 <body>
     <canvas id="energyCanvas"></canvas>
     <div id="isaacActivity" style="position:fixed;left:50%;top:calc(50% + 150px);transform:translateX(-50%);width:min(88vw,520px);text-align:center;color:#8feaff;font:600 13px Arial,sans-serif;letter-spacing:1.8px;text-shadow:0 0 10px rgba(70,210,255,.65);pointer-events:none;z-index:10;opacity:.9;">PRONTO</div>
-
     <script>
         (function () {
             const canvas = document.getElementById('energyCanvas');
@@ -96,8 +95,6 @@
                 innerRingAngle: 0,
                 outerRingAngle: 0
             };
-
-            // Rastreamento facial pela câmera frontal
 
             const FILAMENT_COUNT = 78;
             const SPORE_COUNT = 55;
@@ -325,9 +322,6 @@
                 };
             }
 
-            /**
-             * Atualiza a dinâmica realista do olho (sacadas balísticas, fixação, micro-sacadas e piscar anatômico)
-             */
             function updateEye(t, dt) {
                 eye.innerRingAngle += dt * 0.32;
                 eye.outerRingAngle -= dt * 0.18;
@@ -338,6 +332,12 @@
                     const dx = (pointer.x - centerX) / maxDist;
                     const dy = (pointer.y - centerY) / maxDist;
                     const len = Math.hypot(dx, dy);
+                    const clamp = len > 1 ? 1 / len : 1;
+                    eye.targetX = dx * clamp * 0.48;
+                    eye.targetY = dy * clamp * 0.48;
+                    eye.targetPupilScale = 0.28 + pointer.surgeEnergy * 0.12;
+                    eye.microOffsetX = 0;
+                    eye.microOffsetY = 0;
                 } else {
                     eye.nextGazeEvent -= dt;
 
@@ -878,8 +878,7 @@
             function speakVoice(text){const phrase=cleanVoiceText(text);if(!phrase)return;const run=++voiceRunId;if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}if('speechSynthesis'in window)speechSynthesis.cancel();voiceBusy=true;const a=document.getElementById('isaacActivity');if(a)a.textContent='FALANDO';const chunks=[];let rest=phrase;while(rest.length>3400){let cut=Math.max(rest.lastIndexOf('. ',3400),rest.lastIndexOf('! ',3400),rest.lastIndexOf('? ',3400),rest.lastIndexOf('; ',3400));if(cut<1200)cut=rest.lastIndexOf(' ',3400);if(cut<1)cut=3400;chunks.push(rest.slice(0,cut+1).trim());rest=rest.slice(cut+1).trim()}if(rest)chunks.push(rest);let index=0;const playNext=async()=>{if(run!==voiceRunId||!voiceBusy)return;if(index>=chunks.length){voiceBusy=false;if(a)a.textContent='PRONTO';return}const part=chunks[index++];try{const response=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:part})});if(!response.ok){let detail='A voz do servidor está indisponível.';try{const e=await response.json();detail=e.details||e.error||detail}catch(_){}throw Error(detail+' (HTTP '+response.status+')')}const buffer=await response.arrayBuffer();if(run!==voiceRunId||!voiceBusy)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('O navegador não oferece áudio avançado.');if(!voiceAudioContext)voiceAudioContext=new AC();if(voiceAudioContext.state==='suspended')await voiceAudioContext.resume();const decoded=await voiceAudioContext.decodeAudioData(buffer.slice(0));if(run!==voiceRunId||!voiceBusy)return;const source=voiceAudioContext.createBufferSource();source.buffer=decoded;source.connect(voiceAudioContext.destination);currentAudio={pause:()=>{try{source.stop()}catch(_){ }},currentTime:0};source.onended=()=>{if(run!==voiceRunId)return;if(currentAudio?.source===source||currentAudio)currentAudio=null;playNext()};currentAudio.source=source;source.start(0)}catch(err){if(run!==voiceRunId)return;voiceBusy=false;if(a)a.textContent='ERRO NA VOZ';console.error('TTS EventLab/ElevenLabs:',err);}};playNext()}
 
             function handlePointerMove(clientX, clientY) {
-                }
-                pointer.x = clientX;
+pointer.x = clientX;
                 pointer.y = clientY;
                 pointer.active = true;
 
@@ -896,7 +895,7 @@
             window.addEventListener('mousedown', (e) => {
                 if(Date.now()-lastTouchTime<700)return;
                 handlePointerMove(e.clientX, e.clientY);
-                triggerSurge();
+triggerSurge();
                 if (isCenterVoiceTap(e.clientX,e.clientY)) startVoice();
             }, { passive: true });
 
@@ -905,7 +904,7 @@
                 if (e.touches.length > 0) {
                     const x=e.touches[0].clientX,y=e.touches[0].clientY;
                     handlePointerMove(x,y);
-                    triggerSurge();
+triggerSurge();
                     if(isCenterVoiceTap(x,y)){e.preventDefault();startVoice();}
                 }
             }, { passive: false });
