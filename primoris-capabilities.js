@@ -119,7 +119,35 @@ function listTitle(text, words){
 function detectAction(q){
   const n=normalize(q);
   const hasAny=(...xs)=>xs.some(x=>n.includes(x));
-  const actionVerb=hasAny("crie","criar","cria","adicione","adicionar","adicionei","coloque","coloca","registre","registrar","registra","salve","salvar","salva","anote","anotar","anota","marque","marcar","marca","lembre","lembrar","lembra","guarde","guardar","guarda","faz","faca","faça","preciso que");
+  const actionVerb=hasAny("crie","criar","cria","adicione","adicionar","adicionei","coloque","coloca","registre","registrar","registra","salve","salvar","salva","anote","anotar","anota","marque","marcar","marca","lembre","lembrar","lembra","guarde","guardar","guarda","faz","faca","faça","preciso que","inclua","inclui");
+
+  // Consultas: primeiro identifica que o usuário quer VER o que já está salvo.
+  if(hasAny("minhas tarefas","meus afazeres","tarefas pendentes","tarefas de hoje","lista de tarefas","listar tarefas","ver tarefas","consultar tarefas","o que tenho para fazer"))
+    return {type:"list_tasks",date:dateText(q)};
+  if(hasAny("meus compromissos","meus eventos","minha agenda","compromissos salvos","eventos salvos","listar compromissos","ver compromissos","consultar compromissos","o que tenho agendado","o que está agendado","o que esta agendado"))
+    return {type:"list_events",date:dateText(q)};
+  if(hasAny("meus lembretes","listar lembretes","ver lembretes","consultar lembretes"))
+    return {type:"list_reminders",date:dateText(q)};
+  if(hasAny("meus estudos","estudos salvos","listar estudos","ver estudos","consultar estudos"))
+    return {type:"list_studies",date:dateText(q)};
+  if(hasAny("minhas oportunidades","oportunidades salvas","listar oportunidades","ver oportunidades","consultar oportunidades"))
+    return {type:"list_opportunities"};
+  if(hasAny("minhas anotações","minhas anotacoes","notas salvas","listar notas","ver notas","consultar notas"))
+    return {type:"list_notes"};
+  if(hasAny("meus gastos","meus gastos de hoje","gastos salvos","listar gastos","ver gastos","consultar gastos"))
+    return {type:"finance_list",financeType:"gasto",date:dateText(q)};
+  if(hasAny("minhas entradas","entradas salvas","listar entradas","ver entradas","consultar entradas"))
+    return {type:"finance_list",financeType:"entrada",date:dateText(q)};
+  if(hasAny("minhas dívidas","minhas dividas","dívidas salvas","dividas salvas","listar dívidas","listar dividas","ver dívidas","ver dividas","consultar dívidas","consultar dividas"))
+    return {type:"finance_list",financeType:"divida",date:dateText(q)};
+
+  // Conclusão/remoção de tarefas.
+  if(hasAny("conclua a tarefa","concluir tarefa","marcar tarefa como concluída","marcar tarefa como concluida","terminei a tarefa","tarefa concluída","tarefa concluida")){
+    return {type:"complete_task",title:titleAfter(q,[/(?:tarefa)\s+(?:de|para)?\s*(.+)$/i])||q};
+  }
+  if(hasAny("apague a tarefa","apagar tarefa","exclua a tarefa","excluir tarefa","remova a tarefa","remover tarefa")){
+    return {type:"delete_task",title:titleAfter(q,[/(?:tarefa)\s+(?:de|para)?\s*(.+)$/i])||q};
+  }
 
   if(/\b(?:saldo|quanto tenho|quanto eu tenho|minhas financas|minhas finanças|resumo financeiro)\b/.test(n))
     return {type:"finance_summary"};
@@ -161,6 +189,56 @@ export async function runPrimorisAction(question){
   if(!action)return null;
 
   const db=await getDB();
+
+  if(action.type==="list_events"){
+    const items=db.events.filter(x=>!action.date||x.date===action.date);
+    const answer=items.length
+      ? "Você tem "+items.length+" compromisso"+(items.length===1?"":"s")+": "+items.map((x,i)=>(i+1)+". "+x.title+(x.date?" em "+x.date:"")+(x.time?" às "+x.time:"")).join("; ")+"."
+      : (action.date?"Não há compromissos salvos para "+action.date+".":"Você não tem compromissos salvos.");
+    return {type:"list_events",result:items,answer};
+  }
+
+  if(action.type==="list_reminders"){
+    const items=db.reminders.filter(x=>!action.date||x.date===action.date);
+    const answer=items.length
+      ? "Você tem "+items.length+" lembrete"+(items.length===1?"":"s")+": "+items.map((x,i)=>(i+1)+". "+x.title+(x.date?" em "+x.date:"")+(x.dueTime?" às "+x.dueTime:"")).join("; ")+"."
+      : (action.date?"Não há lembretes salvos para "+action.date+".":"Você não tem lembretes salvos.");
+    return {type:"list_reminders",result:items,answer};
+  }
+
+  if(action.type==="list_studies"){
+    const items=db.studies.filter(x=>!action.date||x.date===action.date);
+    const answer=items.length
+      ? "Você tem "+items.length+" estudo"+(items.length===1?"":"s")+" salvo"+(items.length===1?"":"s")+": "+items.map((x,i)=>(i+1)+". "+x.title+(x.date?" em "+x.date:"")).join("; ")+"."
+      : "Você não tem estudos salvos"+(action.date?" para "+action.date:"")+"."; 
+    return {type:"list_studies",result:items,answer};
+  }
+
+  if(action.type==="list_opportunities"){
+    const items=db.opportunities;
+    const answer=items.length
+      ? "Você tem "+items.length+" oportunidade"+(items.length===1?"":"s")+": "+items.map((x,i)=>(i+1)+". "+x.title).join("; ")+"."
+      : "Você não tem oportunidades salvas.";
+    return {type:"list_opportunities",result:items,answer};
+  }
+
+  if(action.type==="list_notes"){
+    const items=db.notes;
+    const answer=items.length
+      ? "Você tem "+items.length+" anotação"+(items.length===1?"":"ões")+" salva"+(items.length===1?"":"s")+": "+items.map((x,i)=>(i+1)+". "+x.text).join("; ")+"."
+      : "Você não tem anotações salvas.";
+    return {type:"list_notes",result:items,answer};
+  }
+
+  if(action.type==="finance_list"){
+    const items=db.finances.transactions.filter(x=>x.type===action.financeType&&(!action.date||x.date===action.date));
+    const total=items.reduce((s,x)=>s+Number(x.amount||0),0);
+    const label=action.financeType==="entrada"?"entradas":action.financeType==="gasto"?"gastos":"dívidas";
+    const answer=items.length
+      ? "Você tem "+items.length+" "+label+" registrad"+(label==="dívidas"?"as":"as")+" no total de "+money(total)+": "+items.map((x,i)=>(i+1)+". "+(x.description||label)+" · "+money(x.amount)+(x.date?" em "+x.date:"")).join("; ")+"."
+      : "Você não tem "+label+" registrad"+(label==="dívidas"?"as":"as")+(action.date?" para "+action.date:"")+"."; 
+    return {type:"finance_list",result:{items,total},answer};
+  }
 
   if(action.type==="list_tasks"){
     const pending=db.tasks.filter(x=>!x.done);
