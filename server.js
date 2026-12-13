@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { URL } from "node:url";
-import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText, rankSources } from "./researcher.js";
+import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText, rankSources, extractMainTerms } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
 import { runPrimorisAction, primorisStats } from "./primoris-capabilities.js";
 import { loadMemory, saveMemory } from "./memory.js";
@@ -132,8 +132,52 @@ async function fallbackKnowledge(question){
  }catch{}
  return out;
 }
+async function generateHydeDocument(question){
+ if(!process.env.GROQ_API_KEY)return "";
+ try{
+  const response=await withRetry(async()=>{
+   const controller=new AbortController();
+   const timer=setTimeout(()=>controller.abort(),10000);
+   try{
+    const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+     method:"POST",
+     headers:{"Content-Type":"application/json","Authorization":"Bearer "+process.env.GROQ_API_KEY},
+     body:JSON.stringify({
+      model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+      temperature:0.2,
+      max_tokens:220,
+      messages:[
+       {role:"system",content:"Gere um documento hipotético curto para expansão semântica de busca. Não invente fatos específicos como se fossem verdadeiros. Escreva uma resposta provável usando conceitos, entidades, sinônimos e termos que poderiam aparecer em fontes reais sobre a pergunta. Retorne somente o texto."},
+       {role:"user",content:String(question||"")}
+      ]
+     }),
+     signal:controller.signal
+    });
+    if(!r.ok){
+     const body=await r.text().catch(()=>"");
+     throw httpError("Falha no gerador Hyde",r.status,body);
+    }
+    return r.json();
+   }finally{clearTimeout(timer);}
+  },{retries:1,timeout:12000,baseDelay:500});
+  return String(response?.choices?.[0]?.message?.content||"").trim().slice(0,4000);
+ }catch(error){
+  logError(error,{route:"hyde-expansion"});
+  return "";
+ }
+}
+
 async function research(question){
- const queries=buildQueries(question).slice(0,3);
+ const hyde=await generateHydeDocument(question);
+ const semanticTerms=hyde?extractMainTerms(hyde).slice(0,14):[];
+ const baseQueries=buildQueries(question);
+ const semanticQuery=semanticTerms.join(" ").trim();
+ const queries=[...new Set([
+  ...baseQueries,
+  semanticQuery?(buildSearchQuery(question)+" "+semanticQuery).trim():"",
+  semanticQuery
+ ].filter(Boolean))].slice(0,5);
+
  const batches=await Promise.allSettled(queries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
  const unique=[],seen=new Set();
@@ -165,6 +209,7 @@ async function research(question){
  r.searchResultsRanked=rankedSearch.length;
  r.queries=queries;
  r.searchQuery=queries.join(" | ");
+ r.hyde={used:Boolean(hyde),hypothetical:hyde.slice(0,1200),semanticTerms};
  r.researchQuality={
   queriesAttempted:queries.length,
   searchResults:unique.length,
@@ -174,6 +219,7 @@ async function research(question){
   strongSources:r.sources.filter(s=>Number(s._score)>=8).length,
   fallbackUsed:pages.length<2
  };
+ log("RESEARCH","Expansão semântica Hyde executada",{used:Boolean(hyde),semanticTerms:semanticTerms.slice(0,10),queries:queries.slice(0,5)});
  return r;
 }
 function synthesizeResearch(question,r,tool){
