@@ -365,7 +365,8 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
       autonomous:true,
       steps:observations.length,
       completed:true,
-      runId,\n      trace:observations.map(x=>({step:x.step,tool:x.tool,command:x.command,ok:x.ok,answer:x.answer,verified:x.verification?.verified??x.ok,confidence:x.verification?.confidence??0})),
+      runId,
+      trace:observations.map(x=>({step:x.step,tool:x.tool,command:x.command,ok:x.ok,answer:x.answer,verified:x.verification?.verified??x.ok,confidence:x.verification?.confidence??0})),
       reflection:{approved:reflection.approved,issues:reflection.issues||[],revised:Boolean(reflection.revised_answer&&reflection.revised_answer!==String(finalAnswer).trim())}
     }
   };
