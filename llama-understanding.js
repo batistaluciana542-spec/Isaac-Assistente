@@ -1,3 +1,5 @@
+import { withRetry, httpError } from "./resilience.js";
+
 const MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
 const SYSTEM = [
   "Atue como especialista em IA e como camada de entendimento do Isaac.",
