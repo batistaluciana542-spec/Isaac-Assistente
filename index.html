@@ -32,7 +32,7 @@
 #isaacHiddenMonitorButton{position:fixed;top:10px;right:10px;width:58px;height:34px;padding:0;margin:0;border:1px solid rgba(95,220,255,.35);border-radius:10px;background:rgba(4,12,22,.82);color:#9beaff;opacity:.9;z-index:99998;cursor:pointer;font:700 10px Arial,sans-serif;letter-spacing:1.5px;box-shadow:0 0 14px rgba(40,180,255,.12)}
 #isaacHiddenMonitorButton:focus{outline:2px solid rgba(155,234,255,.55)}
 #isaacHiddenMonitorButton,#isaacMonitorPanel button{pointer-events:auto}
-#isaacHiddenKeyboardButton{position:fixed;left:50%;top:calc(50% + 172px);transform:translateX(-50%);width:min(92vw,560px);height:46px;padding:0;margin:0;border:0;background:transparent;opacity:.01;z-index:20;cursor:text;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#isaacHiddenKeyboardButton{position:fixed;left:50%;top:calc(50% + 172px);transform:translateX(-50%);width:min(92vw,560px);height:46px;padding:0;margin:0;border:0;background:transparent;opacity:.01;z-index:99990;cursor:text;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #isaacHiddenKeyboardButton:focus{outline:none}
 #isaacTextComposer{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(92vw,560px);height:48px;display:none;z-index:30;padding:0 48px 0 14px;border:1px solid rgba(95,220,255,.35);border-radius:24px;background:rgba(3,8,18,.94);color:#e9fbff;outline:none;font:500 15px Arial,sans-serif;box-shadow:0 0 24px rgba(40,180,255,.18);pointer-events:auto;touch-action:auto;-webkit-user-select:text;user-select:text}
 #isaacTextComposer.open{display:block}
@@ -1334,17 +1334,22 @@
  const send=document.getElementById('isaacTextSend');
  if(!button||!input||!send)return;
  let opening=false;
- function openKeyboard(){
+ function openKeyboard(e){
+  if(e){e.stopPropagation();}
   if(opening)return;
   opening=true;
-  openTextComposer();
-  try{input.focus({preventScroll:true})}catch(_){input.focus()}
-  setTimeout(()=>{try{input.focus({preventScroll:true})}catch(_){}},80);
-  setTimeout(()=>{opening=false},250);
+  input.classList.add('open');
+  if(window.isaacMonitorAdd)window.isaacMonitorAdd('TECLADO','Botão de escrita acionado.');
+  try{input.focus({preventScroll:true})}catch(_){try{input.focus()}catch(__){}}
+  setTimeout(()=>{try{input.focus({preventScroll:true})}catch(_){}},50);
+  setTimeout(()=>{try{input.focus({preventScroll:true})}catch(_){}},180);
+  setTimeout(()=>{opening=false},350);
  }
- button.addEventListener('click',openKeyboard);
- button.addEventListener('pointerup',openKeyboard,{passive:true});
- button.addEventListener('touchend',openKeyboard,{passive:true});
+ button.addEventListener('pointerdown',openKeyboard,{capture:true,passive:true});
+ button.addEventListener('pointerup',openKeyboard,{capture:true,passive:true});
+ button.addEventListener('touchstart',openKeyboard,{capture:true,passive:true});
+ button.addEventListener('touchend',openKeyboard,{capture:true,passive:true});
+ button.addEventListener('click',openKeyboard,{capture:true});
  send.addEventListener('click',function(){sendTextToIsaac(input.value)});
  input.addEventListener('keydown',function(e){
    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendTextToIsaac(input.value);}
