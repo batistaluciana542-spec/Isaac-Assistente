@@ -202,6 +202,14 @@ function llamaCanonicalCommand(x, original){
  if(intent==="PESQUISAR_WEB")return "pesquise na internet "+(x?.query||original);
  return null;
 }
+async function scheduleLongTermMemory(memory,sessionId){
+ if(!process.env.GROQ_API_KEY)return;
+ try{
+  const messages=await recentConversation(sessionId,20,{allSessions:false});
+  if(messages.length<4)return;
+  updateLongTermMemory(memory,messages).then(m=>{memoryPromise=Promise.resolve(m);saveMemory(m);}).catch(()=>{});
+ }catch{}
+}
 async function handleChat(b, progress=()=>{}){
  const rawQuestion=String(b.question||"").trim();if(!rawQuestion)throw Error("Escreva uma pergunta.");
  progress("recebendo","Recebendo sua solicitação");
@@ -284,7 +292,7 @@ async function handleChat(b, progress=()=>{}){
  }
  progress("finalizando","Finalizando resposta");
  const updated=learnFromExchange(memory,rawQuestion,answer,0); memoryPromise=Promise.resolve(updated); saveMemory(updated);
- if((await conversationStats()).messages>=4 && process.env.GROQ_API_KEY){ updateLongTermMemory(updated,await recentConversation(sessionId,20,{allSessions:false})).then(m=>{memoryPromise=Promise.resolve(m);saveMemory(m);}).catch(()=>{}); }
+ scheduleLongTermMemory(updated,sessionId);
  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:null}});
  return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},searchQuery:r.searchQuery||"",queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
