@@ -502,8 +502,11 @@ async function handleChat(b, progress=()=>{}){
  const quality=inputQuality(q);
  progress("analisando","Analisando a solicitação");
  await addMessage({sessionId,role:"user",content:rawQuestion});
- if(!quality.ok){
-  const answer="Não consegui entender bem o que foi dito. Tente falar novamente um pouco mais devagar. A aplicação continua funcionando normalmente.";
+ // A qualidade da transcrição não deve bloquear a compreensão semântica.
+ // Com Groq disponível, até frases curtas, incompletas ou transcritas com erros
+ // passam primeiro pelo interpretador. Sem Groq, mantemos o fallback local.
+ if(!quality.ok&&!process.env.GROQ_API_KEY){
+  const answer="Não consegui entender bem o que foi dito. Tente falar novamente um pouco mais devagar.";
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,ignored:true}});
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"unknown",questionType:"open",subject:"",entities:[],tool:null,learning:{},queries:[],sources:[],analysis:{totalSources:0}};
  }
@@ -526,38 +529,47 @@ async function handleChat(b, progress=()=>{}){
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,learning:"explicit-correction"}});
   return {answer,provider:"Isaac Core",engine:"memória local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"learning",questionType:"learning",subject:"",entities:[],tool:null,learning:{correction:true,corrections:memory.corrections.length},queries:[],sources:[],analysis:{totalSources:0}};
  }
- progress("primoris","Verificando capacidades PRIMORIS");
- let primorisAction=await runPrimorisAction(rawQuestion);
- if(primorisAction){
-  progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
-  const answer=conciseAnswer(await forcePtBr(primorisAction.answer||""));
-  const updated=learnFromExchange(memory,rawQuestion,answer,1);
-  memoryPromise=Promise.resolve(updated);saveMemory(updated);
-  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type}});
-  return {answer,provider:"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:"",entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
- }
+ progress("entendimento","Interpretando o que você quis dizer");
+ let primorisAction=null;
+ let interpretedBy="local";
+ let parsedIntent=null;
  if(process.env.GROQ_API_KEY){
-  // Primeiro usa o Llama apenas para interpretar a intenção. Isso evita que o agente
-  // responda por conta própria quando a solicitação é uma ação PRIMORIS, inclusive
-  // quando a frase veio de transcrição de voz informal.
-  progress("entendimento","Interpretando sua fala com Llama");
   const recentForLlama=await buildConversationHistory(sessionId);
   const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);
   const ctx=historyPrompt(boundedLlamaHistory.messages);
-  let parsed=null;
-  try{ parsed=await understandWithLlama(rawQuestion,ctx); }catch{}
-  const canonical=llamaCanonicalCommand(parsed,rawQuestion);
+  try{
+   parsedIntent=await understandWithLlama(rawQuestion,ctx);
+   if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Llama",{
+    question:rawQuestion.slice(0,1000),
+    intent:String(parsedIntent.intent),
+    title:String(parsedIntent.title||"").slice(0,300),
+    date:String(parsedIntent.date||""),
+    time:String(parsedIntent.time||""),
+    amount:parsedIntent.amount??null,
+    query:String(parsedIntent.query||"").slice(0,500)
+   });
+  }catch(e){logError(e,{route:"llama-understanding",sessionId});}
+  const canonical=llamaCanonicalCommand(parsedIntent,rawQuestion);
   if(canonical && canonical!==rawQuestion){
-   try{ primorisAction=await runPrimorisAction(canonical); }catch{}
+   try{
+    primorisAction=await runPrimorisAction(canonical);
+    if(primorisAction)interpretedBy="llama";
+   }catch(e){logError(e,{route:"primoris-llama-command",sessionId,canonical});}
   }
+ }
+ // Fallback determinístico para frases que não precisaram do Llama ou quando ele não
+ // conseguiu identificar uma ação.
+ if(!primorisAction){
+  progress("primoris","Verificando capacidades PRIMORIS");
+  try{primorisAction=await runPrimorisAction(rawQuestion);}catch(e){logError(e,{route:"primoris-direct",sessionId});}
  }
  if(primorisAction){
   progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
   const answer=conciseAnswer(await forcePtBr(primorisAction.answer||""));
   const updated=learnFromExchange(memory,rawQuestion,answer,1);
   memoryPromise=Promise.resolve(updated);saveMemory(updated);
-  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type,interpretedBy:"llama"}});
-  return {answer,provider:"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:"",entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type,interpretedBy}});
+  return {answer,provider:interpretedBy==="llama"?"Groq + Isaac Core":"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:String(parsedIntent?.title||""),entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0,interpretedBy}};
  }
  if(process.env.GROQ_API_KEY){
   const recentForAgent=await buildConversationHistory(sessionId);
