@@ -31,6 +31,12 @@
     </style><style>
 #isaacHiddenMonitorButton{position:fixed;top:10px;right:10px;width:22px;height:22px;padding:0;margin:0;border:0;border-radius:50%;background:#000;opacity:.02;z-index:99998;cursor:pointer}
 #isaacHiddenMonitorButton:focus{outline:none}
+#isaacHiddenKeyboardButton{position:fixed;left:50%;top:calc(50% + 172px);transform:translateX(-50%);width:min(92vw,560px);height:46px;padding:0;margin:0;border:0;background:transparent;opacity:.01;z-index:20;cursor:text;pointer-events:auto}
+#isaacHiddenKeyboardButton:focus{outline:none}
+#isaacTextComposer{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(92vw,560px);height:48px;display:none;z-index:30;padding:0 48px 0 14px;border:1px solid rgba(95,220,255,.35);border-radius:24px;background:rgba(3,8,18,.94);color:#e9fbff;outline:none;font:500 15px Arial,sans-serif;box-shadow:0 0 24px rgba(40,180,255,.18);pointer-events:auto}
+#isaacTextComposer.open{display:block}
+#isaacTextSend{position:fixed;right:max(4vw,calc((100vw - 560px)/2));bottom:23px;width:38px;height:38px;border:0;border-radius:50%;background:rgba(60,190,255,.18);color:#bff5ff;font-size:18px;z-index:31;display:none;pointer-events:auto}
+#isaacTextComposer.open + #isaacTextSend{display:block}
 #isaacMonitorPanel{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.97);color:#d9f7ff;font-family:Arial,sans-serif;display:none;overflow:auto}
 #isaacMonitorPanel.open{display:block}
 #isaacMonitorHead{position:sticky;top:0;background:#05070b;border-bottom:1px solid rgba(100,220,255,.22);padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
@@ -52,6 +58,9 @@
 </div>
     <canvas id="energyCanvas"></canvas>
     <div id="isaacActivity" style="position:fixed;left:50%;top:calc(50% + 150px);transform:translateX(-50%);width:min(88vw,520px);text-align:center;color:#8feaff;font:600 13px Arial,sans-serif;letter-spacing:1.8px;text-shadow:0 0 10px rgba(70,210,255,.65);pointer-events:none;z-index:10;opacity:.9;">PRONTO</div>
+    <button id="isaacHiddenKeyboardButton" aria-label="Abrir teclado para escrever"></button>
+    <input id="isaacTextComposer" type="text" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" placeholder="Escreva para o Isaac...">
+    <button id="isaacTextSend" aria-label="Enviar mensagem">➤</button>
 
     <script>
         (function () {
@@ -1000,6 +1009,69 @@
 }
             function stopVoice(){voiceRunId++;voiceListening=false;stopMicrophoneMonitor();if(recognition){try{recognition.stop()}catch(_){}}if(voiceAbortController){try{voiceAbortController.abort()}catch(_){ }voiceAbortController=null}if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}if('speechSynthesis'in window)speechSynthesis.cancel();voiceBusy=false;const a=document.getElementById('isaacActivity');if(a)a.textContent='PRONTO'}
             async function startVoice(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){speakVoice('O reconhecimento de voz não está disponível neste navegador.');return}if(voiceBusy||voiceListening){stopVoice();return}if('speechSynthesis'in window)speechSynthesis.cancel();if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}const activity=document.getElementById('isaacActivity');if(activity)activity.textContent='OUVINDO';voiceListening=true;micSpeechDetected=false;micLastSpeechAt=performance.now();triggerSurge();await prepareMicrophone();if(!voiceListening)return;monitorMicrophone();recognition=new SR;recognition.lang='pt-BR';recognition.continuous=false;recognition.interimResults=false;recognition.maxAlternatives=1;let finalReceived=false;recognition.onresult=async event=>{if(finalReceived)return;const question=cleanVoiceText(event.results[event.resultIndex]?.[0]?.transcript||'');if(!question)return;finalReceived=true;voiceListening=false;if(activity)activity.textContent='PENSANDO';voiceBusy=true;try{voiceAbortController=new AbortController();const response=await fetch('/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},signal:voiceAbortController.signal,body:JSON.stringify({question,candidates:[question],sessionId:voiceSessionId})});if(!response.ok)throw Error('Falha ao conectar com o núcleo de IA.');if(!response.body)throw Error('O servidor não abriu o canal de resposta.');const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',data=null;const processBlock=block=>{const eventName=(block.match(/^event:\s*(.+)$/m)||[])[1];const raw=(block.match(/^data:\s*(.+)$/m)||[])[1];if(!raw)return;const payload=JSON.parse(raw);if(eventName==='status'&&payload.message){if(activity)activity.textContent=payload.message.toUpperCase();if(window.isaacMonitorAdd)window.isaacMonitorAdd('ATIVIDADE',payload.message)}else if(eventName==='done'){data=payload;if(window.isaacMonitorAdd){window.isaacMonitorAdd('PERGUNTA',question);window.isaacMonitorAdd('RESPOSTA',payload.answer||'');if(payload.queries?.length)window.isaacMonitorAdd('PESQUISA','Consultas: '+payload.queries.join(' | '));if(payload.sources?.length)window.isaacMonitorAdd('FONTES','Fontes encontradas:',payload.sources)}}else if(eventName==='error'){if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',payload.error||'Erro interno.');throw Error(payload.error||'Erro interno.')}};while(true){const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});const blocks=buffer.split(/\r?\n\r?\n/);buffer=blocks.pop()||'';for(const block of blocks){if(block.trim())processBlock(block)}}buffer+=decoder.decode();if(buffer.trim())processBlock(buffer);if(!data)throw Error('O servidor encerrou sem enviar a resposta final.');voiceAbortController=null;voiceBusy=false;speakVoice(data.answer||'Não consegui gerar uma resposta.');}catch(err){voiceAbortController=null;if(err.name==='AbortError')return;voiceBusy=false;if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err.message||'Não consegui processar sua solicitação.');speakVoice(err.message||'Não consegui processar sua solicitação.')}};recognition.onerror=()=>{voiceListening=false;if(!voiceBusy&&activity)activity.textContent='PRONTO'};recognition.onend=()=>{voiceListening=false;stopMicrophoneMonitor();if(!finalReceived&&!voiceBusy&&activity)activity.textContent='PRONTO'};try{recognition.start()}catch(_){voiceListening=false;stopMicrophoneMonitor();if(activity)activity.textContent='PRONTO'}}
+            async function sendTextToIsaac(question){
+                const text=cleanVoiceText(question);
+                if(!text)return;
+                const activity=document.getElementById('isaacActivity');
+                const input=document.getElementById('isaacTextComposer');
+                if(activity)activity.textContent='PENSANDO';
+                if(input)input.value='';
+                if(window.isaacMonitorAdd)window.isaacMonitorAdd('PERGUNTA',text);
+                try{
+                    const controller=new AbortController();
+                    const response=await fetch('/api/chat/stream',{
+                        method:'POST',
+                        headers:{'Content-Type':'application/json'},
+                        signal:controller.signal,
+                        body:JSON.stringify({question:text,candidates:[text],sessionId:voiceSessionId})
+                    });
+                    if(!response.ok)throw Error('Falha ao conectar com o núcleo de IA (HTTP '+response.status+').');
+                    if(!response.body)throw Error('O servidor não abriu o canal de resposta.');
+                    const reader=response.body.getReader(),decoder=new TextDecoder();
+                    let buffer='',data=null;
+                    const processBlock=block=>{
+                        const eventName=(block.match(/^event:\s*(.+)$/m)||[])[1];
+                        const raw=(block.match(/^data:\s*(.+)$/m)||[])[1];
+                        if(!raw)return;
+                        const payload=JSON.parse(raw);
+                        if(eventName==='status'&&payload.message){
+                            if(activity)activity.textContent=payload.message.toUpperCase();
+                            if(window.isaacMonitorAdd)window.isaacMonitorAdd('ATIVIDADE',payload.message);
+                        }else if(eventName==='done'){
+                            data=payload;
+                            if(window.isaacMonitorAdd)window.isaacMonitorAdd('RESPOSTA',payload.answer||'');
+                        }else if(eventName==='error'){
+                            throw Error(payload.error||'Erro interno.');
+                        }
+                    };
+                    while(true){
+                        const part=await reader.read();
+                        if(part.done)break;
+                        buffer+=decoder.decode(part.value,{stream:true});
+                        const blocks=buffer.split(/\r?\n\r?\n/);
+                        buffer=blocks.pop()||'';
+                        for(const block of blocks)if(block.trim())processBlock(block);
+                    }
+                    buffer+=decoder.decode();
+                    if(buffer.trim())processBlock(buffer);
+                    if(!data)throw Error('O servidor encerrou sem enviar a resposta final.');
+                    if(activity)activity.textContent='PRONTO';
+                    if(input)input.classList.remove('open');
+                    speakVoice(data.answer||'Não consegui gerar uma resposta.');
+                }catch(err){
+                    if(activity)activity.textContent='ERRO';
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err.message||'Não consegui processar sua solicitação.');
+                    if(input)input.classList.add('open');
+                    if(input)input.focus();
+                }
+            }
+            function openTextComposer(){
+                const input=document.getElementById('isaacTextComposer');
+                if(!input)return;
+                input.classList.add('open');
+                input.focus();
+                if(window.isaacMonitorAdd)window.isaacMonitorAdd('TECLADO','Entrada de texto aberta.');
+            }
             function isCenterVoiceTap(x,y){return Math.hypot(x-centerX,y-centerY)<=baseRadius*1.18}
             function drawVoiceState(){if(!voiceListening&&!voiceBusy)return;ctx.save();ctx.globalCompositeOperation='lighter';const rr=baseRadius*(voiceListening?1.13:1.06);const alpha=voiceListening?0.55+Math.sin(time*7)*0.16:0.28+Math.sin(time*5)*0.08;ctx.beginPath();ctx.arc(centerX,centerY,rr,0,Math.PI*2);ctx.strokeStyle=voiceListening?'rgba(80,220,255,'+alpha+')':'rgba(175,90,255,'+alpha+')';ctx.lineWidth=voiceListening?2.8:2;ctx.stroke();ctx.restore()}
 
@@ -1127,6 +1199,20 @@
  render();
  add('SISTEMA','Monitor iniciado.');
  setInterval(()=>{if(panel.classList.contains('open'))syncServerLogs()},5000);
+})();
+<script>
+(function(){
+ const button=document.getElementById('isaacHiddenKeyboardButton');
+ const input=document.getElementById('isaacTextComposer');
+ const send=document.getElementById('isaacTextSend');
+ if(!button||!input||!send)return;
+ button.addEventListener('click',openTextComposer);
+ button.addEventListener('touchend',function(e){e.preventDefault();openTextComposer()},{passive:false});
+ send.addEventListener('click',function(){sendTextToIsaac(input.value)});
+ input.addEventListener('keydown',function(e){
+   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendTextToIsaac(input.value);}
+ });
+ input.addEventListener('focus',function(){input.classList.add('open')});
 })();
 </script></body>
 </html>
