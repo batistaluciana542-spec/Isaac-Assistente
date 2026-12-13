@@ -234,7 +234,8 @@ async function handleChat(b, progress=()=>{}){
  let primorisAction=await runPrimorisAction(rawQuestion);
  if(!primorisAction && process.env.GROQ_API_KEY){
   progress("entendimento","Interpretando contexto com Llama");
-  const ctx=conversationContext.slice(-6).map(x=>x.role+": "+x.content).join("\n");
+  const recentForLlama=await recentConversation(sessionId,6,{allSessions:false});
+  const ctx=recentForLlama.map(x=>x.role+": "+x.content).join("\n");
   const parsed=await understandWithLlama(rawQuestion,ctx);
   const canonical=llamaCanonicalCommand(parsed,rawQuestion);
   if(canonical && canonical!==rawQuestion) primorisAction=await runPrimorisAction(canonical);
