@@ -1,4 +1,3 @@
-import { runPrimorisAction } from "./primoris-capabilities.js";
 import { executeRegisteredTool, toolCatalog } from "./tool-registry.js";
 import { withRetry, httpError } from "./resilience.js";
 
@@ -93,6 +92,54 @@ async function webSearch(query){
     }catch{}
   }
   return results.slice(0,12);
+}
+
+async function reflectOnAnswer({question,answer,observations}){
+  const key=process.env.GROQ_API_KEY;
+  const fallback={approved:Boolean(answer),revised_answer:String(answer||"").trim(),issues:[]};
+  if(!key||!answer)return fallback;
+  const prompt=[
+    "Você é a etapa final de autocrítica do agente autônomo Isaac.",
+    "Revise a resposta proposta antes que ela seja entregue ao usuário.",
+    "Cheque coerência, contexto, aderência ao pedido e se a resposta afirma apenas coisas sustentadas pelos resultados observados.",
+    "Se houver erro, informação faltante ou conclusão incoerente, corrija a resposta.",
+    "Não invente fatos e não revele cadeia de pensamento.",
+    "Retorne somente JSON válido no formato: {approved:boolean,revised_answer:string,issues:string[]}",
+    JSON.stringify({question,answer,observations:observations.slice(-8)})
+  ].join("\\n");
+  try{
+    const v=await withRetry(async(signal)=>{
+      const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+        method:"POST",
+        headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+        signal,
+        body:JSON.stringify({
+          model:MODEL,
+          temperature:0.05,
+          max_tokens:350,
+          messages:[
+            {role:"system",content:"Faça apenas uma revisão final objetiva. Não revele raciocínio interno. Retorne somente JSON."},
+            {role:"user",content:prompt}
+          ]
+        })
+      });
+      if(!r.ok){
+        let detail="";try{detail=await r.text()}catch{}
+        throw httpError(r.status,"Reflexão HTTP "+r.status,{detail:detail.slice(0,500)});
+      }
+      const j=await r.json();
+      return jsonExtract(j?.choices?.[0]?.message?.content);
+    },{retries:1,timeout:12000,baseDelay:500});
+    if(v&&typeof v==="object"){
+      const revised=String(v.revised_answer||answer).trim();
+      return {
+        approved:Boolean(v.approved),
+        revised_answer:revised||String(answer).trim(),
+        issues:Array.isArray(v.issues)?v.issues.map(x=>String(x)).slice(0,5):[]
+      };
+    }
+  }catch{}
+  return fallback;
 }
 
 async function verifyStep({question,step,result,observations}){
@@ -203,6 +250,11 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
   }
   if(!finalAnswer)return null;
 
+  progress("reflexao","Revisando a resposta antes de entregar");
+  const reflection=await reflectOnAnswer({question:q,answer:finalAnswer,observations});
+  finalAnswer=String(reflection.revised_answer||finalAnswer).trim();
+  if(!finalAnswer)return null;
+
   return {
     answer:finalAnswer,
     provider:"Llama Agent",
@@ -211,7 +263,8 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
       autonomous:true,
       steps:observations.length,
       completed:true,
-      trace:observations.map(x=>({step:x.step,tool:x.tool,command:x.command,ok:x.ok,answer:x.answer,verified:x.verification?.verified??x.ok,confidence:x.verification?.confidence??0}))
+      trace:observations.map(x=>({step:x.step,tool:x.tool,command:x.command,ok:x.ok,answer:x.answer,verified:x.verification?.verified??x.ok,confidence:x.verification?.confidence??0})),
+      reflection:{approved:reflection.approved,issues:reflection.issues||[],revised:Boolean(reflection.revised_answer&&reflection.revised_answer!==String(finalAnswer).trim())}
     }
   };
 }
