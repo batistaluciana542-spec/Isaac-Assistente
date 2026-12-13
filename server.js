@@ -12,6 +12,7 @@ import { addMessage, searchConversation, recentConversation, conversationStats }
 import { retrieveContext, formatContext } from "./memory-search.js";
 import { understandWithLlama } from "./llama-understanding.js";
 import { ensureLongTermMemory, updateLongTermMemory, relevantLongTermMemory, formatLongTermMemory } from "./long-term-memory.js";
+import { withRetry, httpError } from "./resilience.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
@@ -60,16 +61,18 @@ async function searchWeb(query){
  ];
  const settled=await Promise.allSettled(targets.map(async target=>{
   try{
-   const r=await fetch(target,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(5000)});
-   if(!r.ok)return [];
-   const html=await r.text(),out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-   let m;
-   while((m=re.exec(html))&&out.length<15){
-    const url=decodeSearchUrl(m[1]),title=anchorText(m[2]);
-    if(!/^https?:\/\//i.test(url)||/duckduckgo\.com|google\.com/i.test(new URL(url).hostname)||title.length<4)continue;
-    if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
-   }
-   return out;
+   return await withRetry(async(signal)=>{
+    const r=await fetch(target,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal});
+    if(!r.ok)throw httpError(r.status,"Busca HTTP "+r.status);
+    const html=await r.text(),out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    let m;
+    while((m=re.exec(html))&&out.length<15){
+     const url=decodeSearchUrl(m[1]),title=anchorText(m[2]);
+     if(!/^https?:\/\//i.test(url)||/duckduckgo\.com|google\.com/i.test(new URL(url).hostname)||title.length<4)continue;
+     if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
+    }
+    return out;
+   },{retries:2,timeout:6000,baseDelay:400});
   }catch{return [];}
  }));
  return settled.flatMap(x=>x.status==="fulfilled"?x.value:[]).slice(0,18);
@@ -78,12 +81,15 @@ async function fetchPages(results){
  const selected=results.slice(0,6);
  const settled=await Promise.allSettled(selected.map(async item=>{
   try{
-   const r=await fetch(item.url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(4500)});
-   const type=r.headers.get("content-type")||"";
-   if(!r.ok||(!type.includes("text/html")&&!type.includes("text/plain")))return null;
-   const content=clean(await r.text()).slice(0,10000);
-   if(content.length<160)return null;
-   return {...item,content};
+   return await withRetry(async(signal)=>{
+    const r=await fetch(item.url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal});
+    const type=r.headers.get("content-type")||"";
+    if(!r.ok)throw httpError(r.status,"Página HTTP "+r.status);
+    if(!type.includes("text/html")&&!type.includes("text/plain"))return null;
+    const content=clean(await r.text()).slice(0,10000);
+    if(content.length<160)return null;
+    return {...item,content};
+   },{retries:1,timeout:5000,baseDelay:350});
   }catch{return null;}
  }));
  return settled.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
@@ -220,7 +226,7 @@ async function handleChat(b, progress=()=>{}){
  progress("analisando","Analisando a solicitação");
  await addMessage({sessionId,role:"user",content:rawQuestion});
  if(!quality.ok){
-  const answer="Não consegui entender bem o que foi dito. Tente falar novamente um pouco mais devagar.";
+  const answer="Não consegui entender bem o que foi dito. Tente falar novamente um pouco mais devagar. A aplicação continua funcionando normalmente.";
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,ignored:true}});
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"unknown",questionType:"open",subject:"",entities:[],tool:null,learning:{},queries:[],sources:[],analysis:{totalSources:0}};
  }
@@ -246,7 +252,7 @@ async function handleChat(b, progress=()=>{}){
   progress("entendimento","Interpretando contexto com Llama");
   const recentForLlama=await recentConversation(sessionId,6,{allSessions:false});
   const ctx=recentForLlama.map(x=>x.role+": "+x.content).join("\n");
-  const parsed=await understandWithLlama(rawQuestion,ctx);
+  let parsed=null;\n  try{ parsed=await understandWithLlama(rawQuestion,ctx); }catch{}
   const canonical=llamaCanonicalCommand(parsed,rawQuestion);
   if(canonical && canonical!==rawQuestion) primorisAction=await runPrimorisAction(canonical);
  }
@@ -278,13 +284,13 @@ async function handleChat(b, progress=()=>{}){
  if(researchMode){
   searched=true;
   progress("pesquisando","Pesquisando informações na web");
-  r=await research(researchQuestion);
+  try{ r=await withRetry(()=>research(researchQuestion),{retries:1,timeout:30000,baseDelay:800}); }catch{ r={queries:[researchQuestion],searchQuery:researchQuestion,sources:[],analysis:{totalSources:0},conflicts:[],followups:[],researchQuality:{failed:true}}; }
   progress("sintetizando","Organizando as informações encontradas");
  } else {
   progress("raciocinando","Construindo a resposta com o conhecimento local");
  }
  let answer=memoryIntent?buildLocalAnswer(q,memory):researchMode?synthesizeResearch(researchQuestion,r,null):buildLocalAnswer(q,memory);
- if(longTermContext && !memoryIntent) answer = answer + "\n\nContexto relevante de longo prazo:\n" + longTermContext;
+ if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
  if(!answer)answer=researchMode?synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
  if(memoryIntent&&conversationContext.length){
   const recalled=conversationContext.slice(0,8).map(x=>x.role+": "+x.content).join(" | ").slice(0,2200);
