@@ -94,6 +94,29 @@ async function webSearch(query){
   return results.slice(0,12);
 }
 
+async function verifyStep({question,step,result,observations}){
+  const key=process.env.GROQ_API_KEY;
+  if(!key)return {verified:result.ok,confidence:result.ok?0.7:0.1,reason:result.ok?"Ferramenta confirmou execução.":"Ferramenta não confirmou execução."};
+  const prompt=[
+    "Você é o verificador do agente autônomo Isaac.",
+    "Avalie SOMENTE se o resultado observado cumpriu a submeta.",
+    "Não revele cadeia de pensamento. Retorne apenas JSON.",
+    "Não confunda resposta textual com execução real. Para ações, procure evidência de sucesso no resultado.",
+    "Se faltarem evidências, marque verified=false e explique objetivamente.",
+    "Não fique hesitando: decida em uma única avaliação.",
+    JSON.stringify({question,step,result:{ok:result.ok,answer:result.answer,result:result.result},previous:observations.slice(-4)})
+  ].join("\n");
+  try{
+    const v=await llmAgent(prompt);
+    if(v&&typeof v==="object")return {
+      verified:Boolean(v.verified),
+      confidence:Math.max(0,Math.min(1,Number(v.confidence)||0)),
+      reason:String(v.reason||"")
+    };
+  }catch{}
+  return {verified:Boolean(result.ok),confidence:result.ok?0.5:0.1,reason:"Fallback pela confirmação da ferramenta."};
+}
+
 async function executeStep(step){
   const tool=String(step?.tool||"").toLowerCase();
   const command=String(step?.command||"").trim();
@@ -156,16 +179,22 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
     for(const step of steps){
       progress("agente","Executando: "+String(step.goal||step.command||step.tool||"etapa"));
       const result=await executeStep(step);
+      progress("agente","Verificando resultado: "+String(step.goal||step.command||"etapa"));
+      const verification=await verifyStep({question:q,step,result,observations});
       observations.push({
         step:stepNo+1,
         tool:result.tool,
         command:result.command,
         ok:result.ok,
         answer:result.answer,
-        result:result.result
+        result:result.result,
+        verification
       });
       if(result.tool==="web"&&Array.isArray(result.result)){
         observations[observations.length-1].result=result.result.slice(0,8).map(x=>({title:x.title,url:x.url}));
+      }
+      if(!verification.verified){
+        progress("agente","Submeta não confirmada; o planejador decidirá se deve corrigir ou tentar novamente");
       }
       if(!result.ok&&result.command==="PEDIR_INFORMACAO"){
         finalAnswer=result.answer;
@@ -189,7 +218,7 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
       autonomous:true,
       steps:observations.length,
       completed:true,
-      trace:observations.map(x=>({step:x.step,tool:x.tool,command:x.command,ok:x.ok,answer:x.answer}))
+      trace:observations.map(x=>({step:x.step,tool:x.tool,command:x.command,ok:x.ok,answer:x.answer,verified:x.verification?.verified??x.ok,confidence:x.verification?.confidence??0}))
     }
   };
 }
