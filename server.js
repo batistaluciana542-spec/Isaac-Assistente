@@ -70,7 +70,7 @@ function hasValidBrowserSession(req){
 }
 function validApiKey(req){
  if(!SECURITY.apiKey)return true;
- const supplied=String(req.headers["x-api-key"]||"").trim();
+ const supplied=String(req.headers["x-api-key"]||req.headers.authorization||"").replace(/^Bearer\s+/i,"").trim();
  if(!supplied)return false;
  const a=Buffer.from(supplied),b=Buffer.from(SECURITY.apiKey);
  return a.length===b.length&&timingSafeEqual(a,b);
@@ -106,7 +106,7 @@ function protectApi(req,res){
  return result;
 }
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
-function json(res,status,data){if(res.headersSent||res.writableEnded||res.destroyed)return false;res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type","Access-Control-Allow-Methods":"GET,POST,OPTIONS"});res.end(JSON.stringify(data));return true;}
+function json(res,status,data){if(res.headersSent||res.writableEnded||res.destroyed)return false;res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type, X-API-Key, Authorization","Access-Control-Allow-Methods":"GET,POST,OPTIONS"});res.end(JSON.stringify(data));return true;}
 async function readBody(req){
  let raw="",size=0;
  for await(const c of req){
@@ -624,6 +624,20 @@ http.createServer(async(req,res)=>{
     return json(res,status,{error:e?.code||"elevenlabs_error",details:e?.message||"Falha no serviço de voz."});
    }
   }
+  if(u.pathname==="/api/isaac/info"&&req.method==="GET"){
+   return json(res,200,{
+    ok:true,
+    name:"Isaac Core API",
+    version:"1.1",
+    endpoint:"/api/isaac/chat",
+    method:"POST",
+    authentication:"x-api-key ou Authorization: Bearer <ISAAC_API_KEY>",
+    request:{message:"string",sessionId:"string opcional"},
+    response:{response:"string",sessionId:"string",engine:"string",searched:"boolean",requestId:"string"},
+    features:["IA própria","pesquisa web","memória","ferramentas","telemetria","rate limit"],
+    apiKeyConfigured:Boolean(SECURITY.apiKey)
+   });
+  }
   if(u.pathname==="/api/isaac/chat"&&req.method==="POST"){
    const started=performance.now();
    try{
@@ -636,7 +650,7 @@ http.createServer(async(req,res)=>{
     log("ISAAC_API","Integração externa recebida",{requestId:req.isaacRequestId,sessionId:chatBody.sessionId,question:message.slice(0,1000)});
     const result=await handleChat(chatBody);
     log("ISAAC_API","Integração externa concluída",{requestId:req.isaacRequestId,durationMs:Math.round((performance.now()-started)*100)/100,provider:result.provider,searched:result.searched});
-    return json(res,200,{ok:true,response:result.answer,sessionId:result.sessionId,engine:result.engine,searched:result.searched});
+    return json(res,200,{ok:true,response:result.answer,sessionId:result.sessionId,engine:result.engine,searched:result.searched,requestId:req.isaacRequestId,provider:result.provider,intent:result.intent,questionType:result.questionType,queries:result.queries||[],searchQuery:result.searchQuery||"",sources:result.sources||[]});
    }catch(e){
     logError(e,{requestId:req.isaacRequestId,route:"/api/isaac/chat",durationMs:Math.round((performance.now()-started)*100)/100});
     throw e;
