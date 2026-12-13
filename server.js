@@ -13,6 +13,7 @@ import { retrieveContext, formatContext } from "./memory-search.js";
 import { understandWithLlama } from "./llama-understanding.js";
 import { ensureLongTermMemory, updateLongTermMemory, relevantLongTermMemory, formatLongTermMemory } from "./long-term-memory.js";
 import { withRetry, httpError } from "./resilience.js";
+import { log, getLogs, clearLogs, attachRequestLogging, logError } from "./logger.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
@@ -354,11 +355,11 @@ async function primorisTTS(text){
  }
 }
 
-http.createServer(async(req,res)=>{
+http.createServer(async(req,res)=>{\n const requestInfo=attachRequestLogging(req,res);
  if(req.method==="OPTIONS")return json(res,204,{});
  try{
   const u=new URL(req.url,"http://localhost");
-  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true});
+  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true,logging:true});\n  if(u.pathname==="/api/logs"&&req.method==="GET"){const limit=u.searchParams.get("limit")||"300";return json(res,200,{ok:true,logs:getLogs(limit)});}\n  if(u.pathname==="/api/logs/clear"&&req.method==="POST"){clearLogs();log("SYSTEM","Logs limpos pelo monitor",{requestId:req.isaacRequestId});return json(res,200,{ok:true});}
   if(u.pathname==="/api/primoris/status"&&req.method==="GET")return json(res,200,{ok:true,layer:"PRIMORIS local",stats:await primorisStats()});
   if(u.pathname==="/api/search"&&req.method==="GET"){const q=u.searchParams.get("q")?.trim();if(!q)return json(res,400,{error:"Informe uma pesquisa."});const r=await research(q);return json(res,200,{query:q,searchQuery:r.searchQuery||"",queries:r.queries,analysis:r.analysis,results:r.sources.map(s=>({title:s.title,url:s.url,score:s._score}))});}
   if(u.pathname==="/api/tts"&&req.method==="POST"){
@@ -372,8 +373,8 @@ http.createServer(async(req,res)=>{
     return json(res,status,{error:e?.code||"elevenlabs_error",details:e?.message||"Falha no serviço de voz."});
    }
   }
-  if(u.pathname==="/api/chat"&&req.method==="POST")return json(res,200,await handleChat(await readBody(req)));
-  if(u.pathname==="/api/chat/stream"&&req.method==="POST"){
+  if(u.pathname==="/api/chat"&&req.method==="POST"){\n   const started=performance.now();\n   try{\n    const body=await readBody(req);\n    log("CHAT","Requisição recebida",{requestId:req.isaacRequestId,sessionId:body.sessionId||"default",question:String(body.question||"").slice(0,1000)});\n    const result=await handleChat(body);\n    log("CHAT","Resposta concluída",{requestId:req.isaacRequestId,durationMs:Math.round((performance.now()-started)*100)/100,provider:result.provider,searched:result.searched});\n    return json(res,200,result);\n   }catch(e){logError(e,{requestId:req.isaacRequestId,route:"/api/chat",durationMs:Math.round((performance.now()-started)*100)/100});throw e;}\n  }
+  if(u.pathname==="/api/chat/stream"&&req.method==="POST"){\n   const streamStarted=performance.now();
    const b=await readBody(req);
    res.writeHead(200,{
     "Content-Type":"text/event-stream; charset=utf-8",
