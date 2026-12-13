@@ -3,6 +3,8 @@ import { withRetry, httpError } from "./resilience.js";
 
 const MAX_STEPS = Math.max(1, Math.min(Number(process.env.ISAAC_AGENT_MAX_STEPS)||5, 8));
 const MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+const MAX_ATTEMPTS_PER_STEP=Math.max(1,Math.min(Number(process.env.ISAAC_AGENT_MAX_ATTEMPTS_PER_STEP)||2,5));
+const CRITICAL_TOOLS=new Set(["primoris"]);
 
 function jsonExtract(text){
   const s=String(text||"").trim();
@@ -32,6 +34,9 @@ async function llmAgent(prompt){
             "Não revele cadeia de pensamento. Retorne somente um plano estruturado em JSON.",
             "Ferramentas disponíveis:\n"+toolCatalog()+"\nweb: pesquisa na internet e retorna fontes.",
             "Cada passo deve ter: tool, command, goal. tool deve ser primoris, calculator ou web.",
+            "O objetivo deve ser dividido em etapas sequenciais. Só avance quando a etapa anterior estiver validada.",
+            "Nunca entre em loop: cada etapa tem no máximo "+MAX_ATTEMPTS_PER_STEP+" tentativas. Se falhar, pare ou peça informação.",
+            "Ações críticas exigem ponto de parada obrigatório e confirmação explícita antes da execução.",
             "Nunca invente dados ausentes. Se uma ação exigir informação essencial que não existe, marque command como PEDIR_INFORMACAO.",
             "Priorize ações reversíveis e confirme fatos de pesquisa antes de registrar algo baseado neles.",
             "Depois de observar resultados, escolha o próximo passo ou finalize.",
@@ -50,6 +55,19 @@ async function llmAgent(prompt){
     const j=await r.json();
     return jsonExtract(j?.choices?.[0]?.message?.content);
   },{retries:2,timeout:15000,baseDelay:600});
+}
+
+function isCriticalStep(step){
+  const command=String(step?.command||"").toLowerCase();
+  return CRITICAL_TOOLS.has(String(step?.tool||"").toLowerCase()) && /apagar|excluir|deletar|remover|transferir|pagar|registrar.*d[ií]vida|registrar.*gasto|registrar.*entrada/.test(command);
+}
+
+function stopPoint(step,result,verification){
+  if(!isCriticalStep(step))return {required:false,approved:true,reason:""};
+  const explicit=String(step?.command||"").match(/(?:confirmado|confirma(?:do)?|autoriza(?:do)?|pode executar)/i);
+  if(!explicit)return {required:true,approved:false,reason:"Ação crítica exige confirmação explícita antes da execução."};
+  if(!verification?.verified)return {required:true,approved:false,reason:"Ação crítica não apresentou evidência suficiente de sucesso."};
+  return {required:true,approved:true,reason:"Ponto de parada crítico validado."};
 }
 
 function isComplex(q){
@@ -217,27 +235,47 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
     if(!steps.length)break;
 
     for(const step of steps){
-      progress("agente","Executando: "+String(step.goal||step.command||step.tool||"etapa"));
-      const result=await executeStep(step);
-      progress("agente","Verificando resultado: "+String(step.goal||step.command||"etapa"));
-      const verification=await verifyStep({question:q,step,result,observations});
-      observations.push({
-        step:stepNo+1,
-        tool:result.tool,
-        command:result.command,
-        ok:result.ok,
-        answer:result.answer,
-        result:result.result,
-        verification
-      });
-      if(result.tool==="web"&&Array.isArray(result.result)){
-        observations[observations.length-1].result=result.result.slice(0,8).map(x=>({title:x.title,url:x.url}));
+      let completedStep=false;
+      for(let attempt=1;attempt<=MAX_ATTEMPTS_PER_STEP;attempt++){
+        progress("agente","Etapa "+(stepNo+1)+" tentativa "+attempt+"/"+MAX_ATTEMPTS_PER_STEP+": "+String(step.goal||step.command||step.tool||"etapa"));
+        const critical=isCriticalStep(step);
+        if(critical && !/confirmado|confirma(?:do)?|autoriza(?:do)?|pode executar/i.test(String(step.command||""))){
+          const reason="Ação crítica pausada até haver confirmação explícita.";
+          observations.push({step:stepNo+1,attempt,tool:String(step.tool||""),command:String(step.command||""),ok:false,answer:reason,verification:{verified:false,confidence:1,reason},stopPoint:{required:true,approved:false,reason}});
+          finalAnswer=reason;
+          break;
+        }
+        const result=await executeStep(step);
+        progress("agente","Validando resultado: "+String(step.goal||step.command||"etapa"));
+        const verification=await verifyStep({question:q,step,result,observations});
+        const checkpoint=stopPoint(step,result,verification);
+        observations.push({
+          step:stepNo+1,attempt,tool:result.tool,command:result.command,ok:result.ok,
+          answer:result.answer,result:result.result,verification,stopPoint:checkpoint
+        });
+        if(result.tool==="web"&&Array.isArray(result.result)){
+          observations[observations.length-1].result=result.result.slice(0,8).map(x=>({title:x.title,url:x.url}));
+        }
+        if(checkpoint.required&&!checkpoint.approved){
+          progress("agente","Ponto de parada acionado: "+checkpoint.reason);
+          finalAnswer=checkpoint.reason;
+          break;
+        }
+        if(verification.verified&&result.ok){
+          completedStep=true;
+          break;
+        }
+        if(!result.ok&&result.command==="PEDIR_INFORMACAO"){
+          finalAnswer=result.answer;
+          break;
+        }
+        if(attempt<MAX_ATTEMPTS_PER_STEP){
+          progress("agente","Etapa não validada; nova tentativa controlada");
+        }
       }
-      if(!verification.verified){
-        progress("agente","Submeta não confirmada; o planejador decidirá se deve corrigir ou tentar novamente");
-      }
-      if(!result.ok&&result.command==="PEDIR_INFORMACAO"){
-        finalAnswer=result.answer;
+      if(finalAnswer)break;
+      if(!completedStep){
+        finalAnswer="Não consegui validar a etapa ""+String(step.goal||step.command||"")+"" após "+MAX_ATTEMPTS_PER_STEP+" tentativas. Parei para evitar um loop.";
         break;
       }
     }
