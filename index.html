@@ -1349,14 +1349,24 @@
  function show(item){
   if(!item||!item.id||seen.has(item.id))return;
   seen.add(item.id);
-  let el=document.getElementById('isaacProactiveToast');
-  if(!el){el=document.createElement('div');el.id='isaacProactiveToast';el.innerHTML='<div class="ptitle"></div><div class="pmsg"></div>';document.body.appendChild(el)}
-  el.querySelector('.ptitle').textContent=item.title||'Palpite do Isaac';
-  el.querySelector('.pmsg').textContent=item.message||'';
-  el.classList.add('open');
-  clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>el.classList.remove('open'),9000);
-  if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE',String(item.message||'')); 
+  const message=String(item.message||'').trim();
+  if(!message)return;
+  if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE',message);
+  // Assuntos proativos são falados, não exibidos como uma caixa na tela.
+  if('speechSynthesis' in window){
+    try{
+      window.speechSynthesis.cancel();
+      const utterance=new SpeechSynthesisUtterance(message);
+      utterance.lang='pt-BR';
+      utterance.rate=0.95;
+      utterance.pitch=1;
+      utterance.volume=1;
+      const voices=window.speechSynthesis.getVoices();
+      const ptVoice=voices.find(v=>/^pt-BR$/i.test(v.lang))||voices.find(v=>/^pt/i.test(v.lang));
+      if(ptVoice)utterance.voice=ptVoice;
+      window.speechSynthesis.speak(utterance);
+    }catch(_){}
+  }
  }
  async function poll(){
   try{
