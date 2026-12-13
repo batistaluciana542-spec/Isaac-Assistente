@@ -336,7 +336,7 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
       }
       if(finalAnswer)break;
       if(!completedStep){
-        finalAnswer="Não consegui validar a etapa ""+String(step.goal||step.command||"")+"" após "+MAX_ATTEMPTS_PER_STEP+" tentativas. Parei para evitar um loop.";
+        finalAnswer="Não consegui validar a etapa \"" + String(step.goal||step.command||"") + "\" após " + MAX_ATTEMPTS_PER_STEP + " tentativas. Parei para evitar um loop.";
         break;
       }
     }
