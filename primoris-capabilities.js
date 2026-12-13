@@ -329,6 +329,42 @@ export async function runPrimorisAction(question){
   return null;
 }
 
+export async function checkUpcomingEvents({now=new Date(),windowMinutes=60}={}){
+  const db=await getDB();
+  const current=now instanceof Date?now:new Date(now);
+  const horizon=new Date(current.getTime()+Math.max(1,Number(windowMinutes)||60)*60000);
+  const upcoming=[];
+  for(const event of db.events){
+    if(!event?.date)continue;
+    const date=String(event.date).slice(0,10);
+    const time=event.time?String(event.time).slice(0,5):null;
+    let start;
+    if(time){
+      start=new Date(date+"T"+time+":00");
+    }else{
+      start=new Date(date+"T08:00:00");
+    }
+    if(Number.isNaN(start.getTime()))continue;
+    const delta=start.getTime()-current.getTime();
+    if(delta<0||delta>horizon.getTime()-current.getTime())continue;
+    const minutes=Math.max(0,Math.round(delta/60000));
+    const stamp=start.toISOString().slice(0,16);
+    const sentKey=event.proactiveSentAt||"";
+    if(sentKey===stamp)continue;
+    upcoming.push({event,minutes,start,sentKey});
+  }
+  return upcoming;
+}
+
+export async function markEventProactive(eventId,stamp){
+  const db=await getDB();
+  const item=db.events.find(x=>x.id===eventId);
+  if(!item)return false;
+  item.proactiveSentAt=stamp;
+  await save(db);
+  return true;
+}
+
 export async function primorisStats(){
   const db=await getDB();
   return {
