@@ -338,7 +338,8 @@ async function handleChat(b, progress=()=>{}){
   progress("entendimento","Interpretando contexto com Llama");
   const recentForLlama=await buildConversationHistory(sessionId);
   const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);\n  const ctx=historyPrompt(boundedLlamaHistory.messages);
-  let parsed=null;\n  try{ parsed=await understandWithLlama(rawQuestion,ctx); }catch{}
+  let parsed=null;
+  try{ parsed=await understandWithLlama(rawQuestion,ctx); }catch{}
   const canonical=llamaCanonicalCommand(parsed,rawQuestion);
   if(canonical && canonical!==rawQuestion) primorisAction=await runPrimorisAction(canonical);
  }
@@ -445,7 +446,7 @@ http.createServer(async(req,res)=>{\n const requestInfo=attachRequestLogging(req
  if(req.method==="OPTIONS")return json(res,204,{});
  try{
   const u=new URL(req.url,"http://localhost");
-  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true,logging:true});\n  if(u.pathname==="/api/logs"&&req.method==="GET"){const limit=u.searchParams.get("limit")||"300";return json(res,200,{ok:true,logs:getLogs(limit)});
+  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true,logging:true});\n  if(u.pathname==="/api/logs"&&req.method==="GET"){const limit=u.searchParams.get("limit")||"300";return json(res,200,{ok:true,logs:getLogs(limit)});}
   if(u.pathname==="/api/agent/telemetry"&&req.method==="GET"){
    const limit=u.searchParams.get("limit")||"100";
    return json(res,200,{ok:true,telemetry:getAgentTelemetry(limit)});
