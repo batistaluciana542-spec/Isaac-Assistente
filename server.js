@@ -206,6 +206,7 @@ function solveAgeQuestion(text){
       (x.type==="otherRelative" ? "Seu irmão é "+diff+" ano"+(diff===1?"":"s")+" mais novo que você." : "Você é "+diff+" ano"+(diff===1?"":"s")+" mais novo que seu irmão.")};
   }
  }
+ }
  const me=values.find(x=>x.who==="me");
  const other=values.find(x=>x.who==="other");
  if(!me||!other)return null;
