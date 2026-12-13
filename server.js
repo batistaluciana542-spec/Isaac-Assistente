@@ -15,6 +15,7 @@ import { ensureLongTermMemory, updateLongTermMemory, relevantLongTermMemory, for
 import { withRetry, httpError } from "./resilience.js";
 import { log, getLogs, clearLogs, attachRequestLogging, logError } from "./logger.js";
 import { runAutonomousAgent } from "./agent-autonomy.js";
+import { startProactiveMonitor } from "./proactive-monitor.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
@@ -388,6 +389,7 @@ http.createServer(async(req,res)=>{\n const requestInfo=attachRequestLogging(req
   const u=new URL(req.url,"http://localhost");
   if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true,logging:true});\n  if(u.pathname==="/api/logs"&&req.method==="GET"){const limit=u.searchParams.get("limit")||"300";return json(res,200,{ok:true,logs:getLogs(limit)});}\n  if(u.pathname==="/api/logs/clear"&&req.method==="POST"){clearLogs();log("SYSTEM","Logs limpos pelo monitor",{requestId:req.isaacRequestId});return json(res,200,{ok:true});}
   if(u.pathname==="/api/primoris/status"&&req.method==="GET")return json(res,200,{ok:true,layer:"PRIMORIS local",stats:await primorisStats()});
+  if(u.pathname==="/api/proactive"&&req.method==="GET"){const stats=await primorisStats();return json(res,200,{ok:true,unread:stats.notifications,source:"PRIMORIS local"});}
   if(u.pathname==="/api/search"&&req.method==="GET"){const q=u.searchParams.get("q")?.trim();if(!q)return json(res,400,{error:"Informe uma pesquisa."});const r=await research(q);return json(res,200,{query:q,searchQuery:r.searchQuery||"",queries:r.queries,analysis:r.analysis,results:r.sources.map(s=>({title:s.title,url:s.url,score:s._score}))});}
   if(u.pathname==="/api/tts"&&req.method==="POST"){
    try{
@@ -431,4 +433,9 @@ http.createServer(async(req,res)=>{\n const requestInfo=attachRequestLogging(req
   if(u.pathname==="/index.html"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});return res.end(html);}
   return json(res,404,{error:"Rota não encontrada."});
  }catch(e){if(res.headersSent||res.writableEnded||res.destroyed){try{res.destroy()}catch(_){}}else{json(res,500,{error:e.message||"Erro interno."})}}
-}).listen(PORT,HOST,()=>console.log("Isaac Core rodando na porta "+PORT));
+}).listen(PORT,HOST,()=>{
+ console.log("Isaac Core rodando na porta "+PORT);
+ startProactiveMonitor((item)=>{
+  log("PROACTIVE","Pergunta proativa disponível",{notificationId:item.id,eventId:item.eventId,question:item.message});
+ });
+});
