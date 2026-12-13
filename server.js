@@ -119,8 +119,8 @@ async function readBody(req){
 function clean(s){return sanitizeWebText(String(s||"")).replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;/g,"'");}
 function looksEnglish(text){
  const s=String(text||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
- const en=(s.match(/\\b(the|you|your|are|is|this|that|with|from|for|and|but|can|will|have|has|not|please|what|how|where|when|why)\\b/g)||[]).length;
- const pt=(s.match(/\\b(o|a|os|as|voce|você|seu|sua|com|para|de|do|da|e|mas|pode|vai|tem|nao|não|que|como|onde|quando|por|porque)\\b/g)||[]).length;
+ const en=(s.match(/\b(the|you|your|are|is|this|that|with|from|for|and|but|can|will|have|has|not|please|what|how|where|when|why)\b/g)||[]).length;
+ const pt=(s.match(/\b(o|a|os|as|voce|você|seu|sua|com|para|de|do|da|e|mas|pode|vai|tem|nao|não|que|como|onde|quando|por|porque)\b/g)||[]).length;
  return en>=3 && en>pt;
 }
 async function forcePtBr(text){
@@ -147,7 +147,7 @@ async function forcePtBr(text){
  }catch{return value;}
 }
 function conciseAnswer(text){
- const s=String(text||"").replace(/\\s+/g," ").trim();
+ const s=String(text||"").replace(/\s+/g," ").trim();
  if(!s)return s;
  const max=Number(process.env.ISAAC_MAX_RESPONSE_CHARS)||700;
  if(s.length<=max)return s;
