@@ -252,8 +252,8 @@ async function primorisTTS(text){
  if(cleanText.length>4000)throw Object.assign(new Error("Texto para voz muito longo."),{status:400,code:"text_too_long"});
 
  // Mesma configuração padrão de voz usada pelo PRIMORIS.
- const voiceId="JBFqnCBsd6RMkjVDRZzb";
- const modelId="eleven_flash_v2_5";
+ const voiceId=process.env.ELEVENLABS_VOICE_ID||"JBFqnCBsd6RMkjVDRZzb";
+ const modelId=process.env.ELEVENLABS_MODEL||"eleven_flash_v2_5";
  console.log("[TTS] iniciando | voz="+voiceId+" | modelo="+modelId+" | caracteres="+cleanText.length);
 
  const controller=new AbortController();
