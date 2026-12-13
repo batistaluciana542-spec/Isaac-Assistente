@@ -16,6 +16,7 @@ import { withRetry, httpError } from "./resilience.js";
 import { log, getLogs, clearLogs, attachRequestLogging, logError } from "./logger.js";
 import { runAutonomousAgent } from "./agent-autonomy.js";
 import { startProactiveMonitor } from "./proactive-monitor.js";
+import { recordInteraction } from "./active-learning.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
@@ -448,7 +449,7 @@ http.createServer(async(req,res)=>{\n const requestInfo=attachRequestLogging(req
     return json(res,status,{error:e?.code||"elevenlabs_error",details:e?.message||"Falha no serviço de voz."});
    }
   }
-  if(u.pathname==="/api/chat"&&req.method==="POST"){\n   const started=performance.now();\n   try{\n    const body=await readBody(req);\n    log("CHAT","Requisição recebida",{requestId:req.isaacRequestId,sessionId:body.sessionId||"default",question:String(body.question||"").slice(0,1000)});\n    const result=await handleChat(body);\n    log("CHAT","Resposta concluída",{requestId:req.isaacRequestId,durationMs:Math.round((performance.now()-started)*100)/100,provider:result.provider,searched:result.searched});\n    return json(res,200,result);\n   }catch(e){logError(e,{requestId:req.isaacRequestId,route:"/api/chat",durationMs:Math.round((performance.now()-started)*100)/100});throw e;}\n  }
+  if(u.pathname==="/api/chat"&&req.method==="POST"){\n   const started=performance.now();\n   try{\n    const body=await readBody(req);\n    body._requestId=req.isaacRequestId;\n    recordInteraction({requestId:req.isaacRequestId,question:body.question||"",sessionId:body.sessionId||"default"});\n    log("CHAT","Requisição recebida",{requestId:req.isaacRequestId,sessionId:body.sessionId||"default",question:String(body.question||"").slice(0,1000)});\n    const result=await handleChat(body);\n    log("CHAT","Resposta concluída",{requestId:req.isaacRequestId,durationMs:Math.round((performance.now()-started)*100)/100,provider:result.provider,searched:result.searched});\n    return json(res,200,result);\n   }catch(e){logError(e,{requestId:req.isaacRequestId,route:"/api/chat",durationMs:Math.round((performance.now()-started)*100)/100});throw e;}\n  }
   if(u.pathname==="/api/chat/stream"&&req.method==="POST"){\n   const streamStarted=performance.now();
    const b=await readBody(req);
    res.writeHead(200,{
