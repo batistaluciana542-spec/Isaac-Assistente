@@ -24,7 +24,7 @@ async function llmAgent(prompt){
       body:JSON.stringify({
         model:MODEL,
         temperature:0.1,
-        max_tokens:900,
+        max_tokens:500,
         messages:[
           {role:"system",content:[
             "Você é o planejador do agente autônomo Isaac.",
@@ -36,6 +36,7 @@ async function llmAgent(prompt){
             "Nunca invente dados ausentes. Se uma ação exigir informação essencial que não existe, marque command como PEDIR_INFORMACAO.",
             "Priorize ações reversíveis e confirme fatos de pesquisa antes de registrar algo baseado neles.",
             "Depois de observar resultados, escolha o próximo passo ou finalize.",
+            "Quando finalizar, escreva uma resposta curta, direta e sem introduções. Foque apenas no essencial. Evite repetir o que já foi informado.",
             "Formato: {done:boolean, answer:string, steps:[{tool:string,command:string,goal:string}]}"
           ].join("\n")},
           {role:"user",content:prompt}
