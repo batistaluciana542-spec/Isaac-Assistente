@@ -317,7 +317,7 @@ http.createServer(async(req,res)=>{
     "Access-Control-Allow-Methods":"GET,POST,OPTIONS",
     "X-Accel-Buffering":"no"
    });
-   const send=(event,data)=>res.write("event: "+event+"\\ndata: "+JSON.stringify(data)+"\\n\\n");
+   const send=(event,data)=>res.write("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n");
    send("status",{state:"recebendo",message:"Recebendo sua solicitação"});
    try{
     const result=await handleChat(b,(state,message)=>send("status",{state,message}));
