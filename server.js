@@ -459,6 +459,7 @@ function llamaCanonicalCommand(x, original){
  const amount=x?.amount;
  const withDate=(base)=>base+(date?" "+date:"")+(time?" às "+time:"");
  if(intent==="CRIAR_EVENTO")return withDate("marque um evento"+(title?" "+title:""));
+ if(intent==="CANCELAR_EVENTO")return withDate("desmarque o evento"+(title?" "+title:""));
  if(intent==="CRIAR_TAREFA")return withDate("crie uma tarefa"+(title?" "+title:""));
  if(intent==="CRIAR_LEMBRETE")return withDate("crie um lembrete"+(title?" "+title:""));
  if(intent==="CRIAR_ESTUDO")return "crie um estudo "+title;
