@@ -14,7 +14,7 @@ import { understandWithLlama } from "./llama-understanding.js";
 import { ensureLongTermMemory, updateLongTermMemory, relevantLongTermMemory, formatLongTermMemory } from "./long-term-memory.js";
 import { withRetry, httpError } from "./resilience.js";
 import { log, getLogs, clearLogs, attachRequestLogging, logError } from "./logger.js";
-import { runAutonomousAgent } from "./agent-autonomy.js";
+import { runAutonomousAgent, getAgentTelemetry, clearAgentTelemetry } from "./agent-autonomy.js";
 import { startProactiveMonitor } from "./proactive-monitor.js";
 import { recordInteraction, listActiveLearning, approveActiveLearning } from "./active-learning.js";
 
