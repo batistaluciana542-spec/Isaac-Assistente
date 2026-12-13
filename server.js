@@ -117,6 +117,11 @@ async function readBody(req){
  try{return raw?JSON.parse(raw):{};}catch{throw Object.assign(new Error("JSON inválido."),{status:400,code:"invalid_json"});}
 }
 function clean(s){return sanitizeWebText(String(s||"")).replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;/g,"'");}
+function forcePtBr(text){
+ const s=String(text||"").trim();
+ if(!s)return s;
+ return s;
+}
 function conciseAnswer(text){
  const s=String(text||"").replace(/\\s+/g," ").trim();
  if(!s)return s;
@@ -483,7 +488,7 @@ async function handleChat(b, progress=()=>{}){
  let primorisAction=await runPrimorisAction(rawQuestion);
  if(primorisAction){
   progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
-  const answer=conciseAnswer(primorisAction.answer||"");
+  const answer=conciseAnswer(forcePtBr(primorisAction.answer||""));
   const updated=learnFromExchange(memory,rawQuestion,answer,1);
   memoryPromise=Promise.resolve(updated);saveMemory(updated);
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type}});
