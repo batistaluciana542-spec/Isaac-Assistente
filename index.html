@@ -705,12 +705,16 @@
 
                 // Posição da íris e pupila baseada no olhar com paralaxe 3D e encurtamento de perspectiva
                 const maxOffset = r * 0.42;
-                const irisX = centerX + eye.lookX * maxOffset;
-                const irisY = centerY + eye.lookY * maxOffset;
+                // Movimento visual independente da física: garante que a íris realmente se desloque.
+                // Assim, mesmo se o estado de interação estiver ativo, o olhar continua vivo.
+                const visualLookX = eye.lookX + Math.sin(t * 0.91) * 0.16;
+                const visualLookY = eye.lookY + Math.cos(t * 0.67 + 0.8) * 0.12;
+                const irisX = centerX + Math.max(-0.52, Math.min(0.52, visualLookX)) * maxOffset;
+                const irisY = centerY + Math.max(-0.48, Math.min(0.48, visualLookY)) * maxOffset;
                 const irisR = r * 0.64;
 
-                const gazeMag = Math.min(1, Math.hypot(eye.lookX, eye.lookY) / 0.52);
-                const gazeAngle = Math.atan2(eye.lookY, eye.lookX);
+                const gazeMag = Math.min(1, Math.hypot(visualLookX, visualLookY) / 0.52);
+                const gazeAngle = Math.atan2(visualLookY, visualLookX);
                 const foreshorten = 1 - gazeMag * gazeMag * 0.16;
 
                 // Desenho da íris vibrante com perspectiva esférica
@@ -729,8 +733,8 @@
                 ctx.restore();
 
                 // Paralaxe profunda da pupila
-                const pupilX = irisX + eye.lookX * (r * 0.045);
-                const pupilY = irisY + eye.lookY * (r * 0.045);
+                const pupilX = irisX + visualLookX * (r * 0.045);
+                const pupilY = irisY + visualLookY * (r * 0.045);
                 const pupilR = irisR * eye.pupilScale;
 
                 // Anel de plasma intenso ao redor da pupila
