@@ -83,6 +83,26 @@ function stopPoint(step,result,verification){
   return {required:true,approved:true,reason:"Ponto de parada crítico validado."};
 }
 
+async function structuredPlan({question,context}) {
+  if(!process.env.GROQ_API_KEY)return null;
+  const prompt=[
+    'Você é o módulo de raciocínio estruturado do Isaac.',
+    'Crie somente um plano operacional resumido e verificável. Não revele cadeia de pensamento privada.',
+    'Identifique objetivo, restrições, informações ausentes, dependências, riscos e validação de cada etapa.',
+    'Não invente informações. Ações críticas devem exigir confirmação.',
+    JSON.stringify({objective:question,context:String(context||'').slice(0,4500)}),
+    'Retorne somente JSON com goal, constraints, missing_information, steps, critical_points e preflight.'
+  ].join('\n');
+  try{
+    const v=await llmAgent(prompt);
+    if(!v||typeof v!=='object')return null;
+    v.constraints=Array.isArray(v.constraints)?v.constraints.slice(0,8).map(String):[];
+    v.missing_information=Array.isArray(v.missing_information)?v.missing_information.slice(0,8).map(String):[];
+    v.steps=Array.isArray(v.steps)?v.steps.slice(0,MAX_STEPS):[];
+    v.critical_points=Array.isArray(v.critical_points)?v.critical_points.slice(0,8).map(String):[];
+    return v;
+  }catch{return null}
+}
 function isComplex(q){
   const n=String(q||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
   const multi=/\b(e depois|depois|em seguida|então|entao|também|tambem|primeiro|por fim|e cria|e marque|e salva|e anota|e registra|e pesquisa|e procura|compare|pesquise.*e|procure.*e)\b/.test(n);
@@ -217,7 +237,23 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
 
   const observations=[];
   let finalAnswer="";
-  telemetry("agent.started",{question:q.slice(0,500),maxSteps:MAX_STEPS,maxAttemptsPerStep:MAX_ATTEMPTS_PER_STEP});
+  const runId="run-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
+  telemetry("agent.started",{runId,question:q.slice(0,500),maxSteps:MAX_STEPS,maxAttemptsPerStep:MAX_ATTEMPTS_PER_STEP});
+  progress("raciocinio","Preparando plano estruturado");
+  telemetry("reasoning.plan_started",{runId});
+  const structured=await structuredPlan({question:q,context});
+  if(structured){
+    telemetry("reasoning.plan_created",{runId,goal:String(structured.goal||q).slice(0,300),constraints:structured.constraints,missingInformation:structured.missing_information,steps:structured.steps.length,criticalPoints:structured.critical_points});
+    if(structured.preflight?.ready===false){
+      const reason=String(structured.preflight?.reason||"Pré-validação bloqueou a execução.");
+      telemetry("reasoning.preflight_blocked",{runId,reason});
+      return {answer:reason,provider:"Llama Agent",engine:"Isaac Autonomous Agent",agent:{autonomous:true,blocked:true,reason,trace:[]}};
+    }
+    telemetry("reasoning.preflight_passed",{runId});
+  }else{
+    telemetry("reasoning.plan_failed",{runId,reason:"Plano estruturado indisponível; usando planejamento operacional padrão."});
+  }
+
   for(let stepNo=0;stepNo<MAX_STEPS;stepNo++){
     progress("agente","Planejando etapa "+(stepNo+1));
     telemetry("planning.started",{step:stepNo+1});
@@ -227,6 +263,9 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
       "",
       "CONTEXTO RECENTE:",
       String(context||"").slice(0,4500),
+      "",
+      "PLANO ESTRUTURADO PRÉVIO:",
+      JSON.stringify(structured||{}).slice(0,7000),
       "",
       "OBSERVAÇÕES DAS ETAPAS ANTERIORES:",
       JSON.stringify(observations.slice(-6)).slice(0,9000),
@@ -240,7 +279,7 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
       return null;
     }
     if(!plan||typeof plan!=="object"){ telemetry("planning.failed",{step:stepNo+1,reason:"Plano inválido"}); return null; }
-    telemetry("planning.completed",{step:stepNo+1,done:Boolean(plan.done),plannedSteps:Array.isArray(plan.steps)?plan.steps.length:0});
+    telemetry("planning.completed",{runId,step:stepNo+1,done:Boolean(plan.done),plannedSteps:Array.isArray(plan.steps)?plan.steps.length:0});
 
     if(plan.done){
       finalAnswer=String(plan.answer||"").trim();
@@ -317,7 +356,7 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
   telemetry("reflection.completed",{approved:Boolean(reflection.approved),issues:Array.isArray(reflection.issues)?reflection.issues.slice(0,5):[]});
   if(!finalAnswer)return null;
 
-  telemetry("agent.completed",{steps:observations.length,approved:Boolean(reflection.approved)});
+  telemetry("agent.completed",{runId,steps:observations.length,approved:Boolean(reflection.approved)});
   return {
     answer:finalAnswer,
     provider:"Llama Agent",
@@ -326,7 +365,7 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
       autonomous:true,
       steps:observations.length,
       completed:true,
-      trace:observations.map(x=>({step:x.step,tool:x.tool,command:x.command,ok:x.ok,answer:x.answer,verified:x.verification?.verified??x.ok,confidence:x.verification?.confidence??0})),
+      runId,\n      trace:observations.map(x=>({step:x.step,tool:x.tool,command:x.command,ok:x.ok,answer:x.answer,verified:x.verification?.verified??x.ok,confidence:x.verification?.confidence??0})),
       reflection:{approved:reflection.approved,issues:reflection.issues||[],revised:Boolean(reflection.revised_answer&&reflection.revised_answer!==String(finalAnswer).trim())}
     }
   };
