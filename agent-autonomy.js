@@ -5,6 +5,19 @@ const MAX_STEPS = Math.max(1, Math.min(Number(process.env.ISAAC_AGENT_MAX_STEPS)
 const MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
 const MAX_ATTEMPTS_PER_STEP=Math.max(1,Math.min(Number(process.env.ISAAC_AGENT_MAX_ATTEMPTS_PER_STEP)||2,5));
 const CRITICAL_TOOLS=new Set(["primoris"]);
+const agentTelemetry=[];
+const MAX_TELEMETRY=Number(process.env.ISAAC_AGENT_TELEMETRY_MAX)||300;
+function telemetry(event,meta={}){
+  const item={id:"agent-"+Date.now()+"-"+Math.random().toString(36).slice(2,8),at:new Date().toISOString(),event,...meta};
+  agentTelemetry.push(item);
+  if(agentTelemetry.length>MAX_TELEMETRY)agentTelemetry.splice(0,agentTelemetry.length-MAX_TELEMETRY);
+  return item;
+}
+export function getAgentTelemetry(limit=100){
+  const n=Math.max(1,Math.min(Number(limit)||100,MAX_TELEMETRY));
+  return agentTelemetry.slice(-n);
+}
+export function clearAgentTelemetry(){agentTelemetry.length=0;}
 
 function jsonExtract(text){
   const s=String(text||"").trim();
@@ -204,8 +217,10 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
 
   const observations=[];
   let finalAnswer="";
+  telemetry("agent.started",{question:q.slice(0,500),maxSteps:MAX_STEPS,maxAttemptsPerStep:MAX_ATTEMPTS_PER_STEP});
   for(let stepNo=0;stepNo<MAX_STEPS;stepNo++){
     progress("agente","Planejando etapa "+(stepNo+1));
+    telemetry("planning.started",{step:stepNo+1});
     const prompt=[
       "OBJETIVO DO USUÁRIO:",
       q,
@@ -224,7 +239,8 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
       progress("agente","Falha temporária no planejador, retornando ao fluxo normal");
       return null;
     }
-    if(!plan||typeof plan!=="object")return null;
+    if(!plan||typeof plan!=="object"){ telemetry("planning.failed",{step:stepNo+1,reason:"Plano inválido"}); return null; }
+    telemetry("planning.completed",{step:stepNo+1,done:Boolean(plan.done),plannedSteps:Array.isArray(plan.steps)?plan.steps.length:0});
 
     if(plan.done){
       finalAnswer=String(plan.answer||"").trim();
@@ -238,6 +254,7 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
       let completedStep=false;
       for(let attempt=1;attempt<=MAX_ATTEMPTS_PER_STEP;attempt++){
         progress("agente","Etapa "+(stepNo+1)+" tentativa "+attempt+"/"+MAX_ATTEMPTS_PER_STEP+": "+String(step.goal||step.command||step.tool||"etapa"));
+        telemetry("step.started",{step:stepNo+1,attempt,tool:String(step.tool||""),goal:String(step.goal||"").slice(0,300)});
         const critical=isCriticalStep(step);
         if(critical && !/confirmado|confirma(?:do)?|autoriza(?:do)?|pode executar/i.test(String(step.command||""))){
           const reason="Ação crítica pausada até haver confirmação explícita.";
@@ -246,9 +263,11 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
           break;
         }
         const result=await executeStep(step);
+        telemetry("step.executed",{step:stepNo+1,attempt,tool:result.tool,ok:Boolean(result.ok),command:String(result.command||"").slice(0,300)});
         progress("agente","Validando resultado: "+String(step.goal||step.command||"etapa"));
         const verification=await verifyStep({question:q,step,result,observations});
         const checkpoint=stopPoint(step,result,verification);
+        telemetry("step.validated",{step:stepNo+1,attempt,verified:Boolean(verification.verified),confidence:verification.confidence,stopRequired:checkpoint.required,stopApproved:checkpoint.approved});
         observations.push({
           step:stepNo+1,attempt,tool:result.tool,command:result.command,ok:result.ok,
           answer:result.answer,result:result.result,verification,stopPoint:checkpoint
@@ -258,11 +277,13 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
         }
         if(checkpoint.required&&!checkpoint.approved){
           progress("agente","Ponto de parada acionado: "+checkpoint.reason);
+          telemetry("critical.stop",{step:stepNo+1,attempt,reason:checkpoint.reason});
           finalAnswer=checkpoint.reason;
           break;
         }
         if(verification.verified&&result.ok){
           completedStep=true;
+          telemetry("step.completed",{step:stepNo+1,attempt});
           break;
         }
         if(!result.ok&&result.command==="PEDIR_INFORMACAO"){
@@ -271,6 +292,7 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
         }
         if(attempt<MAX_ATTEMPTS_PER_STEP){
           progress("agente","Etapa não validada; nova tentativa controlada");
+          telemetry("step.retry",{step:stepNo+1,nextAttempt:attempt+1});
         }
       }
       if(finalAnswer)break;
@@ -289,10 +311,13 @@ export async function runAutonomousAgent({question,context="",progress=()=>{}}){
   if(!finalAnswer)return null;
 
   progress("reflexao","Revisando a resposta antes de entregar");
+  telemetry("reflection.started",{steps:observations.length});
   const reflection=await reflectOnAnswer({question:q,answer:finalAnswer,observations});
   finalAnswer=String(reflection.revised_answer||finalAnswer).trim();
+  telemetry("reflection.completed",{approved:Boolean(reflection.approved),issues:Array.isArray(reflection.issues)?reflection.issues.slice(0,5):[]});
   if(!finalAnswer)return null;
 
+  telemetry("agent.completed",{steps:observations.length,approved:Boolean(reflection.approved)});
   return {
     answer:finalAnswer,
     provider:"Llama Agent",
