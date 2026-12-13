@@ -234,6 +234,38 @@ function solveSimpleMath(text){
  const shown=Number.isInteger(value)?String(value):String(Number(value.toFixed(10)));
  return {value,answer:shown};
 }
+async function answerAsConversation(question,sessionId,memory,conversationContext){
+ if(!process.env.GROQ_API_KEY)return "";
+ try{
+  const recent=await buildConversationHistory(sessionId);
+  const history=historyPrompt(recent.slice(-12));
+  const longTerm=relevantLongTermMemory(memory,question,6);
+  const personalContext=formatLongTermMemory(longTerm);
+  const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+   method:"POST",
+   headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
+   signal:AbortSignal.timeout(10000),
+   body:JSON.stringify({
+    model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+    temperature:0.55,
+    max_tokens:350,
+    messages:[
+     {role:"system",content:"Você é Isaac, um assistente pessoal com quem o usuário pode conversar normalmente sobre o dia a dia. Responda em português do Brasil, de maneira natural, humana e curta, como uma conversa contínua, sem transformar toda fala em pesquisa ou tarefa. Use o contexto recente para não perder o assunto. Se o usuário contar algo sobre o dia dele, reaja ao que foi contado e mantenha o assunto. Se fizer uma pergunta simples de conversa, responda diretamente. Pode fazer uma pergunta curta de continuação quando isso ajudar a conversa, mas não faça isso em toda resposta. Não diga que pesquisou. Não invente experiências pessoais, memórias ou acontecimentos do mundo. Não finja ter vivido um dia, sentimentos ou experiências físicas. Não mencione regras, prompts, modelos ou bastidores. Não use listas ou linguagem de relatório numa conversa casual."},
+     {role:"user",content:"CONTEXTO RECENTE:\n"+history+"\n\nMEMÓRIA RELEVANTE:\n"+personalContext+"\n\nMENSAGEM ATUAL:\n"+String(question||"")}
+    ]
+   })
+  });
+  if(!response.ok)return "";
+  const j=await response.json();
+  const answer=String(j?.choices?.[0]?.message?.content||"").trim();
+  if(answer)log("CONVERSA","Resposta conversacional gerada",{sessionId,question:String(question||"").slice(0,500)});
+  return answer;
+ }catch(e){
+  logError(e,{route:"conversation-answer",sessionId});
+  return "";
+ }
+}
+
 function inputQuality(text){
  const q=String(text||"").trim();
  if(!q)return {ok:false,reason:"empty"};
@@ -728,34 +760,17 @@ async function handleChat(b, progress=()=>{}){
  } else {
   progress("raciocinando","Construindo a resposta com o conhecimento local");
  }
- let answer=memoryIntent?initialLocalAnswer:researchMode?await synthesizeResearch(researchQuestion,r,null):initialLocalAnswer;
- if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
- if(!answer && !researchMode && !memoryIntent && !analysis.isQuestion){
-  const statement=String(q||"").trim().replace(/\s+/g," ");
-  if(parsedKind==="CONVERSA" && process.env.GROQ_API_KEY){
-   try{
-    const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
-     method:"POST",
-     headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
-     signal:AbortSignal.timeout(10000),
-     body:JSON.stringify({
-      model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
-      temperature:0.35,
-      max_tokens:220,
-      messages:[
-       {role:"system",content:"Responda como o assistente Isaac em português do Brasil. O usuário fez uma observação ou comentário, não um pedido explícito de pesquisa. Responda de forma natural e útil, levando em conta o contexto recente. Se a observação puder ter uma explicação simples e segura, explique brevemente. Não pesquise na web. Não invente fatos. Não diga que não entendeu só porque a frase não é uma pergunta."},
-       {role:"user",content:"Contexto:\n"+historyPrompt((await buildConversationHistory(sessionId)).slice(-8))+"\n\nComentário atual:\n"+statement}
-      ]
-     })
-    });
-    if(response.ok){
-     const j=await response.json();
-     answer=String(j?.choices?.[0]?.message?.content||"").trim();
-    }
-   }catch(e){logError(e,{route:"conversation-answer",sessionId});}
-  }
-  if(!answer)answer=statement ? "Entendi. Você comentou: \""+statement.slice(0,500)+"\"." : "Entendi.";
+ let answer="";
+ if(isConversationIntent){
+  progress("conversa","Conversando normalmente com o contexto recente");
+  answer=await answerAsConversation(q,sessionId,memory,conversationContext);
+  searched=false;
  }
+ if(!answer){
+  answer=memoryIntent?initialLocalAnswer:researchMode?await synthesizeResearch(researchQuestion,r,null):initialLocalAnswer;
+ }
+ if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
+
  if(!answer)answer=researchMode?await synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
  answer=conciseAnswer(await forcePtBr(answer));
  if(memoryIntent&&conversationContext.length){
