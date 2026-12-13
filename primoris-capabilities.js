@@ -122,9 +122,9 @@ function detectAction(q){
   const actionVerb=hasAny("crie","criar","cria","adicione","adicionar","adicionei","coloque","coloca","registre","registrar","registra","salve","salvar","salva","anote","anotar","anota","marque","marcar","marca","lembre","lembrar","lembra","guarde","guardar","guarda","faz","faca","faça","preciso que","inclua","inclui");
 
   // Consultas: primeiro identifica que o usuário quer VER o que já está salvo.
-  if(hasAny("minhas tarefas","meus afazeres","tarefas pendentes","tarefas de hoje","lista de tarefas","listar tarefas","ver tarefas","consultar tarefas","o que tenho para fazer"))
+  if(hasAny("minhas tarefas","meus afazeres","tarefas pendentes","tarefas de hoje","lista de tarefas","listar tarefas","ver tarefas","consultar tarefas","o que tenho para fazer") || /\\b(?:quais|que)\\s+(?:tarefas|afazeres)\\b/.test(n) || /\\btenho\\s+(?:tarefas|afazeres)\\b/.test(n))
     return {type:"list_tasks",date:dateText(q)};
-  if(hasAny("meus compromissos","meus eventos","minha agenda","compromissos salvos","eventos salvos","listar compromissos","ver compromissos","consultar compromissos","o que tenho agendado","o que está agendado","o que esta agendado"))
+  if(hasAny("meus compromissos","meus eventos","minha agenda","compromissos salvos","eventos salvos","listar compromissos","ver compromissos","consultar compromissos","o que tenho agendado","o que está agendado","o que esta agendado") || /\\b(?:quais|que)\\s+(?:compromissos|eventos)\\b/.test(n) || /\\btenho\\s+(?:compromissos|eventos)\\b/.test(n))
     return {type:"list_events",date:dateText(q)};
   if(hasAny("meus lembretes","listar lembretes","ver lembretes","consultar lembretes"))
     return {type:"list_reminders",date:dateText(q)};
