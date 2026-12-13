@@ -209,6 +209,11 @@ function detectAction(q){
     return {type:"delete_task",title:titleAfter(q,[/(?:tarefa)\s+(?:de|para)?\s*(.+)$/i])||q};
   }
 
+  // Cancelamento/remoção de compromissos e eventos.
+  if(hasAny("desmarque o compromisso","desmarcar compromisso","cancele o compromisso","cancelar compromisso","apague o compromisso","apagar compromisso","exclua o compromisso","excluir compromisso","remova o compromisso","remover compromisso","desmarque o evento","desmarcar evento","cancele o evento","cancelar evento","apague o evento","apagar evento","exclua o evento","excluir evento","remova o evento","remover evento")){
+    return {type:"delete_event",title:titleAfter(q,[/(?:compromisso|evento)\s+(?:de|para|com)?\s*(.+?)(?:\s+(?:hoje|amanha|amanhã|\d{1,2}[\/-]\d{1,2}))?$/i])||q,date:dateText(q),time:timeText(q)};
+  }
+
   if(/\b(?:saldo|quanto tenho|quanto eu tenho|minhas financas|minhas finanças|resumo financeiro)\b/.test(n))
     return {type:"finance_summary"};
 
@@ -326,6 +331,23 @@ export async function runPrimorisAction(question){
     db.reminders=db.reminders.filter(x=>x.id!==item.id);
     await save(db);
     return {type:"delete_task",result:item,answer:"Tarefa “"+item.title+"” removida."};
+  }
+
+  if(action.type==="delete_event"){
+    const needle=normalize(action.title);
+    const candidates=db.events.map((x,index)=>({x,index})).filter(({x})=>{
+      const sameTitle=!needle||normalize(x.title)===needle||normalize(x.title).includes(needle)||needle.includes(normalize(x.title));
+      const sameDate=!action.date||x.date===action.date;
+      const sameTime=!action.time||x.time===action.time;
+      return sameTitle&&sameDate&&sameTime;
+    });
+    if(candidates.length===0)return {type:"delete_event",answer:"Não encontrei esse compromisso entre os eventos salvos."};
+    if(candidates.length>1)return {type:"delete_event",result:candidates.map(({x})=>x),answer:"Encontrei mais de um compromisso com esse nome. Informe a data ou o horário para eu desmarcar o correto."};
+    const {x,index}=candidates[0];
+    db.events.splice(index,1);
+    db.notifications=db.notifications.filter(n=>n.eventId!==x.id);
+    await save(db);
+    return {type:"delete_event",result:x,answer:"Compromisso “"+x.title+"” desmarcado."};
   }
 
   if(action.type==="finance_summary"){
