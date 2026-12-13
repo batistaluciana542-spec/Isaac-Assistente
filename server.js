@@ -615,7 +615,10 @@ async function handleChat(b, progress=()=>{}){
  const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
  const memoryIntent=decision.kind==="memory"||asksHistory;
  const needsAnswer=analysis.isQuestion||decision.kind==="research";
- const researchMode=!memoryIntent&&(explicitResearch||needsAnswer);
+ const initialLocalAnswer=memoryIntent?buildLocalAnswer(q,memory):buildLocalAnswer(q,memory);
+ // Se o núcleo local não souber responder uma situação ou comentário, transforma a própria frase em uma consulta web.
+ // Isso permite que frases declarativas como "meu ventilador tá muito forte" recebam uma tentativa de resposta baseada em informações atuais.
+ const researchMode=!memoryIntent&&(explicitResearch||needsAnswer||!initialLocalAnswer);
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
  const interpreted=analysis.resolvedQuestion||q;
@@ -623,13 +626,14 @@ async function handleChat(b, progress=()=>{}){
  let r={queries:[],searchQuery:"",sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
  if(researchMode){
   searched=true;
-  progress("pesquisando","Pesquisando informações na web");
+  progress("pesquisando","Não encontrei uma resposta local suficiente. Pesquisando na web para tentar ajudar");
+  log("WEB_FALLBACK","Pesquisa automática acionada por falta de conhecimento local",{question:q.slice(0,1000),reason:explicitResearch?"pesquisa_explicita":needsAnswer?"pergunta_sem_resposta":"resposta_local_indisponivel"});
   try{ r=await withRetry(()=>research(researchQuestion),{retries:1,timeout:30000,baseDelay:800}); }catch{ r={queries:[researchQuestion],searchQuery:researchQuestion,sources:[],analysis:{totalSources:0},conflicts:[],followups:[],researchQuality:{failed:true}}; }
   progress("sintetizando","Organizando as informações encontradas");
  } else {
   progress("raciocinando","Construindo a resposta com o conhecimento local");
  }
- let answer=memoryIntent?buildLocalAnswer(q,memory):researchMode?synthesizeResearch(researchQuestion,r,null):buildLocalAnswer(q,memory);
+ let answer=memoryIntent?initialLocalAnswer:researchMode?synthesizeResearch(researchQuestion,r,null):initialLocalAnswer;
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
  if(!answer && !researchMode && !memoryIntent && !analysis.isQuestion){
   const statement=String(q||"").trim().replace(/\s+/g," ");
