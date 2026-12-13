@@ -957,7 +957,7 @@
             }
             let voiceSessionId=localStorage.getItem('isaac-session-id')||crypto.randomUUID();
             localStorage.setItem('isaac-session-id',voiceSessionId);
-            function cleanVoiceText(text){return String(text||'').replace(/[*_#\`]/g,'').replace(/\s+/g,' ').trim();}
+            function cleanVoiceText(text){return String(text||'').replace(/[*_#]/g,'').replaceAll('`','').replace(/\s+/g,' ').trim();}
             function speakVoice(text){
  const phrase=cleanVoiceText(text);
  if(!phrase)return;
