@@ -53,6 +53,37 @@ export async function searchConversation(query,{sessionId,limit=12,allSessions=f
   }).filter(m=>m._score>0).sort((a,b)=>b._score-a._score||b.createdAt.localeCompare(a.createdAt)).slice(0,limit);
 }
 
+
+function estimateTokens(text){
+  const s=String(text||"");
+  if(!s)return 0;
+  return Math.max(1,Math.ceil(s.length/4));
+}
+
+export function trimHistoryToTokenLimit(messages,newQuestion="",limit=500){
+  const max=Math.max(1,Number(limit)||500);
+  const history=Array.isArray(messages)?messages.map(m=>({...m,content:String(m.content||"")})):[];
+  const question=String(newQuestion||"");
+  const questionTokens=estimateTokens(question);
+  let kept=[...history];
+  let total=questionTokens+kept.reduce((sum,m)=>sum+estimateTokens(m.role+": "+m.content),0);
+
+  while(kept.length && total>max){
+    const removed=kept.shift();
+    total-=estimateTokens(removed.role+": "+removed.content);
+  }
+
+  return {
+    messages:kept,
+    newQuestion:question,
+    estimatedTokens:total,
+    limit:max,
+    removedMessages:history.length-kept.length,
+    withinLimit:total<=max,
+    questionTokens
+  };
+}
+
 export async function recentConversation(sessionId="default",limit=30,{allSessions=false}={}){
   const db=await get();
   const list=allSessions?db.messages:db.messages.filter(m=>m.sessionId===String(sessionId));
