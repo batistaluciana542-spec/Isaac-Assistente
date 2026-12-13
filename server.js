@@ -384,7 +384,6 @@ async function research(question){
  const semanticTerms=hyde?extractMainTerms(hyde).slice(0,14):[];
  const baseQueries=buildQueries(question);
  const semanticQuery=semanticTerms.join(" ").trim();
- const semanticQuery=semanticTerms.join(" ").trim();
  const queries=[...new Set([
   ...baseQueries,
   semanticQuery?(buildSearchQuery(question)+" "+semanticQuery).trim():"",
