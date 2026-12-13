@@ -127,6 +127,36 @@ function conciseAnswer(text){
  return (end>180?cut.slice(0,end+1):cut.trim())+"…";
 }
 
+function parseNumberWord(pt){
+ const s=String(pt||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();
+ const units={zero:0,um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,quatorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90,cem:100,cento:100,duzentos:200,duzentas:200,trezentos:300,trezentas:300,quatrocentos:400,quatrocentas:400,quinhentos:500,quinhentas:500,seiscentos:600,seiscentas:600,setecentos:700,setecentas:700,oitocentos:800,oitocentas:800,novecentos:900,novecentas:900,mil:1000};
+ if(/^\\d+(?:[.,]\\d+)?$/.test(s))return Number(s.replace(',','.'));
+ const parts=s.split(/\\s+|\\s+e\\s+/).filter(Boolean);
+ let total=0,current=0;
+ for(const p of parts){
+  const v=units[p];
+  if(v==null)return null;
+  if(v===1000){total+=(current||1)*1000;current=0}else current+=v;
+ }
+ return total+current;
+}
+function solveSimpleMath(text){
+ let q=String(text||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[?!.]/g,' ').replace(/,/g,'.').replace(/\\b(quanto|e|da|de|o|resultado|resultado de|calcule|calcula|calcular|qual|valor)\\b/g,' ').replace(/\\s+/g,' ').trim();
+ q=q.replace(/multiplicado por|vezes|x|multiplicaçao|multiplicacao/g,' * ').replace(/dividido por|divisao/g,' / ').replace(/mais/g,' + ').replace(/menos/g,' - ');
+ const tokenPattern='(?:\\d+(?:\\.\\d+)?|[a-z]+(?:\\s+[a-z]+){0,3})';
+ const m=q.match(new RegExp('^('+tokenPattern+')\\s*([+\\-*/])\\s*('+tokenPattern+')$'));
+ if(!m)return null;
+ const a=parseNumberWord(m[1]),b=parseNumberWord(m[3]);
+ if(a==null||b==null)return null;
+ let value;
+ if(m[2]==='*')value=a*b;
+ else if(m[2]==='/'){if(b===0)return 'Não é possível dividir por zero.';value=a/b}
+ else if(m[2]==='+')value=a+b;
+ else value=a-b;
+ if(!Number.isFinite(value))return null;
+ const shown=Number.isInteger(value)?String(value):String(Number(value.toFixed(10)));
+ return {value,answer:shown};
+}
 function inputQuality(text){
  const q=String(text||"").trim();
  if(!q)return {ok:false,reason:"empty"};
