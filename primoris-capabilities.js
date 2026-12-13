@@ -329,6 +329,23 @@ export async function runPrimorisAction(question){
   return null;
 }
 
+export async function saveProactiveNotification(notification){
+  const db=await getDB();
+  const item={
+    id:String(notification?.id||randomUUID()),
+    title:String(notification?.title||"Plano próximo"),
+    message:String(notification?.message||""),
+    type:"proactive",
+    eventId:notification?.eventId||null,
+    createdAt:notification?.createdAt||new Date().toISOString(),
+    read:false
+  };
+  db.notifications.unshift(item);
+  db.notifications=db.notifications.slice(0,50);
+  await save(db);
+  return item;
+}
+
 export async function checkUpcomingEvents({now=new Date(),windowMinutes=60}={}){
   const db=await getDB();
   const current=now instanceof Date?now:new Date(now);
