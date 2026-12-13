@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { URL } from "node:url";
-import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText } from "./researcher.js";
+import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText, rankSources } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
 import { runPrimorisAction, primorisStats } from "./primoris-capabilities.js";
 import { loadMemory, saveMemory } from "./memory.js";
@@ -62,7 +62,7 @@ async function searchWeb(query){
    if(!r.ok)return [];
    const html=await r.text(),out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
    let m;
-   while((m=re.exec(html))&&out.length<10){
+   while((m=re.exec(html))&&out.length<15){
     const url=decodeSearchUrl(m[1]),title=anchorText(m[2]);
     if(!/^https?:\/\//i.test(url)||/duckduckgo\.com|google\.com/i.test(new URL(url).hostname)||title.length<4)continue;
     if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
@@ -70,7 +70,7 @@ async function searchWeb(query){
    return out;
   }catch{return [];}
  }));
- return settled.flatMap(x=>x.status==="fulfilled"?x.value:[]).slice(0,12);
+ return settled.flatMap(x=>x.status==="fulfilled"?x.value:[]).slice(0,18);
 }
 async function fetchPages(results){
  const selected=results.slice(0,6);
@@ -121,19 +121,19 @@ async function research(question){
   if(seen.has(key))continue;
   seen.add(key);unique.push(x);
  }catch{}
- const pages=await fetchPages(unique);
+ const rankedSearch=rankSources(unique,question);\n const pages=await fetchPages(rankedSearch);
  let usable=pages;
  if(usable.length<2){
   const wiki=await fallbackKnowledge(question);
   usable=[...usable,...wiki];
  }
  if(!usable.length)usable=unique;
- const r=buildResearchContext(question,usable);
+ const r=buildResearchContext(question,usable);\n r.searchResultsRanked=rankedSearch.length;
  r.queries=queries;
  r.searchQuery=queries.join(" | ");
  r.researchQuality={
   queriesAttempted:queries.length,
-  searchResults:unique.length,
+  searchResults:unique.length,\n  rankedResults:rankedSearch.length,
   pagesRead:pages.length,
   sourcesUsed:r.sources.length,
   strongSources:r.sources.filter(s=>Number(s._score)>=8).length,
