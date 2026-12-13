@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Isaac</title>
+    <title>Esfera de Energia</title>
     <style>
         * {
             margin: 0;
@@ -37,37 +37,6 @@
         (function () {
             const canvas = document.getElementById('energyCanvas');
             const ctx = canvas.getContext('2d', { alpha: false });
-
-            // Estado visual do Isaac: a esfera reage ao que ele realmente está fazendo.
-            let isaacState = 'pronto';
-            let isaacStateSince = 0;
-            let isaacStatePulse = 0;
-            window.isaacActivityMessage = 'Isaac online';
-            let speaking = false;
-            let listening = false;
-            let thinking = false;
-            let recognition = null;
-            let speechQueue = [];
-            let userLocation = null;
-            const sessionId = localStorage.getItem('isaac-session-id') || crypto.randomUUID();
-            localStorage.setItem('isaac-session-id', sessionId);
-
-            if ('geolocation' in navigator) {
-                navigator.geolocation.getCurrentPosition(
-                    pos => { userLocation = { lat: pos.coords.latitude, lon: pos.coords.longitude }; },
-                    () => {},
-                    { enableHighAccuracy: false, timeout: 5000, maximumAge: 600000 }
-                );
-            }
-
-            function setIsaacState(state) {
-                isaacState = state;
-                isaacStateSince = time;
-            }
-
-            function cleanSpeech(text) {
-                return String(text || '').replace(/[\\*_#]/g, '').trim();
-            }
 
             let width = 0;
             let height = 0;
@@ -329,7 +298,7 @@
                 return {
                     angle: angle,
                     dist: dist,
-                    orbitSpeed: (Math.random() > 0.5 ? 1 : -1) * (0.55 + Math.random() * 0.85),
+                    orbitSpeed: (Math.random() > 0.5 ? 1 : -1) * (0.04 + Math.random() * 0.14),
                     driftSpeed: 6 + Math.random() * 18,
                     size: 1.1 + Math.random() * 2.2,
                     phase: Math.random() * Math.PI * 2,
@@ -383,7 +352,7 @@
                             const dist = 0.18 + Math.pow(Math.random(), 0.75) * 0.34;
                             eye.targetX = Math.cos(angle) * dist;
                             eye.targetY = Math.sin(angle) * dist;
-                            eye.nextGazeEvent = 0.65 + Math.random() * 1.65;
+                            eye.nextGazeEvent = 0.9 + Math.random() * 2.4;
                             eye.targetPupilScale = 0.31 + Math.random() * 0.10;
                             eye.microOffsetX = 0;
                             eye.microOffsetY = 0;
@@ -398,7 +367,7 @@
                             // Retorno breve ao centro
                             eye.targetX = (Math.random() - 0.5) * 0.05;
                             eye.targetY = (Math.random() - 0.5) * 0.05;
-                            eye.nextGazeEvent = 0.9 + Math.random() * 1.8;
+                            eye.nextGazeEvent = 1.4 + Math.random() * 2.2;
                             eye.targetPupilScale = 0.37;
                         }
                     }
@@ -412,17 +381,12 @@
                     }
                 }
 
-                // Movimento autônomo contínuo: mesmo parado, o olho nunca fica congelado.
-                // A combinação de respiração orbital + micro-sacadas mantém a íris viva.
-                const idleX = Math.sin(t * 1.05) * 0.26 + Math.sin(t * 2.17 + 1.4) * 0.11;
-                const idleY = Math.cos(t * 0.87 + 0.8) * 0.21 + Math.sin(t * 1.73) * 0.09;
-
                 // Tremor ocular fisiológico sutil
-                const physTremorX = Math.sin(t * 28.0) * 0.0035 + Math.cos(t * 17.0) * 0.0025;
-                const physTremorY = Math.cos(t * 24.0) * 0.0035 + Math.sin(t * 19.0) * 0.0025;
+                const physTremorX = Math.sin(t * 28.0) * 0.0025 + Math.cos(t * 17.0) * 0.002;
+                const physTremorY = Math.cos(t * 24.0) * 0.0025 + Math.sin(t * 19.0) * 0.002;
 
-                const finalTargetX = eye.targetX + idleX + eye.microOffsetX + physTremorX;
-                const finalTargetY = eye.targetY + idleY + eye.microOffsetY + physTremorY;
+                const finalTargetX = eye.targetX + eye.microOffsetX + physTremorX;
+                const finalTargetY = eye.targetY + eye.microOffsetY + physTremorY;
 
                 // Física de mola amortecida para sacadas rápidas e precisas
                 const stiffness = pointer.active ? 140 : 210;
@@ -494,51 +458,35 @@
                 ctx.globalCompositeOperation = 'lighter';
 
                 const rings = [
-                    { rx: r * 1.55, ry: r * 0.48, rot: 0.35, speed: 1.75, color: '60, 195, 240', alpha: 0.42 },
-                    { rx: r * 1.82, ry: r * 0.58, rot: -0.58, speed: -1.30, color: '175, 75, 235', alpha: 0.36 },
-                    { rx: r * 1.32, ry: r * 0.40, rot: 1.15, speed: 2.20, color: '235, 175, 85', alpha: 0.34 }
+                    { rx: r * 1.48, ry: r * 0.44, rot: 0.35 + Math.sin(t * 0.25) * 0.12, speed: 0.65, color: '60, 195, 240', alpha: 0.22 },
+                    { rx: r * 1.72, ry: r * 0.52, rot: -0.58 + Math.cos(t * 0.2) * 0.14, speed: -0.45, color: '175, 75, 235', alpha: 0.18 },
+                    { rx: r * 1.28, ry: r * 0.38, rot: 1.15 + Math.sin(t * 0.3) * 0.1, speed: 0.85, color: '235, 175, 85', alpha: 0.16 }
                 ];
 
                 for (let i = 0; i < rings.length; i++) {
                     const ring = rings[i];
                     ctx.save();
-                    ctx.rotate(ring.rot + Math.sin(t * 0.55 + i) * 0.16);
+                    ctx.rotate(ring.rot);
 
                     ctx.beginPath();
                     ctx.ellipse(0, 0, ring.rx, ring.ry, 0, 0, Math.PI * 2);
-                    ctx.strokeStyle = `rgba(${ring.color}, ${ring.alpha * 0.30})`;
-                    ctx.lineWidth = 1.25;
+                    ctx.strokeStyle = `rgba(${ring.color}, ${ring.alpha * 0.32})`;
+                    ctx.lineWidth = 1.0;
                     ctx.stroke();
 
                     const startA = t * ring.speed;
                     ctx.beginPath();
-                    ctx.ellipse(0, 0, ring.rx, ring.ry, 0, startA, startA + Math.PI * 0.72);
+                    ctx.ellipse(0, 0, ring.rx, ring.ry, 0, startA, startA + Math.PI * 0.55);
                     ctx.strokeStyle = `rgba(${ring.color}, ${ring.alpha})`;
-                    ctx.lineWidth = 2.4;
+                    ctx.lineWidth = 1.8;
                     ctx.stroke();
 
-                    for (let j = 0; j < 3; j++) {
-                        const a = startA + j * (Math.PI * 2 / 3);
-                        const x = Math.cos(a) * ring.rx;
-                        const y = Math.sin(a) * ring.ry;
-                        const sprite = (i + j) % 2 === 0 ? sparkSprite : goldSparkSprite;
-                        const size = 18 + 5 * Math.sin(t * 4 + j);
-                        ctx.globalAlpha = 0.82;
-                        ctx.drawImage(sprite, x - size * 0.5, y - size * 0.5, size, size);
-                    }
-                    ctx.globalAlpha = 1;
+                    const dotX = Math.cos(startA + Math.PI * 0.55) * ring.rx;
+                    const dotY = Math.sin(startA + Math.PI * 0.55) * ring.ry;
+                    ctx.drawImage(sparkSprite, dotX - 8, dotY - 8, 16, 16);
+
                     ctx.restore();
                 }
-
-                // Um anel independente girando continuamente. Sem depender do olhar.
-                ctx.save();
-                ctx.rotate(t * 1.8);
-                ctx.strokeStyle = 'rgba(90, 220, 255, 0.48)';
-                ctx.lineWidth = 1.8;
-                ctx.beginPath();
-                ctx.ellipse(0, 0, r * 1.10, r * 0.30, 0, 0, Math.PI * 2);
-                ctx.stroke();
-                ctx.restore();
 
                 ctx.restore();
             }
@@ -721,52 +669,15 @@
              * Desenha a esfera central, a corona e o Olho Cósmico detalhado
              */
             function drawSphereAndEye(t) {
-                // A esfera reage visualmente ao estado REAL recebido do servidor.
-                // Não dependemos apenas do texto de status: tamanho, brilho, rotação e
-                // energia mudam de forma evidente para cada atividade.
-                const state = String(isaacState || 'pronto');
-                const stateConfig = {
-                    pronto:      { boost: 0.00, glow: 0.00, speed: 1.00, hue: 190 },
-                    ouvindo:     { boost: 0.07, glow: 0.12, speed: 1.55, hue: 205 },
-                    pensando:    { boost: 0.11, glow: 0.20, speed: 2.10, hue: 265 },
-                    pesquisando: { boost: 0.16, glow: 0.30, speed: 2.70, hue: 285 },
-                    executando:  { boost: 0.20, glow: 0.38, speed: 3.30, hue: 42 },
-                    falando:     { boost: 0.24, glow: 0.48, speed: 4.20, hue: 42 }
-                };
-                const cfg = stateConfig[state] || stateConfig.pronto;
-                const activityPulse = isaacStatePulse * (state === 'falando' ? 0.18 : 0.08);
-                const stateWave = Math.sin(t * cfg.speed * 2.4) * (0.018 + cfg.glow * 0.035);
-                const stateBoost = cfg.boost + stateWave + activityPulse;
-                const pulse = Math.sin(t * 2.2) * 0.03
-                    + Math.cos(t * 3.7) * 0.015
-                    + pointer.surgeEnergy * 0.08
-                    + stateBoost;
+                const pulse = Math.sin(t * 2.2) * 0.03 + Math.cos(t * 3.7) * 0.015 + pointer.surgeEnergy * 0.08;
                 const r = baseRadius * (1 + pulse);
                 const innerR = r * 0.93;
-
-                // Halo adicional do estado atual. Isto torna a troca de estado
-                // perceptível mesmo em telas pequenas.
-                if (cfg.glow > 0) {
-                    ctx.save();
-                    ctx.globalCompositeOperation = 'lighter';
-                    const haloR = r * (1.75 + cfg.glow * 0.75);
-                    const halo = ctx.createRadialGradient(centerX, centerY, r * 0.75, centerX, centerY, haloR);
-                    const alpha = 0.05 + cfg.glow * 0.12 + Math.abs(Math.sin(t * cfg.speed * 2.0)) * 0.035;
-                    halo.addColorStop(0, `hsla(${cfg.hue}, 100%, 65%, ${alpha})`);
-                    halo.addColorStop(0.55, `hsla(${cfg.hue}, 100%, 60%, ${alpha * 0.45})`);
-                    halo.addColorStop(1, `hsla(${cfg.hue}, 100%, 60%, 0)`);
-                    ctx.fillStyle = halo;
-                    ctx.beginPath();
-                    ctx.arc(centerX, centerY, haloR, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.restore();
-                }
 
                 // 1. Aura volumétrica externa suavizada
                 const auraDrawSize = r * 5.2;
                 ctx.save();
                 ctx.translate(centerX, centerY);
-                ctx.rotate(t * (0.15 + cfg.speed * 0.035));
+                ctx.rotate(t * 0.15);
                 ctx.drawImage(auraSprite, -auraDrawSize * 0.5, -auraDrawSize * 0.5, auraDrawSize, auraDrawSize);
                 ctx.restore();
 
@@ -791,14 +702,12 @@
 
                 // Posição da íris e pupila baseada no olhar com paralaxe 3D e encurtamento de perspectiva
                 const maxOffset = r * 0.42;
-                const activeLookX = eye.lookX + Math.sin(t * 0.82) * 0.10 + Math.sin(t * 1.47 + 1.2) * 0.045;
-                const activeLookY = eye.lookY + Math.cos(t * 0.68 + 0.7) * 0.075 + Math.sin(t * 1.13) * 0.035;
-                const irisX = centerX + activeLookX * maxOffset;
-                const irisY = centerY + activeLookY * maxOffset;
+                const irisX = centerX + eye.lookX * maxOffset;
+                const irisY = centerY + eye.lookY * maxOffset;
                 const irisR = r * 0.64;
 
-                const gazeMag = Math.min(1, Math.hypot(activeLookX, activeLookY) / 0.52);
-                const gazeAngle = Math.atan2(activeLookY, activeLookX);
+                const gazeMag = Math.min(1, Math.hypot(eye.lookX, eye.lookY) / 0.52);
+                const gazeAngle = Math.atan2(eye.lookY, eye.lookX);
                 const foreshorten = 1 - gazeMag * gazeMag * 0.16;
 
                 // Desenho da íris vibrante com perspectiva esférica
@@ -817,8 +726,8 @@
                 ctx.restore();
 
                 // Paralaxe profunda da pupila
-                const pupilX = irisX + activeLookX * (r * 0.045);
-                const pupilY = irisY + activeLookY * (r * 0.045);
+                const pupilX = irisX + eye.lookX * (r * 0.045);
+                const pupilY = irisY + eye.lookY * (r * 0.045);
                 const pupilR = irisR * eye.pupilScale;
 
                 // Anel de plasma intenso ao redor da pupila
@@ -855,8 +764,8 @@
 
                 // Reflexos especulares nítidos na superfície externa da córnea
                 ctx.globalCompositeOperation = 'lighter';
-                const catch1X = centerX - r * 0.28 + activeLookX * maxOffset * 0.24;
-                const catch1Y = centerY - r * 0.28 + activeLookY * maxOffset * 0.24;
+                const catch1X = centerX - r * 0.28 + eye.lookX * maxOffset * 0.24;
+                const catch1Y = centerY - r * 0.28 + eye.lookY * maxOffset * 0.24;
                 ctx.save();
                 ctx.translate(catch1X, catch1Y);
                 ctx.rotate(-Math.PI * 0.25);
@@ -866,8 +775,8 @@
                 ctx.fill();
                 ctx.restore();
 
-                const catch2X = centerX + r * 0.27 + activeLookX * maxOffset * 0.20;
-                const catch2Y = centerY + r * 0.25 + activeLookY * maxOffset * 0.20;
+                const catch2X = centerX + r * 0.27 + eye.lookX * maxOffset * 0.20;
+                const catch2Y = centerY + r * 0.25 + eye.lookY * maxOffset * 0.20;
                 ctx.beginPath();
                 ctx.arc(catch2X, catch2Y, r * 0.055, 0, Math.PI * 2);
                 ctx.fillStyle = 'rgba(145, 235, 255, 0.68)';
@@ -1006,414 +915,6 @@
                 }
             }, { passive: true });
 
-            function drawIsaacStatus() {
-                ctx.save();
-                ctx.globalCompositeOperation = 'source-over';
-
-                const label = isaacState === 'ouvindo'
-                    ? 'OUVINDO'
-                    : isaacState === 'pensando'
-                    ? 'PENSANDO'
-                    : isaacState === 'falando'
-                    ? 'FALANDO'
-                    : isaacState === 'pesquisando'
-                    ? 'PESQUISANDO'
-                    : isaacState === 'executando'
-                    ? 'EXECUTANDO'
-                    : 'PRONTO';
-
-                const subtitle = (window.isaacActivityMessage && isaacState !== 'falando' && isaacState !== 'ouvindo')
-                    ? window.isaacActivityMessage
-                    : isaacState === 'ouvindo'
-                    ? 'Aguardando sua voz'
-                    : isaacState === 'pensando'
-                    ? 'Analisando sua solicitação'
-                    : isaacState === 'falando'
-                    ? 'Respondendo por voz'
-                    : isaacState === 'pesquisando'
-                    ? 'Consultando informações'
-                    : isaacState === 'executando'
-                    ? 'Executando uma ação'
-                    : 'Isaac online';
-
-                const y = centerY + baseRadius * 1.34;
-                const pulse = 0.55 + 0.45 * Math.sin(t * 5.5);
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-
-                ctx.font = '600 12px system-ui, sans-serif';
-                ctx.fillStyle = isaacState === 'falando'
-                    ? 'rgba(255,225,130,0.95)'
-                    : 'rgba(110,235,255,0.95)';
-                ctx.fillText(label, centerX, y);
-
-                ctx.font = '400 11px system-ui, sans-serif';
-                ctx.fillStyle = 'rgba(205,225,245,0.72)';
-                ctx.fillText(subtitle, centerX, y + 19);
-
-                if (isaacState !== 'pronto') {
-                    for (let i = 0; i < 3; i++) {
-                        const a = t * 3.2 + i * 2.1;
-                        const x = centerX + Math.cos(a) * (34 + i * 5);
-                        const yy = y + 34 + Math.sin(a) * 2;
-                        ctx.beginPath();
-                        ctx.arc(x, yy, 1.5 + pulse * 1.2, 0, Math.PI * 2);
-                        ctx.fillStyle = isaacState === 'falando'
-                            ? 'rgba(255,180,90,0.75)'
-                            : 'rgba(90,220,255,0.75)';
-                        ctx.fill();
-                    }
-                }
-                ctx.restore();
-            }
-
-            let primorisAudio = null;
-            let primorisAudioUrl = null;
-            let primorisAudioContext = null;
-            let primorisAudioSource = null;
-            let primorisAudioAnalyser = null;
-            let primorisAudioFrame = 0;
-
-            function stopPrimorisVoice() {
-                try {
-                    if (primorisAudio) {
-                        primorisAudio.pause();
-                        primorisAudio.currentTime = 0;
-                    }
-                } catch {}
-                primorisAudio = null;
-
-                if (primorisAudioUrl) {
-                    try { URL.revokeObjectURL(primorisAudioUrl); } catch {}
-                    primorisAudioUrl = null;
-                }
-
-                if (primorisAudioFrame) {
-                    cancelAnimationFrame(primorisAudioFrame);
-                    primorisAudioFrame = 0;
-                }
-
-                try { primorisAudioSource?.disconnect(); } catch {}
-                try { primorisAudioAnalyser?.disconnect(); } catch {}
-                try { primorisAudioContext?.close(); } catch {}
-                primorisAudioSource = null;
-                primorisAudioAnalyser = null;
-                primorisAudioContext = null;
-            }
-
-            function startPrimorisVoicePulse(audio) {
-                try {
-                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                    if (!AudioCtx || !audio) return;
-
-                    primorisAudioContext = new AudioCtx();
-                    primorisAudioAnalyser = primorisAudioContext.createAnalyser();
-                    primorisAudioAnalyser.fftSize = 256;
-                    primorisAudioAnalyser.smoothingTimeConstant = 0.78;
-                    primorisAudioSource = primorisAudioContext.createMediaElementSource(audio);
-                    primorisAudioSource.connect(primorisAudioAnalyser);
-                    primorisAudioAnalyser.connect(primorisAudioContext.destination);
-
-                    const data = new Uint8Array(primorisAudioAnalyser.fftSize);
-
-                    const animate = () => {
-                        if (!primorisAudioAnalyser || !audio || audio.paused || audio.ended) {
-                            primorisAudioFrame = 0;
-                            return;
-                        }
-
-                        primorisAudioAnalyser.getByteTimeDomainData(data);
-                        let sum = 0;
-                        for (let i = 0; i < data.length; i++) {
-                            const v = (data[i] - 128) / 128;
-                            sum += v * v;
-                        }
-
-                        const level = Math.min(1, Math.sqrt(sum / data.length) * 3.4);
-                        isaacStatePulse = isaacStatePulse * 0.72 + level * 0.28;
-                        primorisAudioFrame = requestAnimationFrame(animate);
-                    };
-
-                    primorisAudioContext.resume().then(() => {
-                        primorisAudioFrame = requestAnimationFrame(animate);
-                    }).catch(() => {});
-                } catch (error) {
-                    console.warn('Visualizador da voz do PRIMORIS:', error);
-                }
-            }
-
-            async function speak(text) {
-                const clean = cleanSpeech(text);
-                if (!clean) return;
-
-                stopPrimorisVoice();
-                speechQueue = [];
-
-                speaking = true;
-                thinking = false;
-                listening = false;
-                isaacStatePulse = 0;
-                setIsaacState('falando');
-                window.isaacActivityMessage = 'Voz do PRIMORIS ativa';
-
-                try {
-                    const response = await fetch('/api/tts', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ text: clean })
-                    });
-
-                    if (!response.ok) {
-                        let detail = 'Serviço de voz indisponível.';
-                        try {
-                            const body = await response.json();
-                            detail = body?.details || body?.error || detail;
-                        } catch {}
-                        throw new Error(detail);
-                    }
-
-                    const blob = await response.blob();
-                    primorisAudioUrl = URL.createObjectURL(blob);
-                    const audio = new Audio(primorisAudioUrl);
-                    primorisAudio = audio;
-                    audio.preload = 'auto';
-
-                    audio.onended = () => {
-                        speaking = false;
-                        isaacStatePulse = 0;
-                        setIsaacState('pronto');
-                        window.isaacActivityMessage = 'Isaac online';
-                        stopPrimorisVoice();
-                    };
-
-                    audio.onerror = () => {
-                        speaking = false;
-                        isaacStatePulse = 0;
-                        setIsaacState('pronto');
-                        window.isaacActivityMessage = 'Isaac online';
-                        stopPrimorisVoice();
-                    };
-
-                    await audio.play();
-                    startPrimorisVoicePulse(audio);
-                } catch (error) {
-                    speaking = false;
-                    isaacStatePulse = 0;
-                    setIsaacState('pronto');
-                    window.isaacActivityMessage = 'Voz do PRIMORIS indisponível';
-
-                    // Fallback local somente para manter o Isaac utilizável quando
-                    // o serviço remoto não estiver disponível.
-                    if ('speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
-                        try {
-                            const utterance = new SpeechSynthesisUtterance(clean);
-                            utterance.lang = 'pt-BR';
-                            utterance.rate = 0.94;
-                            utterance.pitch = 0.94;
-                            utterance.volume = 1;
-                            speaking = true;
-                            setIsaacState('falando');
-                            utterance.onend = () => {
-                                speaking = false;
-                                isaacStatePulse = 0;
-                                setIsaacState('pronto');
-                                window.isaacActivityMessage = 'Isaac online';
-                            };
-                            utterance.onerror = utterance.onend;
-                            speechSynthesis.cancel();
-                            speechSynthesis.speak(utterance);
-                        } catch {
-                            setIsaacState('pronto');
-                        }
-                    } else {
-                        console.warn('Voz do PRIMORIS:', error);
-                    }
-                }
-            }
-
-            async function askIsaac(text, candidates = []) {
-                const question = String(text || '').trim();
-                if (!question) return;
-
-                thinking = true;
-                speaking = false;
-                listening = false;
-                setIsaacState('pensando');
-
-                try {
-                    const response = await fetch('/api/chat/stream', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
-                        body: JSON.stringify({
-                            question,
-                            candidates,
-                            sessionId,
-                            location: userLocation
-                        })
-                    });
-
-                    if (!response.ok || !response.body) {
-                        const fallback = await fetch('/api/chat', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                question,
-                                candidates,
-                                sessionId,
-                                location: userLocation
-                            })
-                        });
-                        const fallbackData = await fallback.json();
-                        if (!fallback.ok) throw new Error(fallbackData.error || 'Erro no servidor.');
-                        thinking = false;
-                        speak(fallbackData.answer || 'Não consegui encontrar uma resposta.');
-                        return;
-                    }
-
-                    const reader = response.body.getReader();
-                    const decoder = new TextDecoder();
-                    let buffer = '';
-                    let finalData = null;
-
-                    function applyStatus(status) {
-                        const state = String(status?.state || '');
-                        const message = String(status?.message || '');
-                        if (state === 'recebendo' || state === 'analisando' || state === 'raciocinando') {
-                            setIsaacState('pensando');
-                        } else if (state === 'memoria' || state === 'contexto') {
-                            setIsaacState('pensando');
-                        } else if (state === 'pesquisando' || state === 'sintetizando') {
-                            setIsaacState('pesquisando');
-                        } else if (state === 'ferramentas' || state === 'primoris' || state === 'executando') {
-                            setIsaacState('executando');
-                        } else if (state === 'finalizando') {
-                            setIsaacState('pensando');
-                        }
-                        // Guarda o texto exato da etapa para o subtítulo visual.
-                        if (message) window.isaacActivityMessage = message;
-                    }
-
-                    function processSseChunk(chunk) {
-                        buffer += chunk;
-                        const blocks = buffer.split(/\n\n/);
-                        buffer = blocks.pop() || '';
-
-                        for (const block of blocks) {
-                            const dataLine = block.split(/\n/).find(line => line.startsWith('data:'));
-                            if (!dataLine) continue;
-                            const raw = dataLine.slice(5).trim();
-                            if (!raw) continue;
-                            try {
-                                const data = JSON.parse(raw);
-                                if (block.startsWith('event: status')) applyStatus(data);
-                                else if (block.startsWith('event: done')) finalData = data;
-                                else if (block.startsWith('event: error')) throw new Error(data.error || 'Erro no servidor.');
-                            } catch (e) {
-                                if (e instanceof Error && e.message && !String(e.message).includes('Unexpected token')) throw e;
-                            }
-                        }
-                    }
-
-                    while (true) {
-                        const { value, done } = await reader.read();
-                        if (value) processSseChunk(decoder.decode(value, { stream: !done }));
-                        if (done) break;
-                    }
-                    if (buffer.trim()) processSseChunk('\\n\\n');
-
-                    if (!finalData) throw new Error('O servidor encerrou o fluxo sem enviar a resposta final.');
-
-                    const action = finalData?.tool?.type;
-                    if (action) setIsaacState('executando');
-
-                    thinking = false;
-                    speak(finalData.answer || 'Não consegui encontrar uma resposta.');
-                } catch (error) {
-                    thinking = false;
-                    speak('Não consegui responder agora. ' + error.message);
-                }
-            }
-
-            function startListening() {
-                if (speaking && 'speechSynthesis' in window) {
-                    speechSynthesis.cancel();
-                    speaking = false;
-                }
-
-                if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
-                    speak('O reconhecimento de voz não está disponível neste navegador.');
-                    return;
-                }
-
-                const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-                recognition = new SR();
-                recognition.lang = 'pt-BR';
-                recognition.interimResults = false;
-                recognition.continuous = false;
-                recognition.maxAlternatives = 5;
-
-                recognition.onstart = () => {
-                    listening = true;
-                    thinking = false;
-                    setIsaacState('ouvindo');
-                };
-
-                recognition.onresult = event => {
-                    const alternatives = Array.from(event.results[0] || [])
-                        .map(x => ({
-                            text: String(x.transcript || '').trim(),
-                            confidence: Number(x.confidence || 0)
-                        }))
-                        .filter(x => x.text);
-
-                    const best = alternatives[0];
-                    if (!best?.text) return;
-
-                    const candidates = alternatives
-                        .sort((a, b) => b.confidence - a.confidence)
-                        .map(x => x.text);
-
-                    askIsaac(best.text, candidates);
-                };
-
-                recognition.onerror = event => {
-                    listening = false;
-                    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-                        speak('A permissão do microfone foi bloqueada.');
-                    } else {
-                        setIsaacState('pronto');
-                    }
-                };
-
-                recognition.onend = () => {
-                    listening = false;
-                    if (!thinking && !speaking) setIsaacState('pronto');
-                };
-
-                try {
-                    recognition.start();
-                } catch {
-                    listening = false;
-                    setIsaacState('pronto');
-                }
-            }
-
-            function drawInteractionHint() {
-                ctx.save();
-                ctx.globalCompositeOperation = 'source-over';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.font = '400 11px system-ui, sans-serif';
-                ctx.fillStyle = 'rgba(150,180,205,0.55)';
-                ctx.fillText('Toque no olho para falar com Isaac', centerX, height - 24);
-                ctx.restore();
-            }
-
-            window.addEventListener('click', () => {
-                pointer.surgeEnergy = 1;
-                if (!speaking && !thinking) startListening();
-            }, { passive: true });
-
             /**
              * Loop principal de renderização
              */
@@ -1434,8 +935,6 @@
                 drawShockwaves(dt);
                 drawFilaments(time, dt);
                 drawSphereAndEye(time);
-                drawIsaacStatus();
-                drawInteractionHint();
 
                 requestAnimationFrame(render);
             }
@@ -1443,7 +942,6 @@
             window.addEventListener('resize', resize, { passive: true });
 
             window.onload = function () {
-                setIsaacState('pronto');
                 createSprites();
                 resize();
                 initEntities();
