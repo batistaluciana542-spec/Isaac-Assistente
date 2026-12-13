@@ -1,4 +1,4 @@
-import { checkUpcomingEvents, markEventProactive, saveProactiveNotification, recentNotes } from "./primoris-capabilities.js";
+import { checkUpcomingEvents, markEventProactive, saveProactiveNotification, recentNotes, hasNotification } from "./primoris-capabilities.js";
 import { recentConversation } from "./conversation.js";
 import { log, logError } from "./logger.js";
 
@@ -81,7 +81,16 @@ function proactiveQuestion(event,minutes){
 export async function checkProactiveTopics(){
   try{
     const found=await scanTopics();
-    const fresh=found.filter(x=>{ if(topicSeen.has(x.id)) return false; topicSeen.add(x.id); return true; });
+    const fresh=[];
+    for(const item of found){
+      if(topicSeen.has(item.id))continue;
+      if(await hasNotification(item.id)){
+        topicSeen.add(item.id);
+        continue;
+      }
+      topicSeen.add(item.id);
+      fresh.push(item);
+    }
     for(const item of fresh){
       log("PROACTIVE_TOPIC","Tópico identificado",{
         topic:item.topic,
