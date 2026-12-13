@@ -337,11 +337,13 @@ async function research(question){
  const semanticTerms=hyde?extractMainTerms(hyde).slice(0,14):[];
  const baseQueries=buildQueries(question);
  const semanticQuery=semanticTerms.join(" ").trim();
+ const problemQuery=String(question||"").trim()+" causas solução o que fazer";
  const queries=[...new Set([
   ...baseQueries,
+  problemQuery,
   semanticQuery?(buildSearchQuery(question)+" "+semanticQuery).trim():"",
   semanticQuery
- ].filter(Boolean))].slice(0,5);
+ ].filter(Boolean))].slice(0,6);
 
  const batches=await Promise.allSettled(queries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
