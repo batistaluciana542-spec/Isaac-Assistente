@@ -47,6 +47,12 @@ function inputQuality(text){
  return {ok:true,reason:"ok"};
 }
 
+function historyLimit(){return Math.max(5,Math.min(60,Number(process.env.ISAAC_HISTORY_LIMIT)||30));}
+async function buildConversationHistory(sessionId){
+ const messages=await recentConversation(sessionId,historyLimit(),{allSessions:false});
+ return messages.map(x=>({role:x.role,content:String(x.content||'').trim(),timestamp:x.timestamp||null})).filter(x=>x.content);
+}
+function historyPrompt(messages){return messages.map(x=>x.role+': '+x.content).join('\n').slice(-12000);}
 async function locationName(location){
  if(!location||!Number.isFinite(Number(location.lat))||!Number.isFinite(Number(location.lon)))return "";
  try{
@@ -293,8 +299,8 @@ async function handleChat(b, progress=()=>{}){
  const memory=await memoryPromise;
  ensureLongTermMemory(memory);
  if(process.env.GROQ_API_KEY){
-  const recentForAgent=await recentConversation(sessionId,8,{allSessions:false});
-  const agentContext=recentForAgent.map(x=>x.role+": "+x.content).join("\n");
+  const recentForAgent=await buildConversationHistory(sessionId);
+  const agentContext=historyPrompt(recentForAgent);
   try{
    const autonomous=await runAutonomousAgent({question:rawQuestion,context:agentContext,progress});
    if(autonomous?.answer){
@@ -325,8 +331,8 @@ async function handleChat(b, progress=()=>{}){
  let primorisAction=await runPrimorisAction(rawQuestion);
  if(!primorisAction && process.env.GROQ_API_KEY){
   progress("entendimento","Interpretando contexto com Llama");
-  const recentForLlama=await recentConversation(sessionId,6,{allSessions:false});
-  const ctx=recentForLlama.map(x=>x.role+": "+x.content).join("\n");
+  const recentForLlama=await buildConversationHistory(sessionId);
+  const ctx=historyPrompt(recentForLlama);
   let parsed=null;\n  try{ parsed=await understandWithLlama(rawQuestion,ctx); }catch{}
   const canonical=llamaCanonicalCommand(parsed,rawQuestion);
   if(canonical && canonical!==rawQuestion) primorisAction=await runPrimorisAction(canonical);
