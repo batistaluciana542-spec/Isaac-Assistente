@@ -4,7 +4,7 @@ import { log, logError } from "./logger.js";
 
 const INTERVAL_MS=Math.max(15000,Number(process.env.ISAAC_PROACTIVE_INTERVAL_MS)||60000);
 const WINDOW_MINUTES=Math.max(1,Number(process.env.ISAAC_PROACTIVE_WINDOW_MINUTES)||60);
-const PROACTIVE_THRESHOLD=Math.max(0,Math.min(100,Number(process.env.ISAAC_PROACTIVE_THRESHOLD)||85));
+const PROACTIVE_THRESHOLD=Math.max(0,Math.min(100,Number(process.env.ISAAC_PROACTIVE_THRESHOLD)||45));
 const MAX_CONTEXT_MESSAGES=Math.max(10,Number(process.env.ISAAC_PROACTIVE_CONTEXT_MESSAGES)||80);
 
 let timer=null;
