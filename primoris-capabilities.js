@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 const FILE=process.env.ISAAC_PRIMORIS_FILE||path.join(process.cwd(),"isaac-primoris-data.json");
-const SUPABASE_URL=String(process.env.SUPABASE_URL||"").replace(/\\/$/,"");
+const SUPABASE_URL=String(process.env.SUPABASE_URL||"").replace(/\/$/,"");
 const SUPABASE_KEY=String(process.env.SUPABASE_SERVICE_ROLE_KEY||"");
 const SUPABASE_TABLE=String(process.env.ISAAC_SUPABASE_TABLE||"isaac_primoris_state");
 const SUPABASE_ID="default";
