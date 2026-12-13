@@ -11,6 +11,7 @@ import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer } from "./
 import { addMessage, searchConversation, recentConversation, conversationStats } from "./conversation.js";
 import { retrieveContext, formatContext } from "./memory-search.js";
 import { understandWithLlama } from "./llama-understanding.js";
+import { ensureLongTermMemory, updateLongTermMemory, relevantLongTermMemory, formatLongTermMemory } from "./long-term-memory.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
@@ -216,6 +217,7 @@ async function handleChat(b, progress=()=>{}){
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"unknown",questionType:"open",subject:"",entities:[],tool:null,learning:{},queries:[],sources:[],analysis:{totalSources:0}};
  }
  const memory=await memoryPromise;
+ ensureLongTermMemory(memory);
  progress("memoria","Consultando memória local");
  let tool=null;
  progress("ferramentas","Verificando ferramentas e cálculos");
@@ -252,6 +254,8 @@ async function handleChat(b, progress=()=>{}){
  const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|que eu te conte|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);
  progress("contexto","Recuperando contexto da conversa");
  const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
+ const longTermItems=relevantLongTermMemory(memory,q,6);
+ const longTermContext=formatLongTermMemory(longTermItems);
  const analysis=analyzeQuestion(q,conversationContext);
  const decision=decide(q,memory,conversationContext);
  const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
@@ -272,13 +276,15 @@ async function handleChat(b, progress=()=>{}){
   progress("raciocinando","Construindo a resposta com o conhecimento local");
  }
  let answer=memoryIntent?buildLocalAnswer(q,memory):researchMode?synthesizeResearch(researchQuestion,r,null):buildLocalAnswer(q,memory);
+ if(longTermContext && !memoryIntent) answer = answer + "\n\nContexto relevante de longo prazo:\n" + longTermContext;
  if(!answer)answer=researchMode?synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
  if(memoryIntent&&conversationContext.length){
   const recalled=conversationContext.slice(0,8).map(x=>x.role+": "+x.content).join(" | ").slice(0,2200);
   answer += "\n\nHistórico recuperado: "+recalled;
  }
  progress("finalizando","Finalizando resposta");
- const updated=learnFromExchange(memory,rawQuestion,answer,0);memoryPromise=Promise.resolve(updated);saveMemory(updated);
+ const updated=learnFromExchange(memory,rawQuestion,answer,0); memoryPromise=Promise.resolve(updated); saveMemory(updated);
+ if((await conversationStats()).messages>=4 && process.env.GROQ_API_KEY){ updateLongTermMemory(updated,await recentConversation(sessionId,20,{allSessions:false})).then(m=>{memoryPromise=Promise.resolve(m);saveMemory(m);}).catch(()=>{}); }
  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:null}});
  return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},searchQuery:r.searchQuery||"",queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
