@@ -331,7 +331,7 @@ async function research(question){
   const secondResults=secondBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
   const merged=[...usable,...secondResults],seen2=new Set(),dedup2=[];
   for(const x of merged)try{
-   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\\/$/,"");
+   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
    if(seen2.has(key))continue;
    seen2.add(key);dedup2.push(x);
   }catch{}
@@ -340,7 +340,7 @@ async function research(question){
   if(secondPages.length)usable=[...usable,...secondPages];
   const mergedPages=[],seenPages=new Set();
   for(const x of usable)try{
-   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\\/$/,"");
+   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
    if(seenPages.has(key))continue;
    seenPages.add(key);mergedPages.push(x);
   }catch{}
