@@ -631,6 +631,10 @@ async function handleChat(b, progress=()=>{}){
  }
  let answer=memoryIntent?buildLocalAnswer(q,memory):researchMode?synthesizeResearch(researchQuestion,r,null):buildLocalAnswer(q,memory);
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
+ if(!answer && !researchMode && !memoryIntent && !analysis.isQuestion){
+  const statement=String(q||"").trim().replace(/\s+/g," ");
+  answer=statement ? "Entendi. Você comentou: \""+statement.slice(0,500)+"\"." : "Entendi.";
+ }
  if(!answer)answer=researchMode?synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
  answer=conciseAnswer(await forcePtBr(answer));
  if(memoryIntent&&conversationContext.length){
