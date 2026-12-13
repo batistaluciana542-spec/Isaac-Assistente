@@ -1,4 +1,4 @@
-import { checkUpcomingEvents, markEventProactive } from "./primoris-capabilities.js";
+import { checkUpcomingEvents, markEventProactive, saveProactiveNotification } from "./primoris-capabilities.js";
 import { log, logError } from "./logger.js";
 
 const INTERVAL_MS=Math.max(15000,Number(process.env.ISAAC_PROACTIVE_INTERVAL_MS)||60000);
@@ -55,7 +55,7 @@ export function startProactiveMonitor(onQuestion=()=>{}){
   const run=async()=>{
     const questions=await checkProactivePlans(new Date());
     for(const item of questions){
-      try{ await onQuestion(item); }catch(error){ logError(error,{route:"proactive-callback"}); }
+      try{ await saveProactiveNotification(item); await onQuestion(item); }catch(error){ logError(error,{route:"proactive-callback"}); }
     }
   };
   run();
