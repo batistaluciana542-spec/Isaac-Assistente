@@ -122,7 +122,18 @@ async function research(question){
   seen.add(key);unique.push(x);
  }catch{}
  const rankedSearch=rankSources(unique,question);
- const pages=await fetchPages(rankedSearch);
+ let pages=await fetchPages(rankedSearch);
+ if(pages.length<4){
+  const extraQueries=[...new Set([...queries.map(q=>q+" fonte oficial"),question+" site:gov.br",question+" fonte confiável"])].slice(0,5);
+  const extraBatches=await Promise.allSettled(extraQueries.map(q=>searchWeb(q)));
+  const extra=extraBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
+  const merged=[...rankedSearch,...extra],seen=new Set(),dedup=[];
+  for(const x of merged)try{
+   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
+   if(seen.has(key))continue; seen.add(key); dedup.push(x);
+  }catch{}
+  pages=await fetchPages(rankSources(dedup,question).slice(0,10));
+ }
  let usable=pages;
  if(usable.length<2){
   const wiki=await fallbackKnowledge(question);
