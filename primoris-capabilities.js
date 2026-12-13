@@ -346,6 +346,11 @@ export async function saveProactiveNotification(notification){
   return item;
 }
 
+export async function hasNotification(id){
+  const db=await getDB();
+  return db.notifications.some(x=>x.id===String(id));
+}
+
 export async function recentNotes(limit=30){
   const db=await getDB();
   return db.notes.slice(-Math.max(1,Number(limit)||30)).map(x=>({
