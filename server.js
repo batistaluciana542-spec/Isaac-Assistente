@@ -250,29 +250,44 @@ async function primorisTTS(text){
  const cleanText=String(text||"").replace(/\s+/g," ").trim();
  if(!cleanText)throw Object.assign(new Error("Texto para voz vazio."),{status:400,code:"text_required"});
  if(cleanText.length>4000)throw Object.assign(new Error("Texto para voz muito longo."),{status:400,code:"text_too_long"});
- const voiceId=process.env.ELEVENLABS_VOICE_ID||"IKne3meq5aSn9XLyUdCD";
- const modelId=process.env.ELEVENLABS_MODEL||"eleven_multilingual_v2";
- const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format=mp3_44100_128",{
-  method:"POST",
-  headers:{"xi-api-key":apiKey,"Content-Type":"application/json","Accept":"audio/mpeg"},
-  body:JSON.stringify({
-   text:cleanText,
-   model_id:modelId,
-   language_code:"pt",
-   voice_settings:{stability:0.5,similarity_boost:0.75,style:0.15,use_speaker_boost:true},
-   apply_text_normalization:"on"
-  })
- });
- const raw=await response.arrayBuffer();
- if(!response.ok){
-  let detail="ElevenLabs respondeu com erro HTTP "+response.status+".";
-  try{
-   const j=JSON.parse(Buffer.from(raw).toString("utf8"));
-   detail=j?.detail?.message||j?.detail||j?.message||detail;
-  }catch{}
-  throw Object.assign(new Error(detail),{status:response.status,code:"elevenlabs_error"});
+
+ // Mesma configuração padrão de voz usada pelo PRIMORIS.
+ const voiceId="JBFqnCBsd6RMkjVDRZzb";
+ const modelId="eleven_flash_v2_5";
+ console.log("[TTS] iniciando | voz="+voiceId+" | modelo="+modelId+" | caracteres="+cleanText.length);
+
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),30000);
+ try{
+  const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format=mp3_44100_128",{
+   method:"POST",
+   headers:{"xi-api-key":apiKey,"Content-Type":"application/json","Accept":"audio/mpeg"},
+   signal:controller.signal,
+   body:JSON.stringify({
+    text:cleanText,
+    model_id:modelId,
+    language_code:"pt",
+    voice_settings:{stability:0.5,similarity_boost:0.75,style:0.15,use_speaker_boost:true}
+   })
+  });
+  const raw=await response.arrayBuffer();
+  if(!response.ok){
+   let detail="ElevenLabs respondeu com erro HTTP "+response.status+".";
+   try{
+    const j=JSON.parse(Buffer.from(raw).toString("utf8"));
+    detail=j?.detail?.message||j?.detail?.status||j?.detail||j?.message||detail;
+   }catch{}
+   console.error("[TTS] ElevenLabs HTTP "+response.status+" | "+detail);
+   throw Object.assign(new Error(detail),{status:response.status,code:"elevenlabs_error"});
+  }
+  console.log("[TTS] ElevenLabs OK | bytes="+raw.byteLength);
+  return Buffer.from(raw);
+ }catch(e){
+  if(e?.name==="AbortError")throw Object.assign(new Error("ElevenLabs demorou mais de 30 segundos para gerar a voz."),{status:504,code:"elevenlabs_timeout"});
+  throw e;
+ }finally{
+  clearTimeout(timeout);
  }
- return Buffer.from(raw);
 }
 
 http.createServer(async(req,res)=>{
