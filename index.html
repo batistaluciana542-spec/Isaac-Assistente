@@ -1049,17 +1049,18 @@
  function render(){
   log.innerHTML=entries.map(x=>'<div class="isaac-log"><span class="time">'+esc(x.time)+'</span><span class="tag">['+esc(x.type)+']</span><div class="body">'+esc(x.text)+'</div>'+(x.sources||[]).map(s=>'<a class="isaac-source" href="'+esc(s.url||'#')+'" target="_blank" rel="noopener">'+esc(s.title||s.url)+'</a>').join('')+'</div>').join('');
  }
- function add(type,text,sources){
-  entries.push({time:new Date().toLocaleTimeString('pt-BR'),type,text:String(text||''),sources:Array.isArray(sources)?sources.slice(0,12):[]});
+ async function syncServerLogs(){\n  try{\n   const r=await fetch('/api/logs?limit=300',{cache:'no-store'});\n   if(!r.ok)return;\n   const data=await r.json();\n   const serverEntries=(data.logs||[]).map(x=>({time:new Date(x.time).toLocaleTimeString('pt-BR'),type:x.type,text:x.message+' '+Object.entries(x).filter(([k])=>!['id','time','type','message'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ')}));\n   const local=entries.filter(x=>x.local);\n   entries=[...serverEntries.map(x=>({...x,local:false})),...local].slice(-500);\n   render();\n  }catch(_){ }\n }\n function add(type,text,sources){
+  entries.push({time:new Date().toLocaleTimeString('pt-BR'),type,text:String(text||''),sources:Array.isArray(sources)?sources.slice(0,12):[],local:true});
   if(entries.length>500)entries=entries.slice(-500);
   localStorage.setItem(KEY,JSON.stringify(entries));render();
  }
  window.isaacMonitorAdd=add;
- openBtn.addEventListener('click',()=>{panel.classList.add('open');render()});
+ openBtn.addEventListener('click',()=>{panel.classList.add('open');render();syncServerLogs()});
  document.getElementById('isaacMonitorClose').addEventListener('click',()=>panel.classList.remove('open'));
- document.getElementById('isaacMonitorClear').addEventListener('click',()=>{entries=[];localStorage.removeItem(KEY);render()});
+ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{try{await fetch('/api/logs/clear',{method:'POST'})}catch(_){} entries=[];localStorage.removeItem(KEY);render()});
  render();
  add('SISTEMA','Monitor iniciado.');
+ setInterval(()=>{if(panel.classList.contains('open'))syncServerLogs()},5000);
 })();
 </script></body>
 </html>
