@@ -39,7 +39,7 @@ function topicQuestion(topic,matchedText){
 
 async function scanTopics(){
   const [messages,notes]=await Promise.all([
-    recentConversation("default",40,{allSessions:true}),
+    recentConversation("default",16,{allSessions:false}),
     recentNotes(30)
   ]);
   const sources=[
@@ -51,10 +51,19 @@ async function scanTopics(){
   for(const topic of topics){
     const keys=(Array.isArray(topic.keywords)?topic.keywords:[]).map(normalizeTopicText).filter(Boolean);
     if(!keys.length)continue;
-    const hit=sources.find(source=>{
-      const text=normalizeTopicText(source.text);
-      return keys.some(key=>text.includes(key));
-    });
+    const now=Date.now();
+    const ranked=sources
+      .map(source=>{
+        const text=normalizeTopicText(source.text);
+        const matches=keys.filter(key=>text.includes(key)).length;
+        const ageHours=source.createdAt?Math.max(0,(now-new Date(source.createdAt).getTime())/3600000):999;
+        const actionable=/preciso|tenho que|amanha|amanhã|hoje|agora|prazo|urgente|marcar|resolver|fazer|quero|vou/.test(text);
+        const score=matches*20+(actionable?30:0)+(ageHours<=6?35:ageHours<=24?20:0);
+        return {...source,score};
+      })
+      .filter(source=>source.score>=45)
+      .sort((a,b)=>b.score-a.score);
+    const hit=ranked[0];
     if(!hit)continue;
     const fingerprint="topic:"+String(topic.name).toLowerCase()+":"+hit.id;
     found.push({
@@ -118,7 +127,7 @@ async function buildProactiveCandidates(now=new Date()){
     });
   }
   const [messages,notes]=await Promise.all([
-    recentConversation("default",MAX_CONTEXT_MESSAGES,{allSessions:true}),
+    recentConversation("default",Math.min(MAX_CONTEXT_MESSAGES,24),{allSessions:false}),
     recentNotes(40)
   ]);
   const sources=[
