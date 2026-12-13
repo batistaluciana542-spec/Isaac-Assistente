@@ -63,7 +63,7 @@ async function generateCandidate(item,error){
      messages:[
       {
        role:"system",
-       content:"Você é um curador de dados de treino. Analise uma interação que terminou em erro. Gere UM exemplo de treino corrigido para o Isaac. Não invente fatos sobre a execução. Preserve a intenção do usuário e produza uma resposta estruturada plausível. Retorne somente JSON válido no formato {"intent":"...","title":"...","date":"...","time":"...","amount":null,"query":"..."}. Omita campos que não se aplicarem."
+       content:'Você é um curador de dados de treino. Analise uma interação que terminou em erro. Gere UM exemplo de treino corrigido para o Isaac. Não invente fatos sobre a execução. Preserve a intenção do usuário e produza uma resposta estruturada plausível. Retorne somente JSON válido no formato {"intent":"...","title":"...","date":"...","time":"...","amount":null,"query":"..."}. Omita campos que não se aplicarem.'
       },
       {
        role:"user",
