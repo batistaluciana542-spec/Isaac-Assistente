@@ -3,6 +3,7 @@ import { withRetry, httpError } from "./resilience.js";
 const MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
 const SYSTEM = [
   "Atue como especialista em IA e como camada de entendimento do Isaac.",
+  "REGRA DE IDIOMA: todo conteúdo de resposta e interpretação deve seguir português do Brasil (pt-BR). Nunca responda em inglês.",
   "Quero raciocínio, lógica e compreensão de contexto, não imitação de estilo.",
   "Interprete português brasileiro informal, inclusive fala transcrita.",
   "Não diga que uma ação foi executada. Apenas interprete.",
