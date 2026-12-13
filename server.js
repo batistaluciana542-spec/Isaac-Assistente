@@ -519,6 +519,29 @@ async function handleChat(b, progress=()=>{}){
   return {answer,provider:"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:"",entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
  }
  if(process.env.GROQ_API_KEY){
+  // Primeiro usa o Llama apenas para interpretar a intenção. Isso evita que o agente
+  // responda por conta própria quando a solicitação é uma ação PRIMORIS, inclusive
+  // quando a frase veio de transcrição de voz informal.
+  progress("entendimento","Interpretando sua fala com Llama");
+  const recentForLlama=await buildConversationHistory(sessionId);
+  const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);
+  const ctx=historyPrompt(boundedLlamaHistory.messages);
+  let parsed=null;
+  try{ parsed=await understandWithLlama(rawQuestion,ctx); }catch{}
+  const canonical=llamaCanonicalCommand(parsed,rawQuestion);
+  if(canonical && canonical!==rawQuestion){
+   try{ primorisAction=await runPrimorisAction(canonical); }catch{}
+  }
+ }
+ if(primorisAction){
+  progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
+  const answer=conciseAnswer(await forcePtBr(primorisAction.answer||""));
+  const updated=learnFromExchange(memory,rawQuestion,answer,1);
+  memoryPromise=Promise.resolve(updated);saveMemory(updated);
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type,interpretedBy:"llama"}});
+  return {answer,provider:"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:"",entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
+ if(process.env.GROQ_API_KEY){
   const recentForAgent=await buildConversationHistory(sessionId);
   const boundedAgentHistory=buildTokenBoundedHistory(recentForAgent,rawQuestion);
   const agentContext=historyPrompt(boundedAgentHistory.messages);
@@ -548,24 +571,7 @@ async function handleChat(b, progress=()=>{}){
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"math",questionType:"calculation",subject:"",entities:[],tool:{type:tool.type,result:tool.result},learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
  }
 
- if(process.env.GROQ_API_KEY){
-  progress("entendimento","Interpretando contexto com Llama");
-  const recentForLlama=await buildConversationHistory(sessionId);
-  const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);
-  const ctx=historyPrompt(boundedLlamaHistory.messages);
-  let parsed=null;
-  try{ parsed=await understandWithLlama(rawQuestion,ctx); }catch{}
-  const canonical=llamaCanonicalCommand(parsed,rawQuestion);
-  if(canonical && canonical!==rawQuestion) primorisAction=await runPrimorisAction(canonical);
- }
- if(primorisAction){
-  progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
-  const answer=conciseAnswer(await forcePtBr(primorisAction.answer||""));
-  const updated=learnFromExchange(memory,rawQuestion,answer,1);
-  memoryPromise=Promise.resolve(updated);saveMemory(updated);
-  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type}});
-  return {answer,provider:"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:"",entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
- }
+
 
  const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|que eu te conte|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);
  progress("contexto","Recuperando contexto da conversa");
