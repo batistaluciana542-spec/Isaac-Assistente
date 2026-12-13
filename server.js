@@ -121,19 +121,22 @@ async function research(question){
   if(seen.has(key))continue;
   seen.add(key);unique.push(x);
  }catch{}
- const rankedSearch=rankSources(unique,question);\n const pages=await fetchPages(rankedSearch);
+ const rankedSearch=rankSources(unique,question);
+ const pages=await fetchPages(rankedSearch);
  let usable=pages;
  if(usable.length<2){
   const wiki=await fallbackKnowledge(question);
   usable=[...usable,...wiki];
  }
  if(!usable.length)usable=unique;
- const r=buildResearchContext(question,usable);\n r.searchResultsRanked=rankedSearch.length;
+ const r=buildResearchContext(question,usable);
+ r.searchResultsRanked=rankedSearch.length;
  r.queries=queries;
  r.searchQuery=queries.join(" | ");
  r.researchQuality={
   queriesAttempted:queries.length,
-  searchResults:unique.length,\n  rankedResults:rankedSearch.length,
+  searchResults:unique.length,
+  rankedResults:rankedSearch.length,
   pagesRead:pages.length,
   sourcesUsed:r.sources.length,
   strongSources:r.sources.filter(s=>Number(s._score)>=8).length,
@@ -256,7 +259,8 @@ async function primorisTTS(text){
    text:cleanText,
    model_id:modelId,
    language_code:"pt",
-   voice_settings:{stability:0.5,similarity_boost:0.75,style:0.15,use_speaker_boost:true},\n   apply_text_normalization:"on"
+   voice_settings:{stability:0.5,similarity_boost:0.75,style:0.15,use_speaker_boost:true},
+   apply_text_normalization:"on"
   })
  });
  const raw=await response.arrayBuffer();
