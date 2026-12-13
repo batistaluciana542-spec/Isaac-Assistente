@@ -1,5 +1,5 @@
 import { runPrimorisAction } from "./primoris-capabilities.js";
-import { runTools, formatToolResult } from "./tools.js";
+import { executeRegisteredTool, toolCatalog } from "./tool-registry.js";
 import { withRetry, httpError } from "./resilience.js";
 
 const MAX_STEPS = Math.max(1, Math.min(Number(process.env.ISAAC_AGENT_MAX_STEPS)||5, 8));
@@ -31,7 +31,7 @@ async function llmAgent(prompt){
             "Transforme um objetivo do usuário em passos executáveis.",
             "Use raciocínio, lógica e contexto. Não imite estilo.",
             "Não revele cadeia de pensamento. Retorne somente um plano estruturado em JSON.",
-            "Ferramentas disponíveis: primoris (tarefas, eventos, lembretes, estudos, oportunidades, notas e finanças), calculator, web.",
+            "Ferramentas disponíveis:\n"+toolCatalog()+"\nweb: pesquisa na internet e retorna fontes.",
             "Cada passo deve ter: tool, command, goal. tool deve ser primoris, calculator ou web.",
             "Nunca invente dados ausentes. Se uma ação exigir informação essencial que não existe, marque command como PEDIR_INFORMACAO.",
             "Priorize ações reversíveis e confirme fatos de pesquisa antes de registrar algo baseado neles.",
@@ -123,15 +123,7 @@ async function executeStep(step){
   const command=String(step?.command||"").trim();
   if(!command||command==="PEDIR_INFORMACAO")return {ok:false,tool,command,answer:"Faltam informações essenciais para executar este passo."};
 
-  if(tool==="calculator"){
-    const result=runTools(command);
-    return result?{ok:true,tool,command,result,answer:formatToolResult(result)}:{ok:false,tool,command,answer:"Não consegui calcular essa expressão."};
-  }
-
-  if(tool==="primoris"){
-    const result=await runPrimorisAction(command);
-    return result?{ok:true,tool,command,result,answer:result.answer||formatToolResult(result)}:{ok:false,tool,command,answer:"A ação não foi reconhecida ou não pôde ser executada."};
-  }
+  if(tool==="calculator"||tool==="primoris") return executeRegisteredTool(tool,command);
 
   if(tool==="web"){
     const results=await webSearch(command);
