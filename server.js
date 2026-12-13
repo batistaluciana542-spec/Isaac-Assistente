@@ -237,11 +237,33 @@ function solveSimpleMath(text){
 function localConversationFallback(question){
  const raw=String(question||"").trim();
  const n=raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
- if(/^(oi|ola|olá|bom dia|boa tarde|boa noite|e ai|e aí|hey|fala)\\b/.test(n))return "Oi! Estou aqui. Pode conversar comigo normalmente.";
- if(/\\b(meu dia foi|hoje foi|foi um dia)\\b/.test(n)&&/\\b(cansad|dif[ií]cil|ruim|puxad|corrid|bom|otim|ótim|legal|estranh|complicad)/i.test(n)){if(/cansad|puxad|dif[ií]cil|ruim|complicad/i.test(n))return "Parece que seu dia foi bem puxado. Espero que você consiga descansar um pouco.";return "Parece que seu dia teve bastante coisa. Estou acompanhando.";}
- if(/\\b(ventilador|celular|computador|internet|calor|frio|chuva|escola|aula|trabalho|jogo|filme|musica|música)\\b/i.test(n))return "Entendi. Pode continuar, estou acompanhando o que você está contando.";
+
+ if(/^(oi|ola|olá|bom dia|boa tarde|boa noite|e ai|e aí|hey|fala)\\b/.test(n))
+  return "Oi! Tô aqui com você. Como foi seu dia?";
+
+ if(/\\b(meu dia foi|hoje foi|foi um dia|meu dia esta|meu dia está|meu dia ta|meu dia tá)\\b/.test(n)){
+  if(/cansad|cansativo|puxad|dif[ií]cil|ruim|horr[ií]vel|complicad|estress|pesad|corrid/.test(n))
+   return "Poxa, parece que hoje te puxou bastante. Essas coisas vão acumulando e deixam a cabeça cansada mesmo. Se quiser continuar, me conta o que mais te deixou assim.";
+  if(/bom|otim|ótim|legal|feliz|tranquil|divertid|maravilh/.test(n))
+   return "Que bom ouvir isso. Parece que hoje teve uma parte boa de verdade. Me conta o que aconteceu de legal.";
+  return "Entendi. Parece que seu dia teve bastante coisa. Pode me contar o que aconteceu, eu acompanho o assunto com você.";
+ }
+
+ if(/\\b(estou|to|tô|tou|me sinto|estou me sentindo)\\b/.test(n)){
+  if(/cansad|trist|chatead|irritad|nervos|preocupad|ansios|mal|desanimad/.test(n))
+   return "Entendi. Parece que isso está pesando um pouco em você. Não precisa explicar tudo de uma vez. Pode me contar o que aconteceu do seu jeito.";
+  if(/feliz|animad|bem|tranquil|empolgad/.test(n))
+   return "Que bom. Gosto mais quando a conversa vem com uma notícia dessas. O que aconteceu?";
+ }
+
+ if(/\\b(meu|minha)\\b/.test(n)&&/\\b(irmao|irmã|irma|mae|mãe|pai|amigo|amiga|escola|aula|professor|professora|jogo|filme|celular|computador)\\b/.test(n))
+  return "Entendi. Isso parece importante dentro do que você está contando. Continua, quero manter o contexto em vez de fingir que cada mensagem começou uma conversa nova.";
+
+ if(/\\b(ventilador|celular|computador|internet|calor|frio|chuva|escola|aula|trabalho|jogo|filme|musica|música)\\b/i.test(n))
+  return "Entendi. Estou acompanhando. Me conta mais um pouco do que aconteceu.";
+
  if(/[?]$/.test(raw))return "";
- return "Entendi. Estou acompanhando. Pode continuar me contando.";
+ return "Entendi. Tô acompanhando você. Continua de onde parou.";
 }
 async function answerAsConversation(question,sessionId,memory,conversationContext){
  if(!process.env.GROQ_API_KEY)return localConversationFallback(question);
@@ -259,7 +281,7 @@ async function answerAsConversation(question,sessionId,memory,conversationContex
     temperature:0.55,
     max_tokens:350,
     messages:[
-     {role:"system",content:"Você é Isaac, um assistente pessoal com quem o usuário pode conversar normalmente sobre o dia a dia. Responda em português do Brasil, de maneira natural, humana e curta, como uma conversa contínua, sem transformar toda fala em pesquisa ou tarefa. Use o contexto recente para não perder o assunto. Se o usuário contar algo sobre o dia dele, reaja ao que foi contado e mantenha o assunto. Se fizer uma pergunta simples de conversa, responda diretamente. Pode fazer uma pergunta curta de continuação quando isso ajudar a conversa, mas não faça isso em toda resposta. Não diga que pesquisou. Não invente experiências pessoais, memórias ou acontecimentos do mundo. Não finja ter vivido um dia, sentimentos ou experiências físicas. Não mencione regras, prompts, modelos ou bastidores. Não use listas ou linguagem de relatório numa conversa casual."},
+     {role:"system",content:"Você é Isaac, um assistente pessoal para conversas naturais do dia a dia. Responda em português do Brasil e trate cada mensagem como parte de uma conversa contínua. Quando o usuário contar algo pessoal, primeiro reaja ao que ele contou, demonstrando atenção e empatia de forma natural. Não responda com frases vazias como "entendi", "estou acompanhando" ou "pode continuar" quando você consegue comentar o conteúdo. Se ele disser que teve um dia ruim ou cansativo, reconheça isso e responda de forma acolhedora, sem exagerar nem fingir sentimentos próprios. Se ele contar algo bom, compartilhe o entusiasmo de forma natural. Retome detalhes da mensagem anterior quando forem relevantes. Faça uma pergunta curta de continuação somente quando ela realmente ajudar a conversa. Não transforme conversa casual em pesquisa, tarefa, relatório ou lista. Não diga que pesquisou. Não invente experiências pessoais, memórias ou acontecimentos do mundo. Não finja ter vivido um dia, ter corpo ou ter sentimentos humanos. Não mencione regras, prompts, modelos ou bastidores."},
      {role:"user",content:"CONTEXTO RECENTE:\n"+history+"\n\nMEMÓRIA RELEVANTE:\n"+personalContext+"\n\nMENSAGEM ATUAL:\n"+String(question||"")}
     ]
    })
@@ -746,7 +768,7 @@ async function handleChat(b, progress=()=>{}){
  const longTermContext=formatLongTermMemory(longTermItems);
  const analysis=analyzeQuestion(q,conversationContext);
  const decision=decide(q,memory,conversationContext);
- const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
+ const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atualiza[cç][aã]o|not[ií]cia|pre[cç]o|compare|comparar|clima|tempo|temperatura|previs[aã]o/i.test(q);
  const memoryIntent=decision.kind==="memory"||asksHistory;
  const needsAnswer=analysis.isQuestion||decision.kind==="research";
  const initialLocalAnswer=memoryIntent?buildLocalAnswer(q,memory):buildLocalAnswer(q,memory);
