@@ -170,6 +170,29 @@ function parseNumberWord(pt){
  }
  return total+current;
 }
+function solveAgeQuestion(text){
+ const raw=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const numWord="(?:\\d+(?:[.,]\\d+)?|zero|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)";
+ const re=new RegExp("\\b(irmao|irma|irmao mais velho|irmao mais novo|eu|voce)\\s+(?:tem|tenho|to|est[aá] com)\\s+("+numWord+")\\s*(?:anos?|ano)?","gi");
+ const matches=[...raw.matchAll(re)];
+ if(matches.length<2)return null;
+ const values=[];
+ for(const m of matches){
+  const n=parseNumberWord(m[2]);
+  if(n!=null)values.push({who:m[1],age:n});
+ }
+ if(values.length<2)return null;
+ const me=values.find(x=>x.who==="eu"||x.who==="voce")||values[values.length-1];
+ const other=values.find(x=>x!==me);
+ if(!me||!other)return null;
+ const diff=Math.abs(me.age-other.age);
+ const approxDays=Math.round(diff*365.2425);
+ if(/dia|dias/.test(raw)){
+  return {answer:"A diferença de idade é de "+diff+" ano"+(diff===1?"":"s")+". Isso corresponde a aproximadamente "+approxDays+" dias. Para saber o número exato de dias, preciso das datas de nascimento."};
+ }
+ return {answer:"Você é "+diff+" ano"+(diff===1?"":"s")+" mais "+(me.age>other.age?"velho":"novo")+" que seu irmão."};
+}
+
 function solveSimpleMath(text){
  let q=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[?!.]/g,' ').replace(/,/g,'.').replace(/\b(quanto|e|da|de|o|resultado|resultado de|calcule|calcula|calcular|qual|valor)\b/g,' ').replace(/\s+/g,' ').trim();
  q=q.replace(/multiplicado por|vezes|x|multiplicaçao|multiplicacao/g,' * ').replace(/dividido por|divisao/g,' / ').replace(/mais/g,' + ').replace(/menos/g,' - ');
@@ -526,6 +549,15 @@ async function scheduleLongTermMemory(memory,sessionId){
 }
 async function handleChat(b, progress=()=>{}){
  const rawQuestion=String(b.question||"").trim();if(!rawQuestion)throw Error("Escreva uma pergunta.");
+ const age=solveAgeQuestion(rawQuestion);
+ if(age){
+  const sessionId=String(b.sessionId||"default");
+  progress("calculando","Calculando idade");
+  await addMessage({sessionId,role:"user",content:rawQuestion});
+  await addMessage({sessionId,role:"assistant",content:age.answer,meta:{intent:"CALCULO_IDADE",searched:false}});
+  log("MATH","Cálculo de idade resolvido localmente",{question:rawQuestion,answer:age.answer});
+  return {answer:age.answer,provider:"local-age-math",engine:"Isaac Core",searched:false,sessionId,intent:"CALCULO_IDADE",questionType:"idade",queries:[],sources:[],analysis:{totalSources:0}};
+ }
  const math=solveSimpleMath(rawQuestion);
  if(math){
   const sessionId=String(b.sessionId||"default");
