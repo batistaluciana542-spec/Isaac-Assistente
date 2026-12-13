@@ -56,32 +56,33 @@ async function searchWeb(query){
   "https://html.duckduckgo.com/html/?q="+q,
   "https://www.google.com/search?q="+q+"&hl=pt-BR"
  ];
- const out=[];
- for(const target of targets){
+ const settled=await Promise.allSettled(targets.map(async target=>{
   try{
-   const r=await fetch(target,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(8000)});
-   if(!r.ok)continue;
-   const html=await r.text();
-   const re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;let m;
-   while((m=re.exec(html))&&out.length<20){
+   const r=await fetch(target,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(5000)});
+   if(!r.ok)return [];
+   const html=await r.text(),out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+   let m;
+   while((m=re.exec(html))&&out.length<10){
     const url=decodeSearchUrl(m[1]),title=anchorText(m[2]);
     if(!/^https?:\/\//i.test(url)||/duckduckgo\.com|google\.com/i.test(new URL(url).hostname)||title.length<4)continue;
     if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
    }
-   if(out.length>=8)break;
-  }catch{}
- }
- return out;
+   return out;
+  }catch{return [];}
+ }));
+ return settled.flatMap(x=>x.status==="fulfilled"?x.value:[]).slice(0,12);
 }
 async function fetchPages(results){
- const selected=results.slice(0,15);
+ const selected=results.slice(0,6);
  const settled=await Promise.allSettled(selected.map(async item=>{
-  const r=await fetch(item.url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(6500)});
-  const type=r.headers.get("content-type")||"";
-  if(!r.ok||(!type.includes("text/html")&&!type.includes("text/plain")))return null;
-  const content=clean(await r.text()).slice(0,14000);
-  if(content.length<160)return null;
-  return {...item,content};
+  try{
+   const r=await fetch(item.url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(4500)});
+   const type=r.headers.get("content-type")||"";
+   if(!r.ok||(!type.includes("text/html")&&!type.includes("text/plain")))return null;
+   const content=clean(await r.text()).slice(0,10000);
+   if(content.length<160)return null;
+   return {...item,content};
+  }catch{return null;}
  }));
  return settled.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
 }
@@ -111,7 +112,7 @@ async function fallbackKnowledge(question){
  return out;
 }
 async function research(question){
- const queries=buildQueries(question);
+ const queries=buildQueries(question).slice(0,3);
  const batches=await Promise.allSettled(queries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
  const unique=[],seen=new Set();
@@ -138,24 +139,6 @@ async function research(question){
   strongSources:r.sources.filter(s=>Number(s._score)>=8).length,
   fallbackUsed:pages.length<2
  };
- if(r.sources.length<3){
-  const followups=(r.followups||[]).slice(0,2);
-  if(followups.length){
-   const extraBatches=await Promise.allSettled(followups.map(q=>searchWeb(q)));
-   const extra=extraBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
-   const more=await fetchPages(extra.filter(x=>!r.sources.some(s=>s.url===x.url)).slice(0,8));
-   if(more.length){
-    const extraContext=buildResearchContext(question,[...r.sources,...more]);
-    r.sources=extraContext.sources;
-    r.analysis=extraContext.analysis;
-    r.conflicts=extraContext.conflicts;
-    r.followups=extraContext.followups;
-    r.sourceText=extraContext.sourceText;
-    r.researchQuality.followupPages=more.length;
-    r.researchQuality.sourcesUsed=r.sources.length;
-   }
-  }
- }
  return r;
 }
 function synthesizeResearch(question,r,tool){
