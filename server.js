@@ -16,7 +16,7 @@ import { withRetry, httpError } from "./resilience.js";
 import { log, getLogs, clearLogs, attachRequestLogging, logError } from "./logger.js";
 import { runAutonomousAgent } from "./agent-autonomy.js";
 import { startProactiveMonitor } from "./proactive-monitor.js";
-import { recordInteraction } from "./active-learning.js";
+import { recordInteraction, listActiveLearning, approveActiveLearning } from "./active-learning.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
@@ -474,6 +474,15 @@ http.createServer(async(req,res)=>{\n const requestInfo=attachRequestLogging(req
    return;
   }
   if(u.pathname==="/api/feedback"&&req.method==="POST"){const b=await readBody(req),q=String(b.question||"").trim(),score=Number(b.score);if(!q||![1,-1].includes(score))return json(res,400,{error:"Feedback inválido."});const memory=await memoryPromise,example=memory.examples.find(x=>x.input===q);if(example)example.score=Math.max(-10,Math.min(10,(example.score||0)+score));memory.stats=memory.stats||{seen:0,positive:0,negative:0};if(score>0)memory.stats.positive++;else memory.stats.negative++;memoryPromise=Promise.resolve(memory);saveMemory(memory);return json(res,200,{ok:true});}
+  if(u.pathname==="/api/learning"&&req.method==="GET"){
+   return json(res,200,{ok:true,examples:await listActiveLearning(100)});
+  }
+  if(u.pathname==="/api/learning/approve"&&req.method==="POST"){
+   const b=await readBody(req);
+   const item=await approveActiveLearning(b.id);
+   if(!item)return json(res,404,{ok:false,error:"Exemplo não encontrado."});
+   return json(res,200,{ok:true,item});
+  }
   if(u.pathname==="/api/memory"&&req.method==="GET"){const m=await memoryPromise;return json(res,200,{facts:m.facts,learnedExamples:m.examples.length,stats:m.stats,conversation:await conversationStats()});}
   if(u.pathname==="/api/conversation"&&req.method==="GET"){const sessionId=u.searchParams.get("sessionId")||"default",q=u.searchParams.get("q")?.trim(),all=u.searchParams.get("all")==="1";if(q)return json(res,200,{sessionId,allSessions:all,results:await searchConversation(q,{sessionId,limit:50,allSessions:all})});return json(res,200,{sessionId,allSessions:all,messages:await recentConversation(sessionId,100,{allSessions:all})});}
   if(u.pathname==="/"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});return res.end(html);}
