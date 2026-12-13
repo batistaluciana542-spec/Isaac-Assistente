@@ -118,35 +118,37 @@ function listTitle(text, words){
 
 function detectAction(q){
   const n=normalize(q);
+  const hasAny=(...xs)=>xs.some(x=>n.includes(x));
+  const actionVerb=hasAny("crie","criar","cria","adicione","adicionar","adicionei","coloque","coloca","registre","registrar","registra","salve","salvar","salva","anote","anotar","anota","marque","marcar","marca","lembre","lembrar","lembra","guarde","guardar","guarda","faz","faca","faça","preciso que");
 
   if(/\b(?:saldo|quanto tenho|quanto eu tenho|minhas financas|minhas finanças|resumo financeiro)\b/.test(n))
     return {type:"finance_summary"};
 
-  if(/\b(?:entrada|recebi|ganhei|recebimento)\b/.test(n)&&parseAmount(q)>0)
+  if(hasAny("entrada","recebi","receber","ganhei","ganho","recebimento","caiu na conta")&&parseAmount(q)>0)
     return {type:"finance",financeType:"entrada",amount:parseAmount(q),title:q};
 
-  if(/\b(?:gasto|gastei|despesa|paguei)\b/.test(n)&&parseAmount(q)>0)
+  if(hasAny("gasto","gastei","gastar","despesa","paguei","pagar","comprei","compra")&&parseAmount(q)>0)
     return {type:"finance",financeType:"gasto",amount:parseAmount(q),title:q};
 
-  if(/\b(?:divida|dívida|devo)\b/.test(n)&&parseAmount(q)>0)
+  if(hasAny("divida","dívida","devo","devendo","dever")&&parseAmount(q)>0)
     return {type:"finance",financeType:"divida",amount:parseAmount(q),title:q};
 
-  if(/\b(?:crie|criar|adicione|adicionar|registre|registrar|salve|salvar)\b/.test(n)&&/\boportunidade/.test(n))
+  if(actionVerb&&hasAny("oportunidade","chance","vaga","opção","opcao"))
     return {type:"opportunity",title:titleAfter(q,[/oportunidade(?:\s+para|\s+de|\s+sobre)?\s+(.+)$/i,/oportunidade.*?[:\-]\s*(.+)$/i])||q};
 
-  if(/\b(?:crie|criar|adicione|adicionar|registre|registrar|monte|montar)\b/.test(n)&&/\b(?:estudo|estudar|sessao de estudo|sessão de estudo)\b/.test(n))
+  if((actionVerb||hasAny("estudar","estudo"))&&hasAny("estudo","estudar","sessao de estudo","sessão de estudo"))
     return {type:"study",title:titleAfter(q,[/estudo(?:\s+de|\s+sobre|\s+em)?\s+(.+?)(?:\s+(?:por|durante)\s+\d+\s*minutos?)?$/i,/estudar\s+(.+)$/i])||q};
 
-  if(/\b(?:lembrete|lembrar)\b/.test(n))
+  if(hasAny("lembrete","lembrar","me lembra","não esquecer","nao esquecer","me avisa"))
     return {type:"reminder",title:titleAfter(q,[/lembrete(?:\s+de)?\s+(.+?)(?:\s+(?:hoje|amanha|amanhã|\d{1,2}[\/-]\d{1,2}))?$/i,/lembrar(?:\s+de)?\s+(.+?)(?:\s+(?:hoje|amanha|amanhã))?$/i])||q,date:dateText(q),time:timeText(q)};
 
-  if(/\b(?:compromisso|evento|agenda)\b/.test(n)&&/\b(?:marque|marcar|crie|criar|adicione|adicionar|registre|registrar)\b/.test(n))
+  if(hasAny("compromisso","evento","agenda","reunião","reuniao","consulta")&&actionVerb)
     return {type:"event",title:titleAfter(q,[/(?:compromisso|evento)\s+(?:de|para|com)?\s*(.+?)(?:\s+(?:hoje|amanha|amanhã|\d{1,2}[\/-]\d{1,2}))?$/i])||q,date:dateText(q),time:timeText(q)};
 
-  if(/\b(?:crie|criar|adicione|adicionar|registre|registrar)\b/.test(n)&&/\b(?:tarefa|task)\b/.test(n))
+  if(actionVerb&&hasAny("tarefa","task","tenho que","preciso fazer","preciso lembrar"))
     return {type:"task",title:titleAfter(q,[/(?:tarefa|task)\s+(?:de|para)?\s*(.+?)(?:\s+(?:hoje|amanha|amanhã))?$/i])||q,date:dateText(q),time:timeText(q)};
 
-  if(/\b(?:anote|anotar|guarde|guardar|memorize|lembre)\b/.test(n))
+  if(hasAny("anote","anotar","guarde","guardar","memorize","lembre","salva isso","guarda isso"))
     return {type:"note",title:q.replace(/^(?:anote|anotar|guarde|guardar|memorize|lembre)\s*/i,"").trim()||q};
 
   return null;
