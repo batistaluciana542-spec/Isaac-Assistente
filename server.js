@@ -22,11 +22,11 @@ function inputQuality(text){
  const n=q.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  const words=n.match(/[a-záàâãéêíóôõúç0-9]+/gi)||[];
  if(words.length===1 && words[0].length<3)return {ok:false,reason:"too_short"};
- if(words.length<=2 && !/[?]|^(oi|ola|olá|hey|e ai|bom dia|boa tarde|boa noite|sim|nao|não)\b/i.test(q) && !/\d/.test(q) && !/[+\-*/%^x×]|vezes|divid|multiplic|soma|calcule|quanto/.test(n))return{ok:false,reason:"too_short"};
+ if(words.length<=2 && q.length<4 && !/[?]/.test(q))return{ok:false,reason:"too_short"};
  const weird=words.filter(w=>/[a-z]{3,}/i.test(w) && !/[aeiouáàâãéêíóôõú]/i.test(w));
  const vowellessRatio=words.length?weird.length/words.length:1;
  const repeated=(n.match(/\b(\w+)\s+\1\b/g)||[]).length;
- if(words.length>=2 && (vowellessRatio>.65 || repeated>=2))return {ok:false,reason:"garbled"};
+ if(words.length>=3 && (vowellessRatio>.8 || repeated>=3))return {ok:false,reason:"garbled"};
  return {ok:true,reason:"ok"};
 }
 
