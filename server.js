@@ -311,7 +311,45 @@ async function research(question){
   usable=[...usable,...wiki];
  }
  if(!usable.length)usable=unique;
- const r=buildResearchContext(question,usable);
+
+ // SEGUNDA PASSADA: se a primeira busca ficou superficial, procura especificamente o que faltou.
+ let r=buildResearchContext(question,usable);
+ const qualityBefore={
+  sources:r.sources.length,
+  strongSources:Number(r.analysis?.strongSources||0),
+  concreteData:Boolean(r.evidence?.hasConcreteData)
+ };
+ const needsSecondPass=Boolean(
+  r.sources.length<4 ||
+  Number(r.analysis?.strongSources||0)<2 ||
+  (!r.evidence?.hasConcreteData && /\\b(quando|data|ano|preço|valor|quanto|quem|onde|número|quantos|qual)\\b/i.test(question))
+ );
+ const focusedQueries=Array.isArray(r.followups)?r.followups.slice(0,5):[];
+ if(needsSecondPass && focusedQueries.length){
+  log("RESEARCH","Primeira busca superficial; iniciando segunda busca focada",{qualityBefore,focusedQueries});
+  const secondBatches=await Promise.allSettled(focusedQueries.map(q=>searchWeb(q)));
+  const secondResults=secondBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
+  const merged=[...usable,...secondResults],seen2=new Set(),dedup2=[];
+  for(const x of merged)try{
+   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\\/$/,"");
+   if(seen2.has(key))continue;
+   seen2.add(key);dedup2.push(x);
+  }catch{}
+  const secondRanked=rankSources(dedup2,question);
+  const secondPages=await fetchPages(secondRanked.slice(0,10));
+  if(secondPages.length)usable=[...usable,...secondPages];
+  const mergedPages=[],seenPages=new Set();
+  for(const x of usable)try{
+   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\\/$/,"");
+   if(seenPages.has(key))continue;
+   seenPages.add(key);mergedPages.push(x);
+  }catch{}
+  usable=mergedPages;
+  r=buildResearchContext(question,usable);
+  r.secondPass={used:true,queries:focusedQueries,resultsFound:secondResults.length,pagesRead:secondPages.length,qualityBefore};
+ }else{
+  r.secondPass={used:false,queries:focusedQueries,resultsFound:0,pagesRead:0,qualityBefore};
+ }
  r.searchResultsRanked=rankedSearch.length;
  r.queries=queries;
  r.searchQuery=queries.join(" | ");
@@ -322,30 +360,35 @@ async function research(question){
   rankedResults:rankedSearch.length,
   pagesRead:pages.length,
   sourcesUsed:r.sources.length,
-  strongSources:r.sources.filter(s=>Number(s._score)>=8).length,
-  fallbackUsed:pages.length<2
+  strongSources:Number(r.analysis?.strongSources||r.sources.filter(s=>Number(s._score)>=8).length),
+  fallbackUsed:pages.length<2,
+  secondPass:Boolean(r.secondPass?.used),
+  secondPassQueries:r.secondPass?.queries||[]
  };
- log("RESEARCH","Expansão semântica Hyde executada",{used:Boolean(hyde),semanticTerms:semanticTerms.slice(0,10),queries:queries.slice(0,5)});
+ log("RESEARCH","Pesquisa finalizada",{used:Boolean(hyde),secondPass:Boolean(r.secondPass?.used),semanticTerms:semanticTerms.slice(0,10),queries:queries.slice(0,5)});
  return r;
 }
 function synthesizeResearch(question,r,tool){
  const lines=[];
  if(tool)return formatToolResult(tool);
- if(r.sources.length){
-  const top=r.sources.slice(0,5);
-  const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>80);
-  const qn=question.toLowerCase();
-  const answerBits=usable.slice(0,3).map(s=>{
-   const txt=(s.content||s.snippet||"").replace(/\s+/g," ").trim();
-   const sentences=txt.split(/(?<=[.!?])\s+/).filter(Boolean);
-   const relevant=sentences.filter(sentence=>relevanceScore(sentence,question)>0);
-   return (relevant.length?relevant:sentences).slice(0,3).join(" ").slice(0,700);
-  }).filter(Boolean);
-  if(answerBits.length){
-   lines.push(answerBits.join(" ").slice(0,1500));
-  } else lines.push("Encontrei fontes relacionadas, mas não consegui montar uma resposta confiável.");
- }else lines.push("Não encontrei uma fonte utilizável para confirmar isso.");
-
+ const top=(r.sources||[]).slice(0,6);
+ const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>80);
+ if(!usable.length)return "Não encontrei dados suficientes nas fontes consultadas para confirmar essa informação.";
+ const answerBits=usable.map(s=>{
+  const txt=(s.content||s.snippet||"").replace(/\s+/g," ").trim();
+  const sentences=txt.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const relevant=sentences.filter(sentence=>relevanceScore(sentence,question)>=1);
+  return {
+   title:String(s.title||"Fonte consultada").trim(),
+   text:(relevant.length?relevant:[]).slice(0,2).join(" ").slice(0,500)
+  };
+ }).filter(x=>x.text);
+ if(!answerBits.length)return "As fontes encontradas não trazem uma informação específica suficiente para responder com segurança. A informação solicitada não apareceu de forma confirmável nos dados consultados.";
+ const uniqueTexts=[...new Map(answerBits.map(x=>[x.text,x])).values()].slice(0,3);
+ lines.push(uniqueTexts.map(x=>x.text).join(" "));
+ const sourceNames=[...new Set(uniqueTexts.map(x=>x.title).filter(Boolean))].slice(0,3);
+ if(sourceNames.length)lines.push("Fontes consultadas: "+sourceNames.join("; ")+".");
+ if(r.secondPass?.used)lines.push("Foi feita uma segunda busca focada porque a primeira rodada estava superficial.");
  return lines.join("\n\n");
 }
 let memoryPromise=loadMemory();
