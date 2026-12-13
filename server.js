@@ -461,6 +461,8 @@ function llamaCanonicalCommand(x, original){
  if(intent==="CRIAR_EVENTO")return withDate("marque um evento"+(title?" "+title:""));
  if(intent==="CANCELAR_EVENTO")return withDate("desmarque o evento"+(title?" "+title:""));
  if(intent==="CRIAR_TAREFA")return withDate("crie uma tarefa"+(title?" "+title:""));
+ if(intent==="CONCLUIR_TAREFA")return "conclua a tarefa"+(title?" "+title:"");
+ if(intent==="EXCLUIR_TAREFA")return "apague a tarefa"+(title?" "+title:"");
  if(intent==="CRIAR_LEMBRETE")return withDate("crie um lembrete"+(title?" "+title:""));
  if(intent==="CRIAR_ESTUDO")return "crie um estudo "+title;
  if(intent==="CRIAR_OPORTUNIDADE")return "crie uma oportunidade "+title;
