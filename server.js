@@ -6,7 +6,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { URL } from "node:url";
 import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText, rankSources, extractMainTerms } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
-import { runPrimorisAction, primorisStats } from "./primoris-capabilities.js";
+import { runPrimorisAction, primorisStats, recentProactiveNotifications } from "./primoris-capabilities.js";
 import { loadMemory, saveMemory } from "./memory.js";
 import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer } from "./brain.js";
 import { addMessage, searchConversation, recentConversation, conversationStats, trimHistoryToTokenLimit } from "./conversation.js";
@@ -731,7 +731,7 @@ http.createServer(async(req,res)=>{
   }
   if(u.pathname==="/api/logs/clear"&&req.method==="POST"){clearLogs();log("SYSTEM","Logs limpos pelo monitor",{requestId:req.isaacRequestId});return json(res,200,{ok:true});}
   if(u.pathname==="/api/primoris/status"&&req.method==="GET")return json(res,200,{ok:true,layer:"PRIMORIS local",stats:await primorisStats()});
-  if(u.pathname==="/api/proactive"&&req.method==="GET"){const stats=await primorisStats();return json(res,200,{ok:true,unread:stats.notifications,source:"PRIMORIS local"});}
+  if(u.pathname==="/api/proactive"&&req.method==="GET"){const stats=await primorisStats();const items=await recentProactiveNotifications(10);return json(res,200,{ok:true,unread:stats.notifications,items,source:"PRIMORIS"});}
   if(u.pathname==="/api/search"&&req.method==="GET"){const q=u.searchParams.get("q")?.trim();if(!q)return json(res,400,{error:"Informe uma pesquisa."});const r=await research(q);return json(res,200,{query:q,searchQuery:r.searchQuery||"",queries:r.queries,analysis:r.analysis,results:r.sources.map(s=>({title:s.title,url:s.url,score:s._score}))});}
   if(u.pathname==="/api/tts"&&req.method==="POST"){
    try{
