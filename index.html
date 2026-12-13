@@ -50,7 +50,12 @@
 .isaac-log .time{color:#6f8792;margin-right:7px}.isaac-log .tag{color:#9beaff}.isaac-log .body{color:#d7e0e5;white-space:pre-wrap;word-break:break-word;margin-top:4px}
 .isaac-source{display:block;color:#8ddcff;text-decoration:none;margin-top:4px}
 </style>
-</head>
+<style id="isaacProactiveStyle">
+#isaacProactiveToast{position:fixed;left:50%;bottom:82px;transform:translateX(-50%) translateY(16px);width:min(92vw,520px);padding:14px 16px;border:1px solid rgba(120,210,255,.45);border-radius:16px;background:rgba(5,12,24,.94);backdrop-filter:blur(12px);box-shadow:0 0 24px rgba(70,180,255,.18);color:#eaf8ff;z-index:99999;opacity:0;pointer-events:none;transition:.25s ease;font:500 14px Arial,sans-serif}
+#isaacProactiveToast.open{opacity:1;transform:translateX(-50%) translateY(0)}
+#isaacProactiveToast .ptitle{font-weight:700;letter-spacing:.5px;margin-bottom:5px}
+#isaacProactiveToast .pmsg{line-height:1.4;color:#cfefff}
+</style></head>
 <body><button id="isaacHiddenMonitorButton" aria-label="Abrir monitor">LOGS</button>
 <div id="isaacMonitorPanel">
  <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
@@ -1335,6 +1340,34 @@
    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendTextToIsaac(input.value);}
  });
  input.addEventListener('focus',function(){input.classList.add('open')});
+})();
+</script><script id="isaacProactiveClient">
+(function(){
+ const seen=new Set();
+ let toastTimer=null;
+ function esc(s){return String(s??'').replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))}
+ function show(item){
+  if(!item||!item.id||seen.has(item.id))return;
+  seen.add(item.id);
+  let el=document.getElementById('isaacProactiveToast');
+  if(!el){el=document.createElement('div');el.id='isaacProactiveToast';el.innerHTML='<div class="ptitle"></div><div class="pmsg"></div>';document.body.appendChild(el)}
+  el.querySelector('.ptitle').textContent=item.title||'Palpite do Isaac';
+  el.querySelector('.pmsg').textContent=item.message||'';
+  el.classList.add('open');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('open'),9000);
+  if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE',String(item.message||'')); 
+ }
+ async function poll(){
+  try{
+   const r=await fetch('/api/proactive',{cache:'no-store',credentials:'same-origin'});
+   if(!r.ok)return;
+   const data=await r.json();
+   for(const item of (data.items||[]).slice().reverse())show(item);
+  }catch(_){}
+ }
+ poll();
+ setInterval(poll,10000);
 })();
 </script></body>
 </html>
