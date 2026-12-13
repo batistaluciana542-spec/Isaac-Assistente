@@ -411,6 +411,13 @@ export async function hasNotification(id){
   return db.notifications.some(x=>x.id===String(id));
 }
 
+export async function recentProactiveNotifications(limit=10){
+  const db=await getDB();
+  return db.notifications.filter(x=>x?.type==="proactive"&&!x.read).slice(0,Math.max(1,Number(limit)||10)).map(x=>({
+    id:x.id,title:String(x.title||""),message:String(x.message||""),type:String(x.type||"proactive"),eventId:x.eventId||null,createdAt:x.createdAt||null
+  }));
+}
+
 export async function recentNotes(limit=30){
   const db=await getDB();
   return db.notes.slice(-Math.max(1,Number(limit)||30)).map(x=>({
