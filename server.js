@@ -399,7 +399,8 @@ async function handleChat(b, progress=()=>{}){
  ensureLongTermMemory(memory);
  if(process.env.GROQ_API_KEY){
   const recentForAgent=await buildConversationHistory(sessionId);
-  const boundedAgentHistory=buildTokenBoundedHistory(recentForAgent,rawQuestion);\n  const agentContext=historyPrompt(boundedAgentHistory.messages);
+  const boundedAgentHistory=buildTokenBoundedHistory(recentForAgent,rawQuestion);
+  const agentContext=historyPrompt(boundedAgentHistory.messages);
   try{
    const autonomous=await runAutonomousAgent({question:rawQuestion,context:agentContext,progress});
    if(autonomous?.answer){
@@ -431,7 +432,8 @@ async function handleChat(b, progress=()=>{}){
  if(!primorisAction && process.env.GROQ_API_KEY){
   progress("entendimento","Interpretando contexto com Llama");
   const recentForLlama=await buildConversationHistory(sessionId);
-  const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);\n  const ctx=historyPrompt(boundedLlamaHistory.messages);
+  const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);
+  const ctx=historyPrompt(boundedLlamaHistory.messages);
   let parsed=null;
   try{ parsed=await understandWithLlama(rawQuestion,ctx); }catch{}
   const canonical=llamaCanonicalCommand(parsed,rawQuestion);
@@ -541,7 +543,8 @@ http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
  try{
   const u=new URL(req.url,"http://localhost");
-  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true,logging:true});\n  if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/health"){
+  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true,logging:true});
+  if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/health"){
    if(!protectApi(req,res))return;
   }
   if(u.pathname==="/api/logs"&&req.method==="GET"){const limit=u.searchParams.get("limit")||"300";return json(res,200,{ok:true,logs:getLogs(limit)});}
@@ -569,8 +572,20 @@ http.createServer(async(req,res)=>{
     return json(res,status,{error:e?.code||"elevenlabs_error",details:e?.message||"Falha no serviço de voz."});
    }
   }
-  if(u.pathname==="/api/chat"&&req.method==="POST"){\n   const started=performance.now();\n   try{\n    const body=await readBody(req);\n    body._requestId=req.isaacRequestId;\n    recordInteraction({requestId:req.isaacRequestId,question:body.question||"",sessionId:body.sessionId||"default"});\n    log("CHAT","Requisição recebida",{requestId:req.isaacRequestId,sessionId:body.sessionId||"default",question:String(body.question||"").slice(0,1000)});\n    const result=await handleChat(body);\n    log("CHAT","Resposta concluída",{requestId:req.isaacRequestId,durationMs:Math.round((performance.now()-started)*100)/100,provider:result.provider,searched:result.searched});\n    return json(res,200,result);\n   }catch(e){logError(e,{requestId:req.isaacRequestId,route:"/api/chat",durationMs:Math.round((performance.now()-started)*100)/100});throw e;}\n  }
-  if(u.pathname==="/api/chat/stream"&&req.method==="POST"){\n   const streamStarted=performance.now();
+  if(u.pathname==="/api/chat"&&req.method==="POST"){
+   const started=performance.now();
+   try{
+    const body=await readBody(req);
+    body._requestId=req.isaacRequestId;
+    recordInteraction({requestId:req.isaacRequestId,question:body.question||"",sessionId:body.sessionId||"default"});
+    log("CHAT","Requisição recebida",{requestId:req.isaacRequestId,sessionId:body.sessionId||"default",question:String(body.question||"").slice(0,1000)});
+    const result=await handleChat(body);
+    log("CHAT","Resposta concluída",{requestId:req.isaacRequestId,durationMs:Math.round((performance.now()-started)*100)/100,provider:result.provider,searched:result.searched});
+    return json(res,200,result);
+   }catch(e){logError(e,{requestId:req.isaacRequestId,route:"/api/chat",durationMs:Math.round((performance.now()-started)*100)/100});throw e;}
+  }
+  if(u.pathname==="/api/chat/stream"&&req.method==="POST"){
+   const streamStarted=performance.now();
    const b=await readBody(req);
    res.writeHead(200,{
     "Content-Type":"text/event-stream; charset=utf-8",
