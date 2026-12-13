@@ -404,7 +404,7 @@ async function research(question){
   const extraQueries=[...new Set([...queries.map(q=>q+" fonte oficial"),question+" site:gov.br",question+" fonte confiável"])].slice(0,5);
   const extraBatches=await Promise.allSettled(extraQueries.map(q=>searchWeb(q)));
   const extra=extraBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
-  const merged=[...rankedSearch,...extra],seen=new Set(),dedup=[];
+  const merged=[...rankedSearch,...extra],seenExtra=new Set(),dedup=[];
   for(const x of merged)try{
    const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
    if(seen.has(key))continue; seen.add(key); dedup.push(x);
