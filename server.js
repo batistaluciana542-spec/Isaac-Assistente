@@ -301,7 +301,7 @@ http.createServer(async(req,res)=>{
     "Access-Control-Allow-Methods":"GET,POST,OPTIONS",
     "X-Accel-Buffering":"no"
    });
-   const send=(event,data)=>res.write("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n");
+   const send=(event,data)=>{if(res.writableEnded||res.destroyed)return false;try{res.write("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n");return true}catch(_){return false}};
    send("status",{state:"recebendo",message:"Recebendo sua solicitação"});
    try{
     const result=await handleChat(b,(state,message)=>send("status",{state,message}));
@@ -319,5 +319,5 @@ http.createServer(async(req,res)=>{
   if(u.pathname==="/"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});return res.end(html);}
   if(u.pathname==="/index.html"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});return res.end(html);}
   return json(res,404,{error:"Rota não encontrada."});
- }catch(e){return json(res,500,{error:e.message||"Erro interno."});}
+ }catch(e){if(res.headersSent||res.writableEnded||res.destroyed){try{res.destroy()}catch(_){}}else{json(res,500,{error:e.message||"Erro interno."})}}
 }).listen(PORT,HOST,()=>console.log("Isaac Core rodando na porta "+PORT));
