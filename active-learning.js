@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { log } from "./logger.js";
+import { log, onError } from "./logger.js";
 
 const FILE=process.env.ISAAC_ACTIVE_LEARNING_FILE||path.join(process.cwd(),"active-learning.jsonl");
 const MAX_PENDING=Number(process.env.ISAAC_ACTIVE_LEARNING_MAX_PENDING)||200;
@@ -126,3 +126,5 @@ export async function listActiveLearning(limit=50){
   }).filter(Boolean);
  }catch{return [];}
 }
+
+onError((error,meta)=>handleLoggedError(error,meta));
