@@ -173,19 +173,41 @@ function parseNumberWord(pt){
 function solveAgeQuestion(text){
  const raw=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  const numWord="(?:\\d+(?:[.,]\\d+)?|zero|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)";
- const re=new RegExp("\\b(irmao|irma|irmao mais velho|irmao mais novo|eu|voce)\\s+(?:tem|tenho|to|est[aá] com)\\s+("+numWord+")\\s*(?:anos?|ano)?","gi");
- const shortRe=new RegExp("\\bmeu\\s+("+numWord+")\\s*(?:anos?|ano)?\\b","gi");
- const matches=[...raw.matchAll(re)];
- for(const m of raw.matchAll(shortRe))matches.push({0:m[0],1:"eu",2:m[1],index:m.index});
- if(matches.length<2)return null;
+ const ageToken=new RegExp("\\b("+numWord+")\\s*(?:anos?|ano)?\\b","i");
  const values=[];
- for(const m of matches){
-  const n=parseNumberWord(m[2]);
-  if(n!=null)values.push({who:m[1],age:n});
+ const add=(who,n)=>{const age=parseNumberWord(n);if(age!=null&&age>=0&&age<=130)values.push({who,age});};
+
+ // Formas naturais: "meu irmão tem 10 e eu 15", "eu tenho 15 e meu irmão 10".
+ const patterns=[
+  {re:new RegExp("\\b(meu\\s+)?(irmao|irma|irmao mais velho|irmao mais novo)\\s+(?:tem|esta com|ta com)\\s+("+numWord+")","gi"),who:"other"},
+  {re:new RegExp("\\b(eu|eu tenho|eu to com|eu estou com|tenho)\\s+("+numWord+")","gi"),who:"me"},
+  {re:new RegExp("\b(meu)\\s+("+numWord+")","gi"),who:"me"}
+ ];
+ for(const p of patterns){
+  for(const m of raw.matchAll(p.re)){
+   if(p.who==="other")add("other",m[3]);
+   else add("me",m[2]);
+  }
  }
- if(values.length<2)return null;
- const me=values.find(x=>x.who==="eu"||x.who==="voce")||values[values.length-1];
- const other=values.find(x=>x!==me);
+
+ // Também entende "meu irmão é 2 anos mais velho que eu" / "sou 3 anos mais velho que ele".
+ const rel=[
+  {re:new RegExp("\\b(meu\\s+)?(irmao|irma|irmao mais velho|irmao mais novo)\\s+(?:e|eh)\\s+(\\d+)\\s+anos?\\s+mais\\s+(velho|novo)\\s+que\\s+(eu|mim)\\b","i"),type:"otherRelative"},
+  {re:new RegExp("\\beu\\s+(?:sou|tenho)\\s+(\\d+)\\s+anos?\\s+mais\\s+(velho|novo)\\s+que\\s+(meu\\s+irmao|ele|ela)\\b","i"),type:"meRelative"}
+ ];
+ for(const x of rel){
+  const m=raw.match(x.re);
+  if(m){
+   const diff=Number(m[3]||m[1]);
+   const direction=m[4]||m[2];
+   if(Number.isFinite(diff)&&diff>=0&&diff<=130){
+    return {answer: direction==="velho" ?
+      (x.type==="otherRelative" ? "Seu irmão é "+diff+" ano"+(diff===1?"":"s")+" mais velho que você." : "Você é "+diff+" ano"+(diff===1?"":"s")+" mais velho que seu irmão.") :
+      (x.type==="otherRelative" ? "Seu irmão é "+diff+" ano"+(diff===1?"":"s")+" mais novo que você." : "Você é "+diff+" ano"+(diff===1?"":"s")+" mais novo que seu irmão.")};
+  }
+ }
+ const me=values.find(x=>x.who==="me");
+ const other=values.find(x=>x.who==="other");
  if(!me||!other)return null;
  const diff=Math.abs(me.age-other.age);
  const approxDays=Math.round(diff*365.2425);
@@ -194,7 +216,6 @@ function solveAgeQuestion(text){
  }
  return {answer:"Você é "+diff+" ano"+(diff===1?"":"s")+" mais "+(me.age>other.age?"velho":"novo")+" que seu irmão."};
 }
-
 function solveSimpleMath(text){
  let q=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[?!.]/g,' ').replace(/,/g,'.').replace(/\b(quanto|e|da|de|o|resultado|resultado de|calcule|calcula|calcular|qual|valor)\b/g,' ').replace(/\s+/g,' ').trim();
  q=q.replace(/multiplicado por|vezes|x|multiplicaçao|multiplicacao/g,' * ').replace(/dividido por|divisao/g,' / ').replace(/mais/g,' + ').replace(/menos/g,' - ');
@@ -363,10 +384,9 @@ async function research(question){
  const semanticTerms=hyde?extractMainTerms(hyde).slice(0,14):[];
  const baseQueries=buildQueries(question);
  const semanticQuery=semanticTerms.join(" ").trim();
- const problemQuery=String(question||"").trim()+" causas solução o que fazer";
+ const semanticQuery=semanticTerms.join(" ").trim();
  const queries=[...new Set([
   ...baseQueries,
-  problemQuery,
   semanticQuery?(buildSearchQuery(question)+" "+semanticQuery).trim():"",
   semanticQuery
  ].filter(Boolean))].slice(0,6);
@@ -645,7 +665,7 @@ async function handleChat(b, progress=()=>{}){
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type,interpretedBy}});
   return {answer,provider:interpretedBy==="llama"?"Groq + Isaac Core":"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:String(parsedIntent?.title||""),entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0,interpretedBy}};
  }
- if(process.env.GROQ_API_KEY){
+ if(process.env.GROQ_API_KEY && parsedIntent?.intent && !["CONVERSA","CALCULO_IDADE","MATEMATICA"].includes(String(parsedIntent.intent).toUpperCase())){
   const recentForAgent=await buildConversationHistory(sessionId);
   const boundedAgentHistory=buildTokenBoundedHistory(recentForAgent,rawQuestion);
   const agentContext=historyPrompt(boundedAgentHistory.messages);
@@ -656,8 +676,9 @@ async function handleChat(b, progress=()=>{}){
     const updated=learnFromExchange(memory,rawQuestion,autonomous.answer,1);
     memoryPromise=Promise.resolve(updated);saveMemory(updated);
     scheduleLongTermMemory(updated,sessionId);
-    await addMessage({sessionId,role:"assistant",content:autonomous.answer,meta:{searched:autonomous.agent?.trace?.some(x=>x.tool==="web")||false,tool:"agent",agentSteps:autonomous.agent?.steps||0}});
-    return {answer:autonomous.answer,provider:autonomous.provider,engine:autonomous.engine,searched:autonomous.agent?.trace?.some(x=>x.tool==="web")||false,sessionId,conversation:{recalled:recentForAgent.length,historySearch:false},intent:"agent",questionType:"complex",subject:"",entities:[],tool:null,agent:autonomous.agent,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
+    const agentAnswer=conciseAnswer(await forcePtBr(autonomous.answer));
+    await addMessage({sessionId,role:"assistant",content:agentAnswer,meta:{searched:autonomous.agent?.trace?.some(x=>x.tool==="web")||false,tool:"agent",agentSteps:autonomous.agent?.steps||0}});
+    return {answer:agentAnswer,provider:autonomous.provider,engine:autonomous.engine,searched:autonomous.agent?.trace?.some(x=>x.tool==="web")||false,sessionId,conversation:{recalled:recentForAgent.length,historySearch:false},intent:"agent",questionType:"complex",subject:"",entities:[],tool:null,agent:autonomous.agent,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
    }
   }catch(e){logError(e,{route:"agent-autonomy",sessionId});}
  }
@@ -688,9 +709,11 @@ async function handleChat(b, progress=()=>{}){
  const memoryIntent=decision.kind==="memory"||asksHistory;
  const needsAnswer=analysis.isQuestion||decision.kind==="research";
  const initialLocalAnswer=memoryIntent?buildLocalAnswer(q,memory):buildLocalAnswer(q,memory);
- // Se o núcleo local não souber responder uma situação ou comentário, transforma a própria frase em uma consulta web.
- // Isso permite que frases declarativas como "meu ventilador tá muito forte" recebam uma tentativa de resposta baseada em informações atuais.
- const researchMode=!memoryIntent&&(explicitResearch||needsAnswer||!initialLocalAnswer);
+ const parsedKind=String(parsedIntent?.intent||"").toUpperCase();
+ const isConversationIntent=parsedKind==="CONVERSA";
+ // Frase declarativa não vira pesquisa só porque o cérebro local não tem uma resposta pronta.
+ // Só pesquisamos quando há pergunta, pedido explícito de pesquisa ou intenção de pesquisa.
+ const researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||needsAnswer||parsedKind==="PESQUISAR_WEB");
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
  const interpreted=analysis.resolvedQuestion||q;
@@ -709,7 +732,29 @@ async function handleChat(b, progress=()=>{}){
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
  if(!answer && !researchMode && !memoryIntent && !analysis.isQuestion){
   const statement=String(q||"").trim().replace(/\s+/g," ");
-  answer=statement ? "Entendi. Você comentou: \""+statement.slice(0,500)+"\"." : "Entendi.";
+  if(parsedKind==="CONVERSA" && process.env.GROQ_API_KEY){
+   try{
+    const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+     method:"POST",
+     headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
+     signal:AbortSignal.timeout(10000),
+     body:JSON.stringify({
+      model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+      temperature:0.35,
+      max_tokens:220,
+      messages:[
+       {role:"system",content:"Responda como o assistente Isaac em português do Brasil. O usuário fez uma observação ou comentário, não um pedido explícito de pesquisa. Responda de forma natural e útil, levando em conta o contexto recente. Se a observação puder ter uma explicação simples e segura, explique brevemente. Não pesquise na web. Não invente fatos. Não diga que não entendeu só porque a frase não é uma pergunta."},
+       {role:"user",content:"Contexto:\n"+historyPrompt((await buildConversationHistory(sessionId)).slice(-8))+"\n\nComentário atual:\n"+statement}
+      ]
+     })
+    });
+    if(response.ok){
+     const j=await response.json();
+     answer=String(j?.choices?.[0]?.message?.content||"").trim();
+    }
+   }catch(e){logError(e,{route:"conversation-answer",sessionId});}
+  }
+  if(!answer)answer=statement ? "Entendi. Você comentou: \""+statement.slice(0,500)+"\"." : "Entendi.";
  }
  if(!answer)answer=researchMode?await synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
  answer=conciseAnswer(await forcePtBr(answer));
