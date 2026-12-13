@@ -21,6 +21,16 @@ const ROOT=path.dirname(fileURLToPath(import.meta.url));
 function json(res,status,data){if(res.headersSent||res.writableEnded||res.destroyed)return false;res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type","Access-Control-Allow-Methods":"GET,POST,OPTIONS"});res.end(JSON.stringify(data));return true;}
 async function readBody(req){let raw="";for await(const c of req)raw+=c;if(raw.length>1000000)throw Error("Mensagem muito grande.");return raw?JSON.parse(raw):{};}
 function clean(s){return sanitizeWebText(String(s||"")).replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;/g,"'");}
+function conciseAnswer(text){
+ const s=String(text||"").replace(/\\s+/g," ").trim();
+ if(!s)return s;
+ const max=Number(process.env.ISAAC_MAX_RESPONSE_CHARS)||700;
+ if(s.length<=max)return s;
+ const cut=s.slice(0,max);
+ const end=Math.max(cut.lastIndexOf("."),cut.lastIndexOf("!"),cut.lastIndexOf("?"));
+ return (end>180?cut.slice(0,end+1):cut.trim())+"…";
+}
+
 function inputQuality(text){
  const q=String(text||"").trim();
  if(!q)return {ok:false,reason:"empty"};
@@ -275,7 +285,7 @@ async function handleChat(b, progress=()=>{}){
  }
  if(primorisAction){
   progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
-  const answer=primorisAction.answer||"";
+  const answer=conciseAnswer(primorisAction.answer||"");
   const updated=learnFromExchange(memory,rawQuestion,answer,1);
   memoryPromise=Promise.resolve(updated);saveMemory(updated);
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type}});
@@ -309,6 +319,7 @@ async function handleChat(b, progress=()=>{}){
  let answer=memoryIntent?buildLocalAnswer(q,memory):researchMode?synthesizeResearch(researchQuestion,r,null):buildLocalAnswer(q,memory);
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
  if(!answer)answer=researchMode?synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
+ answer=conciseAnswer(answer);
  if(memoryIntent&&conversationContext.length){
   const recalled=conversationContext.slice(0,8).map(x=>x.role+": "+x.content).join(" | ").slice(0,2200);
   answer += "\n\nHistórico recuperado: "+recalled;
