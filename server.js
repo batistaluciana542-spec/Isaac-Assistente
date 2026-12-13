@@ -172,7 +172,7 @@ function parseNumberWord(pt){
 function solveSimpleMath(text){
  let q=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[?!.]/g,' ').replace(/,/g,'.').replace(/\b(quanto|e|da|de|o|resultado|resultado de|calcule|calcula|calcular|qual|valor)\b/g,' ').replace(/\s+/g,' ').trim();
  q=q.replace(/multiplicado por|vezes|x|multiplicaçao|multiplicacao/g,' * ').replace(/dividido por|divisao/g,' / ').replace(/mais/g,' + ').replace(/menos/g,' - ');
- const tokenPattern=String.raw`(?:\d+(?:\.\d+)?|[a-z]+(?:\s+[a-z]+){0,3})`;
+ const tokenPattern='(?:\d+(?:\.\d+)?|[a-z]+(?:\s+[a-z]+){0,3})';
  const m=q.match(new RegExp(String.raw`^(${tokenPattern})\s*([+\-*/])\s*(${tokenPattern})import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -347,6 +347,7 @@ function parseNumberWord(pt){
 function solveSimpleMath(text){
  let q=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[?!.]/g,' ').replace(/,/g,'.').replace(/\b(quanto|e|da|de|o|resultado|resultado de|calcule|calcula|calcular|qual|valor)\b/g,' ').replace(/\s+/g,' ').trim();
  q=q.replace(/multiplicado por|vezes|x|multiplicaçao|multiplicacao/g,' * ').replace(/dividido por|divisao/g,' / ').replace(/mais/g,' + ').replace(/menos/g,' - ');
+ const tokenPattern='(?:\d+(?:\.\d+)?|[a-z]+(?:\s+[a-z]+){0,3})';
 ));
  if(!m)return null;
  const a=parseNumberWord(m[1]),b=parseNumberWord(m[3]);
