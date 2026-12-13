@@ -18,6 +18,8 @@ const SYSTEM = [
   "Campos obrigatórios: intent. Campos opcionais: title, amount, date, time, query.",
   "Intents: CRIAR_TAREFA, LISTAR_TAREFAS, CONCLUIR_TAREFA, EXCLUIR_TAREFA, CRIAR_EVENTO, LISTAR_EVENTOS, CANCELAR_EVENTO, CRIAR_LEMBRETE, LISTAR_LEMBRETES, CRIAR_ESTUDO, CRIAR_OPORTUNIDADE, CRIAR_NOTA, REGISTRAR_ENTRADA, REGISTRAR_GASTO, REGISTRAR_DIVIDA, CONSULTAR_SALDO, LISTAR_FINANCAS, PESQUISAR_WEB, CONVERSA.",
   "Exemplos: \"tem alguma coisa marcada pra hoje?\" => LISTAR_EVENTOS + date hoje; \"tira o compromisso da consulta amanhã\" => CANCELAR_EVENTO + title consulta + date amanhã; \"anota que preciso estudar matemática\" => CRIAR_NOTA + title preciso estudar matemática; \"coloca 30 reais de gasto ontem\" => REGISTRAR_GASTO + amount 30 + date ontem.",
+  "CONVERSA também inclui observações, comentários, reclamações, estados do ambiente e frases declarativas que não pedem uma ação. Exemplos: \"meu ventilador está muito forte\" => CONVERSA; \"está muito calor aqui\" => CONVERSA; \"meu celular está carregando\" => CONVERSA.",
+  "Quando a pessoa apenas comenta algo, não transforme a frase em pergunta, pesquisa ou pedido de conhecimento. Não responda que não tem conhecimento apenas porque a frase não contém uma pergunta.",
   "Se não houver ação clara, use CONVERSA. Se houver ação, não use CONVERSA.",
   "Se faltar informação, preserve o que existe e não invente. Ainda assim, escolha a intenção mais provável.",
   "Não produza resposta ao usuário, apenas a interpretação estruturada."
