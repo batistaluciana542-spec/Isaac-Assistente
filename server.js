@@ -14,6 +14,7 @@ import { understandWithLlama } from "./llama-understanding.js";
 import { ensureLongTermMemory, updateLongTermMemory, relevantLongTermMemory, formatLongTermMemory } from "./long-term-memory.js";
 import { withRetry, httpError } from "./resilience.js";
 import { log, getLogs, clearLogs, attachRequestLogging, logError } from "./logger.js";
+import { runAutonomousAgent } from "./agent-autonomy.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
@@ -233,6 +234,21 @@ async function handleChat(b, progress=()=>{}){
  }
  const memory=await memoryPromise;
  ensureLongTermMemory(memory);
+ if(process.env.GROQ_API_KEY){
+  const recentForAgent=await recentConversation(sessionId,8,{allSessions:false});
+  const agentContext=recentForAgent.map(x=>x.role+": "+x.content).join("\n");
+  try{
+   const autonomous=await runAutonomousAgent({question:rawQuestion,context:agentContext,progress});
+   if(autonomous?.answer){
+    progress("finalizando","Agente concluiu o objetivo");
+    const updated=learnFromExchange(memory,rawQuestion,autonomous.answer,1);
+    memoryPromise=Promise.resolve(updated);saveMemory(updated);
+    scheduleLongTermMemory(updated,sessionId);
+    await addMessage({sessionId,role:"assistant",content:autonomous.answer,meta:{searched:autonomous.agent?.trace?.some(x=>x.tool==="web")||false,tool:"agent",agentSteps:autonomous.agent?.steps||0}});
+    return {answer:autonomous.answer,provider:autonomous.provider,engine:autonomous.engine,searched:autonomous.agent?.trace?.some(x=>x.tool==="web")||false,sessionId,conversation:{recalled:recentForAgent.length,historySearch:false},intent:"agent",questionType:"complex",subject:"",entities:[],tool:null,agent:autonomous.agent,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
+   }
+  }catch(e){logError(e,{route:"agent-autonomy",sessionId});}
+ }
  progress("memoria","Consultando memória local");
  let tool=null;
  progress("ferramentas","Verificando ferramentas e cálculos");
