@@ -153,13 +153,13 @@ function detectAction(q){
     return {type:"finance_summary"};
 
   if(hasAny("entrada","recebi","receber","ganhei","ganho","recebimento","caiu na conta")&&parseAmount(q)>0)
-    return {type:"finance",financeType:"entrada",amount:parseAmount(q),title:q};
+    return {type:"finance",financeType:"entrada",amount:parseAmount(q),title:q,date:dateText(q)};
 
   if(hasAny("gasto","gastei","gastar","despesa","paguei","pagar","comprei","compra")&&parseAmount(q)>0)
-    return {type:"finance",financeType:"gasto",amount:parseAmount(q),title:q};
+    return {type:"finance",financeType:"gasto",amount:parseAmount(q),title:q,date:dateText(q)};
 
   if(hasAny("divida","dívida","devo","devendo","dever")&&parseAmount(q)>0)
-    return {type:"finance",financeType:"divida",amount:parseAmount(q),title:q};
+    return {type:"finance",financeType:"divida",amount:parseAmount(q),title:q,date:dateText(q)};
 
   if(actionVerb&&hasAny("oportunidade","chance","vaga","opção","opcao"))
     return {type:"opportunity",title:titleAfter(q,[/oportunidade(?:\s+para|\s+de|\s+sobre)?\s+(.+)$/i,/oportunidade.*?[:\-]\s*(.+)$/i])||q};
@@ -278,7 +278,7 @@ export async function runPrimorisAction(question){
 
   if(action.type==="finance"){
     const description=String(action.title||"Movimentação registrada pelo Isaac").trim();
-    db.finances.transactions.push({id:randomUUID(),description,type:action.financeType,amount:Number(action.amount),category:"Outros",date:new Date().toISOString().slice(0,10),source:"isaac"});
+    db.finances.transactions.push({id:randomUUID(),description,type:action.financeType,amount:Number(action.amount),category:"Outros",date:action.date||new Date().toISOString().slice(0,10),source:"isaac"});
     addNotification(db,"Finanças atualizadas",description+" · "+money(action.amount),"finance");
     await save(db);
     const label=action.financeType==="entrada"?"Entrada":"Gasto";
