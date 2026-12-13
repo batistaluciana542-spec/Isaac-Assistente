@@ -220,7 +220,7 @@ function solveAgeQuestion(text){
 function solveSimpleMath(text){
  let q=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[?!.]/g,' ').replace(/,/g,'.').replace(/\b(quanto|e|da|de|o|resultado|resultado de|calcule|calcula|calcular|qual|valor)\b/g,' ').replace(/\s+/g,' ').trim();
  q=q.replace(/multiplicado por|vezes|x|multiplicaçao|multiplicacao/g,' * ').replace(/dividido por|divisao/g,' / ').replace(/mais/g,' + ').replace(/menos/g,' - ');
- const tokenPattern='(?:\d+(?:\.\d+)?|[a-z]+(?:\s+[a-z]+){0,3})';
+ const tokenPattern=String.raw`(?:\d+(?:\.\d+)?|[a-z]+(?:\s+[a-z]+){0,3})`;
  const m=q.match(new RegExp(String.raw`^(${tokenPattern})\s*([+\-*/])\s*(${tokenPattern})$`));
  if(!m)return null;
  const a=parseNumberWord(m[1]),b=parseNumberWord(m[3]);
@@ -234,8 +234,17 @@ function solveSimpleMath(text){
  const shown=Number.isInteger(value)?String(value):String(Number(value.toFixed(10)));
  return {value,answer:shown};
 }
+function localConversationFallback(question){
+ const raw=String(question||"").trim();
+ const n=raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ if(/^(oi|ola|olá|bom dia|boa tarde|boa noite|e ai|e aí|hey|fala)\\b/.test(n))return "Oi! Estou aqui. Pode conversar comigo normalmente.";
+ if(/\\b(meu dia foi|hoje foi|foi um dia)\\b/.test(n)&&/\\b(cansad|dif[ií]cil|ruim|puxad|corrid|bom|otim|ótim|legal|estranh|complicad)/i.test(n)){if(/cansad|puxad|dif[ií]cil|ruim|complicad/i.test(n))return "Parece que seu dia foi bem puxado. Espero que você consiga descansar um pouco.";return "Parece que seu dia teve bastante coisa. Estou acompanhando.";}
+ if(/\\b(ventilador|celular|computador|internet|calor|frio|chuva|escola|aula|trabalho|jogo|filme|musica|música)\\b/i.test(n))return "Entendi. Pode continuar, estou acompanhando o que você está contando.";
+ if(/[?]$/.test(raw))return "";
+ return "Entendi. Estou acompanhando. Pode continuar me contando.";
+}
 async function answerAsConversation(question,sessionId,memory,conversationContext){
- if(!process.env.GROQ_API_KEY)return "";
+ if(!process.env.GROQ_API_KEY)return localConversationFallback(question);
  try{
   const recent=await buildConversationHistory(sessionId);
   const history=historyPrompt(recent.slice(-12));
@@ -262,7 +271,7 @@ async function answerAsConversation(question,sessionId,memory,conversationContex
   return answer;
  }catch(e){
   logError(e,{route:"conversation-answer",sessionId});
-  return "";
+  return localConversationFallback(question);
  }
 }
 
@@ -737,12 +746,12 @@ async function handleChat(b, progress=()=>{}){
  const longTermContext=formatLongTermMemory(longTermItems);
  const analysis=analyzeQuestion(q,conversationContext);
  const decision=decide(q,memory,conversationContext);
- const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|hoje|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
+ const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atual|agora|pre[cç]o|compare|comparar|clima|tempo|previs[aã]o/i.test(q);
  const memoryIntent=decision.kind==="memory"||asksHistory;
  const needsAnswer=analysis.isQuestion||decision.kind==="research";
  const initialLocalAnswer=memoryIntent?buildLocalAnswer(q,memory):buildLocalAnswer(q,memory);
  const parsedKind=String(parsedIntent?.intent||"").toUpperCase();
- const isConversationIntent=parsedKind==="CONVERSA";
+ const isConversationIntent=parsedKind==="CONVERSA"||decision.kind==="conversation"||decision.kind==="greeting";
  // Frase declarativa não vira pesquisa só porque o cérebro local não tem uma resposta pronta.
  // Só pesquisamos quando há pergunta, pedido explícito de pesquisa ou intenção de pesquisa.
  const researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||needsAnswer||parsedKind==="PESQUISAR_WEB");
