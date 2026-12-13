@@ -600,6 +600,44 @@ http.createServer(async(req,res)=>{
    return json(res,200,{ok:true,configured:true,key:SECURITY.apiKey,masked:SECURITY.apiKey.slice(0,4)+"••••••••"+SECURITY.apiKey.slice(-4),endpoint:"/api/isaac/chat",rateLimit:SECURITY.rateLimit,rateWindowMs:SECURITY.rateWindowMs});
   }
   if(u.pathname==="/api/logs"&&req.method==="GET"){const limit=u.searchParams.get("limit")||"300";return json(res,200,{ok:true,logs:getLogs(limit)});}
+  if(u.pathname==="/api/monitor"&&req.method==="GET"){
+   const limit=u.searchParams.get("limit")||"300";
+   const telemetryLimit=u.searchParams.get("telemetryLimit")||"300";
+   const learningLimit=u.searchParams.get("learningLimit")||"100";
+   let learning=[];
+   try{learning=await listActiveLearning(learningLimit);}catch{}
+   let primoris=null;
+   let memoryStats=null;
+   let conversation=null;
+   try{primoris=await primorisStats();}catch{}
+   try{
+    const m=await memoryPromise;
+    memoryStats={facts:Object.keys(m?.facts||{}).length,learnedExamples:Array.isArray(m?.examples)?m.examples.length:0,stats:m?.stats||{}};
+   }catch{}
+   try{conversation=await conversationStats();}catch{}
+   return json(res,200,{
+    ok:true,
+    generatedAt:new Date().toISOString(),
+    logs:getLogs(limit),
+    telemetry:getAgentTelemetry(telemetryLimit),
+    learning,
+    primoris,
+    memory:memoryStats,
+    conversation,
+    system:{
+     engine:"Isaac Core",
+     apiConfigured:Boolean(SECURITY.apiKey),
+     webResearch:true,
+     localLearning:true,
+     agentTelemetry:true,
+     activeLearning:true,
+     longTermMemory:true,
+     primoris:true,
+     voice:Boolean(process.env.ELEVENLABS_API_KEY),
+     groq:Boolean(process.env.GROQ_API_KEY)
+    }
+   });
+  }
   if(u.pathname==="/api/agent/telemetry"&&req.method==="GET"){
    const limit=u.searchParams.get("limit")||"100";
    return json(res,200,{ok:true,telemetry:getAgentTelemetry(limit)});
