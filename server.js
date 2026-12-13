@@ -125,7 +125,8 @@ function looksEnglish(text){
 }
 async function forcePtBr(text){
  const value=String(text||"").trim();
- if(!value||!looksEnglish(value)||!process.env.GROQ_API_KEY)return value;
+ if(!value)return value;
+ if(!process.env.GROQ_API_KEY)return value;
  try{
   const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
    method:"POST",
@@ -134,9 +135,9 @@ async function forcePtBr(text){
    body:JSON.stringify({
     model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
     temperature:0,
-    max_tokens:450,
+    max_tokens:700,
     messages:[
-     {role:"system",content:"Converta a resposta para português brasileiro natural. Preserve números, nomes próprios, códigos e fatos. Não acrescente informação. Retorne somente a resposta final em português brasileiro."},
+     {role:"system",content:"Você é o revisor final de idioma do Isaac. Sua única função é devolver a resposta final em PORTUGUÊS DO BRASIL (pt-BR). NUNCA responda em inglês ou em outro idioma. Se o texto já estiver em português, mantenha-o em português e apenas corrija pequenas construções se necessário. Preserve números, nomes próprios, códigos, URLs e fatos. Não acrescente informações. Não explique que fez tradução. Retorne SOMENTE a resposta final ao usuário."},
      {role:"user",content:value}
     ]
    })
