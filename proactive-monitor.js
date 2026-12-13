@@ -9,9 +9,9 @@ let running=false;
 
 function proactiveQuestion(event,minutes){
   const title=String(event.title||"esse compromisso").trim();
-  if(minutes<=1)return "Seu compromisso de ""+title+"" é agora. Você ainda pretende ir?";
-  if(minutes<60)return "Seu compromisso de ""+title+"" começa em aproximadamente "+minutes+" minutos. Está tudo certo para esse plano?";
-  return "Você tem ""+title+"" se aproximando. Está tudo certo com esse plano?";
+  if(minutes<=1)return "Seu compromisso de \"" + title + "\" é agora. Você ainda pretende ir?";
+  if(minutes<60)return "Seu compromisso de \"" + title + "\" começa em aproximadamente " + minutes + " minutos. Está tudo certo para esse plano?";
+  return "Você tem \"" + title + "\" se aproximando. Está tudo certo com esse plano?";
 }
 
 export async function checkProactivePlans(now=new Date()){
