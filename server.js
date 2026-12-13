@@ -248,7 +248,7 @@ async function primorisTTS(text){
  if(!cleanText)throw Object.assign(new Error("Texto para voz vazio."),{status:400,code:"text_required"});
  if(cleanText.length>4000)throw Object.assign(new Error("Texto para voz muito longo."),{status:400,code:"text_too_long"});
  const voiceId=process.env.ELEVENLABS_VOICE_ID||"IKne3meq5aSn9XLyUdCD";
- const modelId=process.env.ELEVENLABS_MODEL||"eleven_flash_v2_5";
+ const modelId=process.env.ELEVENLABS_MODEL||"eleven_multilingual_v2";
  const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format=mp3_44100_128",{
   method:"POST",
   headers:{"xi-api-key":apiKey,"Content-Type":"application/json","Accept":"audio/mpeg"},
@@ -256,7 +256,7 @@ async function primorisTTS(text){
    text:cleanText,
    model_id:modelId,
    language_code:"pt",
-   voice_settings:{stability:0.5,similarity_boost:0.75,style:0.15,use_speaker_boost:true}
+   voice_settings:{stability:0.5,similarity_boost:0.75,style:0.15,use_speaker_boost:true},\n   apply_text_normalization:"on"
   })
  });
  const raw=await response.arrayBuffer();
