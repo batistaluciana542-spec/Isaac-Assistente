@@ -174,7 +174,9 @@ function solveAgeQuestion(text){
  const raw=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  const numWord="(?:\\d+(?:[.,]\\d+)?|zero|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)";
  const re=new RegExp("\\b(irmao|irma|irmao mais velho|irmao mais novo|eu|voce)\\s+(?:tem|tenho|to|est[aá] com)\\s+("+numWord+")\\s*(?:anos?|ano)?","gi");
+ const shortRe=new RegExp("\\bmeu\\s+("+numWord+")\\s*(?:anos?|ano)?\\b","gi");
  const matches=[...raw.matchAll(re)];
+ for(const m of raw.matchAll(shortRe))matches.push({0:m[0],1:"eu",2:m[1],index:m.index});
  if(matches.length<2)return null;
  const values=[];
  for(const m of matches){
