@@ -236,17 +236,18 @@ async function handleChat(b, progress=()=>{}){
  return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},searchQuery:r.searchQuery||"",queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
 // =====================================================
-// VOZ DO PRIMORIS: TTS ElevenLabs
+// VOZ DO PRIMORIS: TTS
+// Voz identificada: Charlie (ID usado no PRIMORIS/EventLab)
 // Mantém a mesma configuração de voz usada pelo PRIMORIS,
 // sem copiar chaves para o cliente.
 // =====================================================
 async function primorisTTS(text){
  const apiKey=process.env.ELEVENLABS_API_KEY;
  if(!apiKey)throw Object.assign(new Error("ELEVENLABS_API_KEY não está configurada no servidor."),{status:503,code:"elevenlabs_not_configured"});
- const cleanText=String(text||"").replace(/\\s+/g," ").trim();
+ const cleanText=String(text||"").replace(/\s+/g," ").trim();
  if(!cleanText)throw Object.assign(new Error("Texto para voz vazio."),{status:400,code:"text_required"});
  if(cleanText.length>4000)throw Object.assign(new Error("Texto para voz muito longo."),{status:400,code:"text_too_long"});
- const voiceId=process.env.ELEVENLABS_VOICE_ID||"JBFqnCBsd6RMkjVDRZzb";
+ const voiceId=process.env.ELEVENLABS_VOICE_ID||"IKne3meq5aSn9XLyUdCD";
  const modelId=process.env.ELEVENLABS_MODEL||"eleven_flash_v2_5";
  const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format=mp3_44100_128",{
   method:"POST",
