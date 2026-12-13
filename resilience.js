@@ -1,9 +1,11 @@
 export function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
 
 export async function withTimeout(fn,timeout=12000){
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),timeout);
-  try{return await fn(controller.signal);}
+  let timer;
+  const timeoutPromise=new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(Object.assign(new Error("TIMEOUT"),{code:"TIMEOUT",status:408})),timeout);
+  });
+  try{return await Promise.race([Promise.resolve().then(()=>fn()),timeoutPromise]);}
   finally{clearTimeout(timer);}
 }
 
