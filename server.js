@@ -479,6 +479,16 @@ async function handleChat(b, progress=()=>{}){
  }
  const memory=await memoryPromise;
  ensureLongTermMemory(memory);
+ progress("primoris","Verificando capacidades PRIMORIS");
+ let primorisAction=await runPrimorisAction(rawQuestion);
+ if(primorisAction){
+  progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
+  const answer=conciseAnswer(primorisAction.answer||"");
+  const updated=learnFromExchange(memory,rawQuestion,answer,1);
+  memoryPromise=Promise.resolve(updated);saveMemory(updated);
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type}});
+  return {answer,provider:"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:"",entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
  if(process.env.GROQ_API_KEY){
   const recentForAgent=await buildConversationHistory(sessionId);
   const boundedAgentHistory=buildTokenBoundedHistory(recentForAgent,rawQuestion);
@@ -509,9 +519,7 @@ async function handleChat(b, progress=()=>{}){
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"math",questionType:"calculation",subject:"",entities:[],tool:{type:tool.type,result:tool.result},learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
  }
 
- progress("primoris","Verificando capacidades PRIMORIS");
- let primorisAction=await runPrimorisAction(rawQuestion);
- if(!primorisAction && process.env.GROQ_API_KEY){
+ if(process.env.GROQ_API_KEY){
   progress("entendimento","Interpretando contexto com Llama");
   const recentForLlama=await buildConversationHistory(sessionId);
   const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);
