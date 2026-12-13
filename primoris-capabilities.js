@@ -107,6 +107,15 @@ function financeDebt(f){
   return Math.max(0,f.transactions.reduce((s,x)=>s+(x.type==="divida"?Number(x.amount||0):x.type==="pagamento"?-Number(x.amount||0):0),0));
 }
 
+function listTitle(text, words){
+  const n=normalize(text);
+  for(const w of words){
+    const i=n.indexOf(w);
+    if(i>=0)return text.slice(i+w.length).replace(/^(?:a|o|as|os|minha|meu|minhas|meus)\\s+/i,"").trim();
+  }
+  return "";
+}
+
 function detectAction(q){
   const n=normalize(q);
 
@@ -150,6 +159,34 @@ export async function runPrimorisAction(question){
   if(!action)return null;
 
   const db=await getDB();
+
+  if(action.type==="list_tasks"){
+    const pending=db.tasks.filter(x=>!x.done);
+    const answer=pending.length
+      ? "Você tem "+pending.length+" tarefa"+(pending.length===1?"":"s")+" pendente"+(pending.length===1?"":"s")+": "+pending.map((x,i)=>(i+1)+". "+x.title+(x.date?" em "+x.date:"")+(x.dueTime?" às "+x.dueTime:"")).join("; ")+"."
+      : "Você não tem tarefas pendentes.";
+    return {type:"list_tasks",result:pending,answer};
+  }
+
+  if(action.type==="complete_task"){
+    const needle=normalize(action.title);
+    const item=db.tasks.find(x=>!x.done&&(normalize(x.title)===needle||normalize(x.title).includes(needle)||needle.includes(normalize(x.title))));
+    if(!item)return {type:"complete_task",answer:"Não encontrei essa tarefa entre as pendentes."};
+    item.done=true; item.completedAt=new Date().toISOString();
+    addNotification(db,"Tarefa concluída",item.title,"task");
+    await save(db);
+    return {type:"complete_task",result:item,answer:"Tarefa “"+item.title+"” marcada como concluída."};
+  }
+
+  if(action.type==="delete_task"){
+    const needle=normalize(action.title);
+    const index=db.tasks.findIndex(x=>normalize(x.title)===needle||normalize(x.title).includes(needle)||needle.includes(normalize(x.title)));
+    if(index<0)return {type:"delete_task",answer:"Não encontrei essa tarefa."};
+    const [item]=db.tasks.splice(index,1);
+    db.reminders=db.reminders.filter(x=>x.id!==item.id);
+    await save(db);
+    return {type:"delete_task",result:item,answer:"Tarefa “"+item.title+"” removida."};
+  }
 
   if(action.type==="finance_summary"){
     const balance=financeBalance(db.finances);
