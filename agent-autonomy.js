@@ -72,7 +72,7 @@ async function webSearch(query){
         const r=await fetch(target,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacAgent/1.0)"},signal});
         if(!r.ok)throw httpError(r.status,"Pesquisa HTTP "+r.status);
         const html=await r.text();
-        const out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\\S]*?)<\/a>/gi;
+        const out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
         let m;
         while((m=re.exec(html))&&out.length<8){
           let url=m[1];
