@@ -22,28 +22,36 @@ export function buildSearchQuery(question){return extractMainTerms(question).joi
 export function buildQueries(question){
  const raw=String(question||"").trim(),base=buildSearchQuery(raw)||raw;
  const n=normalize(raw),qs=[base];
- if(/preco|valor|quanto custa|custa/.test(n))qs.push(base+" preço atual");
- if(/noticia|hoje|agora|atual|recente|ultima|ultimo/.test(n))qs.push(base+" notícias recentes");
- if(/o que|oque|significa|definicao/.test(n))qs.push(base+" definição fonte confiável");
- if(/como|funciona|passo a passo/.test(n))qs.push(base+" como funciona");
- if(/por que|porque|motivo|razao/.test(n))qs.push(base+" explicação fonte confiável");
- if(/compar|melhor|versus|vs\b/.test(n))qs.push(base+" comparação");
- qs.push(base+" fonte oficial");
- return [...new Set(qs.filter(Boolean))].slice(0,5);
+ const current=/hoje|agora|atual|recente|ultima|ultimo|preco|valor|quanto custa|noticia/.test(n);
+ const official=/preco|valor|quanto custa|empresa|produto|servico|lei|governo|documento|manual|especificacao/.test(n);
+ if(/preco|valor|quanto custa|custa/.test(n))qs.push(base+" preço atual Brasil");
+ if(/noticia|hoje|agora|atual|recente|ultima|ultimo/.test(n))qs.push(base+" notícias recentes Brasil");
+ if(/o que|oque|significa|definicao/.test(n))qs.push(base+" definição explicação");
+ if(/como|funciona|passo a passo/.test(n))qs.push(base+" como funciona guia");
+ if(/por que|porque|motivo|razao/.test(n))qs.push(base+" explicação evidências");
+ if(/compar|melhor|versus|vs\b/.test(n))qs.push(base+" comparação especificações preço");
+ if(official)qs.push(base+" site oficial");
+ if(current)qs.push(base+" fonte atualizada");
+ qs.push(base+" informações confiáveis");
+ return [...new Set(qs.filter(Boolean))].slice(0,7);
 }
 export function scoreSource(item,question){
  const text=normalize((item.title||"")+" "+(item.snippet||"")+" "+(item.content||""));
  const q=words(question);
  let score=0;
- for(const x of q)if(text.includes(x))score+=2;
+ for(const x of q){
+  if(text.includes(x))score+=2;
+  if(normalize(item.title||"").includes(x))score+=3;
+ }
  try{
   const host=new URL(item.url).hostname.replace(/^www\./,"");
-  if(/gov\.br$|edu\.br$|ibge\.gov\.br$|bcb\.gov\.br$|ipea\.gov\.br$/.test(host))score+=18;
-  if(/gov$|edu$/.test(host))score+=12;
-  if(/reuters\.com$|apnews\.com$|bbc\.com$|bbc\.co\.uk$|agenciabrasil\.ebc\.com\.br$/.test(host))score+=8;
+  if(/gov\.br$|edu\.br$|org\.br$/.test(host))score+=14;
+  if(/ibge\.gov\.br$|bcb\.gov\.br$|ipea\.gov\.br$|planalto\.gov\.br$|gov\.br$/.test(host))score+=8;
+  if(/reuters\.com$|apnews\.com$|bbc\.com$|bbc\.co\.uk$|agenciabrasil\.ebc\.com\.br$|g1\.globo\.com$/.test(host))score+=8;
   if(/wikipedia\.org$/.test(host))score+=2;
+  if(/youtube\.com$|facebook\.com$|instagram\.com$|tiktok\.com$/.test(host))score-=4;
  }catch{}
- if(/login|signup|cookie|javascript|shopping|pinterest/i.test(text))score-=3;
+ if(/login|signup|cookie|javascript|shopping|pinterest|ads?\b/i.test(text))score-=3;
  if((item.content||"").length>500)score+=2;
  return score;
 }
