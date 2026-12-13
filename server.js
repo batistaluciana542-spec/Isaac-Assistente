@@ -430,24 +430,22 @@ async function research(question){
 function synthesizeResearch(question,r,tool){
  const lines=[];
  if(tool)return formatToolResult(tool);
- const top=(r.sources||[]).slice(0,6);
- const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>80);
- if(!usable.length)return "Não encontrei dados suficientes nas fontes consultadas para confirmar essa informação.";
+ const top=(r.sources||[]).slice(0,8);
+ const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>40);
+ if(!usable.length)return "Pesquisei na web, mas não encontrei fontes acessíveis o bastante para montar uma resposta confiável.";
  const answerBits=usable.map(s=>{
   const txt=(s.content||s.snippet||"").replace(/\s+/g," ").trim();
   const sentences=txt.split(/(?<=[.!?])\s+/).filter(Boolean);
   const relevant=sentences.filter(sentence=>relevanceScore(sentence,question)>=1);
-  return {
-   title:String(s.title||"Fonte consultada").trim(),
-   text:(relevant.length?relevant:[]).slice(0,2).join(" ").slice(0,500)
-  };
+  const chosen=(relevant.length?relevant:sentences).slice(0,2).join(" ").slice(0,600);
+  return {title:String(s.title||"Fonte consultada").trim(),text:chosen};
  }).filter(x=>x.text);
- if(!answerBits.length)return "As fontes encontradas não trazem uma informação específica suficiente para responder com segurança. A informação solicitada não apareceu de forma confirmável nos dados consultados.";
+ if(!answerBits.length)return "Pesquisei na web, mas as páginas encontradas não tinham texto suficiente para responder com segurança.";
  const uniqueTexts=[...new Map(answerBits.map(x=>[x.text,x])).values()].slice(0,3);
  lines.push(uniqueTexts.map(x=>x.text).join(" "));
  const sourceNames=[...new Set(uniqueTexts.map(x=>x.title).filter(Boolean))].slice(0,3);
  if(sourceNames.length)lines.push("Fontes consultadas: "+sourceNames.join("; ")+".");
- if(r.secondPass?.used)lines.push("Foi feita uma segunda busca focada porque a primeira rodada estava superficial.");
+ if(r.secondPass?.used)lines.push("Fiz uma segunda busca focada para tentar encontrar informações mais úteis.");
  return lines.join("\n\n");
 }
 let memoryPromise=loadMemory();
