@@ -8,7 +8,7 @@ import { runTools, formatToolResult } from "./tools.js";
 import { runPrimorisAction, primorisStats } from "./primoris-capabilities.js";
 import { loadMemory, saveMemory } from "./memory.js";
 import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer } from "./brain.js";
-import { addMessage, searchConversation, recentConversation, conversationStats } from "./conversation.js";
+import { addMessage, searchConversation, recentConversation, conversationStats, trimHistoryToTokenLimit } from "./conversation.js";
 import { retrieveContext, formatContext } from "./memory-search.js";
 import { understandWithLlama } from "./llama-understanding.js";
 import { ensureLongTermMemory, updateLongTermMemory, relevantLongTermMemory, formatLongTermMemory } from "./long-term-memory.js";
@@ -52,7 +52,12 @@ async function buildConversationHistory(sessionId){
  const messages=await recentConversation(sessionId,historyLimit(),{allSessions:false});
  return messages.map(x=>({role:x.role,content:String(x.content||'').trim(),timestamp:x.timestamp||null})).filter(x=>x.content);
 }
-function historyPrompt(messages){return messages.map(x=>x.role+': '+x.content).join('\n').slice(-12000);}
+function historyPrompt(messages){return messages.map(x=>x.role+": "+x.content).join("\n").slice(-12000);}
+function buildTokenBoundedHistory(messages,question){
+ const result=trimHistoryToTokenLimit(messages,question,Number(process.env.ISAAC_HISTORY_TOKEN_LIMIT)||500);
+ log("CONTEXT","Histórico ajustado ao limite de tokens",{historyMessages:result.messages.length,removedMessages:result.removedMessages,estimatedTokens:result.estimatedTokens,limit:result.limit,withinLimit:result.withinLimit});
+ return result;
+}
 async function locationName(location){
  if(!location||!Number.isFinite(Number(location.lat))||!Number.isFinite(Number(location.lon)))return "";
  try{
@@ -300,7 +305,7 @@ async function handleChat(b, progress=()=>{}){
  ensureLongTermMemory(memory);
  if(process.env.GROQ_API_KEY){
   const recentForAgent=await buildConversationHistory(sessionId);
-  const agentContext=historyPrompt(recentForAgent);
+  const boundedAgentHistory=buildTokenBoundedHistory(recentForAgent,rawQuestion);\n  const agentContext=historyPrompt(boundedAgentHistory.messages);
   try{
    const autonomous=await runAutonomousAgent({question:rawQuestion,context:agentContext,progress});
    if(autonomous?.answer){
@@ -332,7 +337,7 @@ async function handleChat(b, progress=()=>{}){
  if(!primorisAction && process.env.GROQ_API_KEY){
   progress("entendimento","Interpretando contexto com Llama");
   const recentForLlama=await buildConversationHistory(sessionId);
-  const ctx=historyPrompt(recentForLlama);
+  const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);\n  const ctx=historyPrompt(boundedLlamaHistory.messages);
   let parsed=null;\n  try{ parsed=await understandWithLlama(rawQuestion,ctx); }catch{}
   const canonical=llamaCanonicalCommand(parsed,rawQuestion);
   if(canonical && canonical!==rawQuestion) primorisAction=await runPrimorisAction(canonical);
