@@ -170,7 +170,7 @@ async function reflectOnAnswer({question,answer,observations}){
           temperature:0.05,
           max_tokens:350,
           messages:[
-            {role:"system",content:"Faça apenas uma revisão final objetiva. Não revele raciocínio interno. Retorne somente JSON."},
+            {role:"system",content:"Faça apenas uma revisão final objetiva. Não revele raciocínio interno. Retorne somente JSON. A resposta revisada deve estar exclusivamente em português brasileiro (pt-BR), mesmo que observações ou fontes estejam em inglês."},
             {role:"user",content:prompt}
           ]
         })
