@@ -72,7 +72,7 @@ async function webSearch(query){
         const r=await fetch(target,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacAgent/1.0)"},signal});
         if(!r.ok)throw httpError(r.status,"Pesquisa HTTP "+r.status);
         const html=await r.text();
-        const out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/gi;
+        const out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\\S]*?)<\/a>/gi;
         let m;
         while((m=re.exec(html))&&out.length<8){
           let url=m[1];
@@ -81,8 +81,8 @@ async function webSearch(query){
             url=u.searchParams.get("uddg")||u.searchParams.get("q")||url;
             if(url.startsWith("//"))url="https:"+url;
           }catch{}
-          const title=String(m[2]||"").replace(/<[^>]+>/g," ").replace(/\\s+/g," ").trim();
-          if(/^https?:\\/\\//i.test(url)&&title.length>3&&!/google\\.com|duckduckgo\\.com/i.test(url)){
+          const title=String(m[2]||"").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();
+          if(/^https?:\/\//i.test(url)&&title.length>3&&!/google\.com|duckduckgo\.com/i.test(url)){
             if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
           }
         }
