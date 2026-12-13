@@ -1096,7 +1096,26 @@
   log.innerHTML=entries.map(x=>'<div class="isaac-log"><span class="time">'+esc(x.time)+'</span><span class="tag">['+esc(x.type)+']</span><div class="body">'+esc(x.text)+'</div>'+(x.sources||[]).map(s=>'<a class="isaac-source" href="'+esc(s.url||'#')+'" target="_blank" rel="noopener">'+esc(s.title||s.url)+'</a>').join('')+'</div>').join('');
  }
  async function syncServerLogs(){
-  try{\n   const r=await fetch('/api/logs?limit=300',{cache:'no-store',credentials:'same-origin'});\n   if(!r.ok){ add('ERRO','Não foi possível carregar os logs do servidor (HTTP '+r.status+').'); return; }\n   const data=await r.json();\n   const serverEntries=(data.logs||[]).map(x=>({time:new Date(x.time).toLocaleTimeString('pt-BR'),type:x.type,text:x.message+' '+Object.entries(x).filter(([k])=>!['id','time','type','message'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ')}));\n   const local=entries.filter(x=>x.local);\n   entries=[...serverEntries.map(x=>({...x,local:false})),...local].slice(-500);\n   render();\n  }catch(_){ }\n }\n function add(type,text,sources){
+  try{
+   const r=await fetch('/api/monitor?limit=300&telemetryLimit=300&learningLimit=100',{cache:'no-store',credentials:'same-origin'});
+   if(!r.ok){ add('ERRO','Não foi possível carregar o monitor do servidor (HTTP '+r.status+').'); return; }
+   const data=await r.json();
+   const stamp=x=>new Date(x.time||x.at||x.createdAt||Date.now()).toLocaleTimeString('pt-BR');
+   const pack=(x,tag)=>({time:stamp(x),type:tag||x.type||'INFO',text:String(x.message||x.event||'')+' '+Object.entries(x).filter(([k])=>!['id','time','at','createdAt','type','event','message'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ')});
+   const serverEntries=(data.logs||[]).map(x=>pack(x));
+   const telemetry=(data.telemetry||[]).map(x=>pack(x,'AGENTE'));
+   const learning=(data.learning||[]).map(x=>({time:stamp(x),type:'APRENDIZADO',text:'ID: '+String(x.id||'')+' | status: '+String(x.status||'')+' | pergunta: '+String(x.question||'')+' | erro: '+String(x.error?.message||'')}));
+   const resources=[];
+   if(data.system)resources.push({time:new Date().toLocaleTimeString('pt-BR'),type:'RECURSOS',text:JSON.stringify(data.system)});
+   if(data.memory)resources.push({time:new Date().toLocaleTimeString('pt-BR'),type:'MEMÓRIA',text:JSON.stringify(data.memory)});
+   if(data.conversation)resources.push({time:new Date().toLocaleTimeString('pt-BR'),type:'CONVERSA',text:JSON.stringify(data.conversation)});
+   if(data.primoris)resources.push({time:new Date().toLocaleTimeString('pt-BR'),type:'PRIMORIS',text:JSON.stringify(data.primoris)});
+   const local=entries.filter(x=>x.local);
+   entries=[...serverEntries,...telemetry,...learning,...resources,...local].slice(-800);
+   render();
+  }catch(_){ }
+ }
+ function add(type,text,sources){
   entries.push({time:new Date().toLocaleTimeString('pt-BR'),type,text:String(text||''),sources:Array.isArray(sources)?sources.slice(0,12):[],local:true});
   if(entries.length>500)entries=entries.slice(-500);
   localStorage.setItem(KEY,JSON.stringify(entries));render();
