@@ -916,14 +916,20 @@
             window.addEventListener('mousedown', (e) => {
                 handlePointerMove(e.clientX, e.clientY);
                 triggerSurge();
+                if (isCenterVoiceTap(e.clientX, e.clientY)) startVoice();
             }, { passive: true });
 
             window.addEventListener('touchstart', (e) => {
                 if (e.touches.length > 0) {
-                    handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+                    const x=e.touches[0].clientX, y=e.touches[0].clientY;
+                    handlePointerMove(x,y);
                     triggerSurge();
+                    if (isCenterVoiceTap(x,y)) {
+                        e.preventDefault();
+                        startVoice();
+                    }
                 }
-            }, { passive: true });
+            }, { passive: false });
 
             window.addEventListener('touchmove', (e) => {
                 if (e.touches.length > 0) {
