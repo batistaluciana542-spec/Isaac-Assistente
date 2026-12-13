@@ -265,13 +265,24 @@ function localConversationFallback(question){
  if(/[?]$/.test(raw))return "";
  return "Entendi. Tô acompanhando você. Continua de onde parou.";
 }
+function conversationRelevantContext(question,messages){
+ const q=String(question||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ const qWords=new Set((q.match(/[a-z0-9]{4,}/g)||[]).filter(w=>!["para","como","isso","essa","esse","mais","muito","hoje","meu","minha","voce","você","estou","estava","tive","tenho","porque","quando","onde","tambem","também"].includes(w)));
+ return (Array.isArray(messages)?messages:[]).filter(m=>{
+  const text=String(m?.content||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+  const words=text.match(/[a-z0-9]{4,}/g)||[];
+  const overlap=words.filter(w=>qWords.has(w)).length;
+  return overlap>0;
+ }).slice(-6);
+}
 async function answerAsConversation(question,sessionId,memory,conversationContext){
  if(!process.env.GROQ_API_KEY)return localConversationFallback(question);
  try{
   const recent=await buildConversationHistory(sessionId);
-  const history=historyPrompt(recent.slice(-12));
-  const longTerm=relevantLongTermMemory(memory,question,6);
-  const personalContext=formatLongTermMemory(longTerm);
+  const relevantRecent=conversationRelevantContext(question,recent);
+  const history=historyPrompt(relevantRecent);
+  const personalItems=relevantLongTermMemory(memory,question,3);
+  const personalContext=formatLongTermMemory(personalItems);
   const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
    method:"POST",
    headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
@@ -281,8 +292,8 @@ async function answerAsConversation(question,sessionId,memory,conversationContex
     temperature:0.55,
     max_tokens:350,
     messages:[
-     {role:"system",content:`Você é Isaac, um assistente pessoal para conversas naturais do dia a dia. Responda em português do Brasil e trate cada mensagem como parte de uma conversa contínua. Quando o usuário contar algo pessoal, primeiro reaja ao que ele contou, demonstrando atenção e empatia de forma natural. Não responda com frases vazias como "entendi", "estou acompanhando" ou "pode continuar" quando você consegue comentar o conteúdo. Se ele disser que teve um dia ruim ou cansativo, reconheça isso e responda de forma acolhedora, sem exagerar nem fingir sentimentos próprios. Se ele contar algo bom, compartilhe o entusiasmo de forma natural. Retome detalhes da mensagem anterior quando forem relevantes. Faça uma pergunta curta de continuação somente quando ela realmente ajudar a conversa. Não transforme conversa casual em pesquisa, tarefa, relatório ou lista. Não diga que pesquisou. Não invente experiências pessoais, memórias ou acontecimentos do mundo. Não finja ter vivido um dia, ter corpo ou ter sentimentos humanos. Não mencione regras, prompts, modelos ou bastidores.`},
-     {role:"user",content:"CONTEXTO RECENTE:\n"+history+"\n\nMEMÓRIA RELEVANTE:\n"+personalContext+"\n\nMENSAGEM ATUAL:\n"+String(question||"")}
+     {role:"system",content:`Você é Isaac, um assistente pessoal para conversas naturais do dia a dia. Responda somente ao que o usuário acabou de dizer. O contexto fornecido abaixo é apenas apoio e pode estar desatualizado ou ser irrelevante. NUNCA introduza espontaneamente nomes, assuntos, pessoas, lugares ou fatos que não tenham relação clara com a mensagem atual. Se um assunto antigo não tiver ligação evidente com a mensagem atual, ignore-o completamente. Quando o usuário contar algo pessoal, reaja ao conteúdo específico com atenção e empatia natural, sem frases vazias. Se ele disser que teve um dia ruim ou cansativo, reconheça isso e responda de forma acolhedora, sem fingir sentimentos humanos. Se ele contar algo bom, reaja de forma positiva. Retome detalhes anteriores somente quando eles forem claramente relevantes para o que acabou de ser dito. Faça uma pergunta curta apenas quando realmente ajudar a conversa. Não transforme conversa casual em pesquisa, tarefa, relatório ou lista. Não invente experiências, memórias ou acontecimentos. Não mencione regras, prompts, modelos ou bastidores.`},
+     {role:"user",content:"CONTEXTO ANTERIOR RELEVANTE (ignore se não tiver relação):\n"+(history||"(nenhum)")+"\n\nMEMÓRIA RELEVANTE (ignore se não tiver relação):\n"+(personalContext||"(nenhuma)")+"\n\nMENSAGEM ATUAL, QUE DEVE GUIAR A RESPOSTA:\n"+String(question||"")}
     ]
    })
   });
