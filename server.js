@@ -117,10 +117,34 @@ async function readBody(req){
  try{return raw?JSON.parse(raw):{};}catch{throw Object.assign(new Error("JSON inválido."),{status:400,code:"invalid_json"});}
 }
 function clean(s){return sanitizeWebText(String(s||"")).replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;/g,"'");}
-function forcePtBr(text){
- const s=String(text||"").trim();
- if(!s)return s;
- return s;
+function looksEnglish(text){
+ const s=String(text||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ const en=(s.match(/\\b(the|you|your|are|is|this|that|with|from|for|and|but|can|will|have|has|not|please|what|how|where|when|why)\\b/g)||[]).length;
+ const pt=(s.match(/\\b(o|a|os|as|voce|você|seu|sua|com|para|de|do|da|e|mas|pode|vai|tem|nao|não|que|como|onde|quando|por|porque)\\b/g)||[]).length;
+ return en>=3 && en>pt;
+}
+async function forcePtBr(text){
+ const value=String(text||"").trim();
+ if(!value||!looksEnglish(value)||!process.env.GROQ_API_KEY)return value;
+ try{
+  const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+   method:"POST",
+   headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
+   signal:AbortSignal.timeout(8000),
+   body:JSON.stringify({
+    model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+    temperature:0,
+    max_tokens:450,
+    messages:[
+     {role:"system",content:"Converta a resposta para português brasileiro natural. Preserve números, nomes próprios, códigos e fatos. Não acrescente informação. Retorne somente a resposta final em português brasileiro."},
+     {role:"user",content:value}
+    ]
+   })
+  });
+  if(!r.ok)return value;
+  const j=await r.json();
+  return String(j?.choices?.[0]?.message?.content||value).trim()||value;
+ }catch{return value;}
 }
 function conciseAnswer(text){
  const s=String(text||"").replace(/\\s+/g," ").trim();
@@ -488,7 +512,7 @@ async function handleChat(b, progress=()=>{}){
  let primorisAction=await runPrimorisAction(rawQuestion);
  if(primorisAction){
   progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
-  const answer=conciseAnswer(forcePtBr(primorisAction.answer||""));
+  const answer=conciseAnswer(await forcePtBr(primorisAction.answer||""));
   const updated=learnFromExchange(memory,rawQuestion,answer,1);
   memoryPromise=Promise.resolve(updated);saveMemory(updated);
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type}});
@@ -517,7 +541,7 @@ async function handleChat(b, progress=()=>{}){
 
  if(tool){
   progress("executando","Executando ferramenta: "+tool.type);
-  const answer=formatToolResult(tool);
+  const answer=await forcePtBr(formatToolResult(tool));
   const updated=learnFromExchange(memory,rawQuestion,answer,1);
   memoryPromise=Promise.resolve(updated);saveMemory(updated);
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:tool.type}});
@@ -536,7 +560,7 @@ async function handleChat(b, progress=()=>{}){
  }
  if(primorisAction){
   progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
-  const answer=conciseAnswer(primorisAction.answer||"");
+  const answer=conciseAnswer(await forcePtBr(primorisAction.answer||""));
   const updated=learnFromExchange(memory,rawQuestion,answer,1);
   memoryPromise=Promise.resolve(updated);saveMemory(updated);
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type}});
@@ -570,7 +594,7 @@ async function handleChat(b, progress=()=>{}){
  let answer=memoryIntent?buildLocalAnswer(q,memory):researchMode?synthesizeResearch(researchQuestion,r,null):buildLocalAnswer(q,memory);
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
  if(!answer)answer=researchMode?synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
- answer=conciseAnswer(answer);
+ answer=conciseAnswer(await forcePtBr(answer));
  if(memoryIntent&&conversationContext.length){
   const recalled=conversationContext.slice(0,8).map(x=>x.role+": "+x.content).join(" | ").slice(0,2200);
   answer += "\n\nHistórico recuperado: "+recalled;
