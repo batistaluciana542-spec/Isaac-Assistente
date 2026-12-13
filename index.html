@@ -297,8 +297,7 @@
                         pulseProgress: Math.random(),
                         pulseSpeed: 0.22 + Math.random() * 0.45,
                         pulseActive: Math.random() > 0.35
-                    });
-                }
+                    });                }
 
                 spores.length = 0;
                 for (let i = 0; i < SPORE_COUNT; i++) {
@@ -597,8 +596,7 @@
                             const sprite = (i % 3 === 0) ? goldSparkSprite : sparkSprite;
                             ctx.globalAlpha = pulseFade * 0.55;
                             ctx.drawImage(sprite, pt.x - pSize * 0.5, pt.y - pSize * 0.5, pSize, pSize);
-                            ctx.globalAlpha = 1;
-                        }
+                            ctx.globalAlpha = 1;                        }
                     } else if (Math.random() < dt * 0.6) {
                         f.pulseActive = true;
                         f.pulseProgress = 0;
@@ -897,7 +895,6 @@
                 pointer.surgeEnergy = 1.0;
                 shockwaves.push({ progress: 0 });
             }
-
             let voiceListening=false,voiceBusy=false,recognition=null,currentAudio=null,voiceAbortController=null,lastTouchTime=0,voiceRunId=0;
             // Captura de microfone otimizada para voz: redução de ruído, eco, ganho automático e gate adaptativo.
             let micStream=null,micAudioContext=null,micAnalyser=null,micSource=null,micNoiseFloor=0.012,micRaf=0,micSpeechDetected=false,micLastSpeechAt=0;
@@ -1098,7 +1095,8 @@
  function render(){
   log.innerHTML=entries.map(x=>'<div class="isaac-log"><span class="time">'+esc(x.time)+'</span><span class="tag">['+esc(x.type)+']</span><div class="body">'+esc(x.text)+'</div>'+(x.sources||[]).map(s=>'<a class="isaac-source" href="'+esc(s.url||'#')+'" target="_blank" rel="noopener">'+esc(s.title||s.url)+'</a>').join('')+'</div>').join('');
  }
- async function syncServerLogs(){\n  try{\n   const r=await fetch('/api/logs?limit=300',{cache:'no-store'});\n   if(!r.ok)return;\n   const data=await r.json();\n   const serverEntries=(data.logs||[]).map(x=>({time:new Date(x.time).toLocaleTimeString('pt-BR'),type:x.type,text:x.message+' '+Object.entries(x).filter(([k])=>!['id','time','type','message'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ')}));\n   const local=entries.filter(x=>x.local);\n   entries=[...serverEntries.map(x=>({...x,local:false})),...local].slice(-500);\n   render();\n  }catch(_){ }\n }\n function add(type,text,sources){
+ async function syncServerLogs(){
+  try{\n   const r=await fetch('/api/logs?limit=300',{cache:'no-store',credentials:'same-origin'});\n   if(!r.ok){ add('ERRO','Não foi possível carregar os logs do servidor (HTTP '+r.status+').'); return; }\n   const data=await r.json();\n   const serverEntries=(data.logs||[]).map(x=>({time:new Date(x.time).toLocaleTimeString('pt-BR'),type:x.type,text:x.message+' '+Object.entries(x).filter(([k])=>!['id','time','type','message'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ')}));\n   const local=entries.filter(x=>x.local);\n   entries=[...serverEntries.map(x=>({...x,local:false})),...local].slice(-500);\n   render();\n  }catch(_){ }\n }\n function add(type,text,sources){
   entries.push({time:new Date().toLocaleTimeString('pt-BR'),type,text:String(text||''),sources:Array.isArray(sources)?sources.slice(0,12):[],local:true});
   if(entries.length>500)entries=entries.slice(-500);
   localStorage.setItem(KEY,JSON.stringify(entries));render();
@@ -1106,7 +1104,7 @@
  window.isaacMonitorAdd=add;
  openBtn.addEventListener('click',()=>{panel.classList.add('open');render();syncServerLogs()});
  document.getElementById('isaacMonitorClose').addEventListener('click',()=>panel.classList.remove('open'));
- document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{try{await fetch('/api/logs/clear',{method:'POST'})}catch(_){} entries=[];localStorage.removeItem(KEY);render()});
+ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{try{await fetch('/api/logs/clear',{method:'POST',credentials:'same-origin'})}catch(_){} entries=[];localStorage.removeItem(KEY);render()});
  render();
  add('SISTEMA','Monitor iniciado.');
  setInterval(()=>{if(panel.classList.contains('open'))syncServerLogs()},5000);
