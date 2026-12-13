@@ -547,6 +547,15 @@ http.createServer(async(req,res)=>{
   if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/health"){
    if(!protectApi(req,res))return;
   }
+  if(u.pathname==="/api/admin/isaac-key"&&req.method==="POST"){
+   const body=await readBody(req);
+   const supplied=String(body.key||"").trim();
+   if(!SECURITY.apiKey||!supplied)return json(res,401,{ok:false,error:"Chave administrativa inválida.",code:"invalid_admin_key"});
+   const a=Buffer.from(supplied),b=Buffer.from(SECURITY.apiKey);
+   const valid=a.length===b.length&&timingSafeEqual(a,b);
+   if(!valid)return json(res,401,{ok:false,error:"Chave administrativa inválida.",code:"invalid_admin_key"});
+   return json(res,200,{ok:true,configured:true,key:SECURITY.apiKey,masked:SECURITY.apiKey.slice(0,4)+"••••••••"+SECURITY.apiKey.slice(-4),endpoint:"/api/isaac/chat",rateLimit:SECURITY.rateLimit,rateWindowMs:SECURITY.rateWindowMs});
+  }
   if(u.pathname==="/api/logs"&&req.method==="GET"){const limit=u.searchParams.get("limit")||"300";return json(res,200,{ok:true,logs:getLogs(limit)});}
   if(u.pathname==="/api/agent/telemetry"&&req.method==="GET"){
    const limit=u.searchParams.get("limit")||"100";
