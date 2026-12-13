@@ -1,5 +1,5 @@
 import { similarity } from "./brain.js";
-import { understandWithLlama } from "./llama-understanding.js";
+import { summarizeWithLlama } from "./llama-understanding.js";
 
 const MAX_ITEMS=100;
 
@@ -30,7 +30,7 @@ export async function updateLongTermMemory(memory,messages){
   const chunk=useful.slice(-20).map(x=>x.role+": "+normalizeText(x.content)).join("\n").slice(0,9000);
   if(chunk.length<120)return memory;
 
-  const parsed=await understandWithLlama(
+  const parsed=await summarizeWithLlama(
     "Analise a conversa abaixo para memória de longo prazo. Extraia APENAS informações estáveis ou úteis em sessões futuras: preferências explícitas do usuário, nome/apelido que ele escolheu, preferências de interface, formas de comunicação, projetos persistentes, objetivos e regras que ele pediu para manter. NÃO salve senhas, chaves, tokens, endereços exatos, dados financeiros específicos, informações sensíveis, ou fatos passageiros. Não invente nada. Retorne JSON: {\"summary\":\"...\",\"preferences\":[\"...\"],\"profile\":{}}.\n\nCONVERSA:\n"+chunk
   );
 
