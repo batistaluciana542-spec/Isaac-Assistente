@@ -349,10 +349,13 @@
 
                 try {
                     faceCamera = document.getElementById('isaacFaceCamera');
-                    // Pedido direto e compatível de câmera frontal.
-                    // Esta chamada é disparada pela primeira interação do usuário.
                     faceTrackingStream = await navigator.mediaDevices.getUserMedia({
-                        video: { facingMode: 'user' },
+                        video: {
+                            facingMode: { ideal: 'user' },
+                            width: { ideal: 320 },
+                            height: { ideal: 240 },
+                            frameRate: { ideal: 15, max: 20 }
+                        },
                         audio: false
                     });
                     faceCamera.srcObject = faceTrackingStream;
@@ -373,7 +376,6 @@
 
                     faceTrackingStarted = true;
                     faceTrackingStatus = 'ativo';
-                    eye.cameraFaceFound = false;
                     if (activity && !voiceBusy && !voiceListening) activity.textContent = 'RASTREANDO VOCÊ';
 
                     requestAnimationFrame(trackFace);
@@ -384,10 +386,7 @@
                         faceTrackingStream.getTracks().forEach(track => track.stop());
                         faceTrackingStream = null;
                     }
-                    if (activity && !voiceBusy && !voiceListening) activity.textContent =
-                        err?.name === 'NotAllowedError'
-                            ? 'PERMITA A CÂMERA PARA O OLHO SEGUIR VOCÊ'
-                            : 'ERRO NA CÂMERA';
+                    if (activity && !voiceBusy && !voiceListening) activity.textContent = 'PRONTO';
                 } finally {
                     faceTrackingBusy = false;
                 }
@@ -438,14 +437,7 @@
                 eye.outerRingAngle -= dt * 0.18;
 
                 // 1. Controle do Olhar (Rastreamento ativo vs. Exploração Autônoma)
-                if (eye.cameraFaceFound) {
-                    // Depois que a câmera encontra o rosto, ela tem prioridade contínua.
-                    eye.targetX = eye.cameraTargetX;
-                    eye.targetY = eye.cameraTargetY;
-                    eye.targetPupilScale = 0.34;
-                    eye.microOffsetX = 0;
-                    eye.microOffsetY = 0;
-                } else if (pointer.active) {
+                if (pointer.active) {
                     const maxDist = Math.min(width, height) * 0.42;
                     const dx = (pointer.x - centerX) / maxDist;
                     const dy = (pointer.y - centerY) / maxDist;
@@ -456,14 +448,7 @@
                     eye.targetPupilScale = 0.28 + pointer.surgeEnergy * 0.12;
                     eye.microOffsetX = 0;
                     eye.microOffsetY = 0;
-                } else if (faceTrackingStarted) {
-                    // Se o detector perder o rosto por poucos frames, não volta ao olhar aleatório.
-                    eye.targetX = eye.cameraTargetX;
-                    eye.targetY = eye.cameraTargetY;
-                    eye.targetPupilScale = 0.34;
-                    eye.microOffsetX = 0;
-                    eye.microOffsetY = 0;
-                } else {
+                } else if (eye.cameraFaceFound) {
                     eye.targetX = eye.cameraTargetX;
                     eye.targetY = eye.cameraTargetY;
                     eye.targetPupilScale = 0.34;
@@ -1021,16 +1006,17 @@
             }
 
             function handlePointerMove(clientX, clientY) {
-                if (!faceTrackingStarted && !faceTrackingBusy) startFaceTracking();
+                if (!faceTrackingStarted && !faceTrackingBusy) {
+                    startFaceTracking();
+                }
                 pointer.x = clientX;
                 pointer.y = clientY;
-                // A câmera é o controle principal depois de ativada.
-                pointer.active = !faceTrackingStarted;
+                pointer.active = true;
 
                 clearTimeout(pointer.timeout);
                 pointer.timeout = setTimeout(() => {
-                    if (!faceTrackingStarted) pointer.active = false;
-                }, 900);
+                    pointer.active = false;
+                }, 2600);
             }
 
             window.addEventListener('mousemove', (e) => {
