@@ -13,7 +13,7 @@ import { retrieveContext, formatContext } from "./memory-search.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
-function json(res,status,data){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type","Access-Control-Allow-Methods":"GET,POST,OPTIONS"});res.end(JSON.stringify(data));}
+function json(res,status,data){if(res.headersSent||res.writableEnded||res.destroyed)return false;res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type","Access-Control-Allow-Methods":"GET,POST,OPTIONS"});res.end(JSON.stringify(data));return true;}
 async function readBody(req){let raw="";for await(const c of req)raw+=c;if(raw.length>1000000)throw Error("Mensagem muito grande.");return raw?JSON.parse(raw):{};}
 function clean(s){return sanitizeWebText(String(s||"")).replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;/g,"'");}
 function inputQuality(text){
