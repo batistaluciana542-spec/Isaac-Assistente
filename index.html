@@ -1008,7 +1008,117 @@
  playNext();
 }
             function stopVoice(){voiceRunId++;voiceListening=false;stopMicrophoneMonitor();if(recognition){try{recognition.stop()}catch(_){}}if(voiceAbortController){try{voiceAbortController.abort()}catch(_){ }voiceAbortController=null}if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}if('speechSynthesis'in window)speechSynthesis.cancel();voiceBusy=false;const a=document.getElementById('isaacActivity');if(a)a.textContent='PRONTO'}
-            async function startVoice(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){speakVoice('O reconhecimento de voz não está disponível neste navegador.');return}if(voiceBusy||voiceListening){stopVoice();return}if('speechSynthesis'in window)speechSynthesis.cancel();if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}const activity=document.getElementById('isaacActivity');if(activity)activity.textContent='OUVINDO';voiceListening=true;micSpeechDetected=false;micLastSpeechAt=performance.now();triggerSurge();await prepareMicrophone();if(!voiceListening)return;monitorMicrophone();recognition=new SR;recognition.lang='pt-BR';recognition.continuous=false;recognition.interimResults=false;recognition.maxAlternatives=1;let finalReceived=false;recognition.onresult=async event=>{if(finalReceived)return;const question=cleanVoiceText(event.results[event.resultIndex]?.[0]?.transcript||'');if(!question)return;finalReceived=true;voiceListening=false;if(activity)activity.textContent='PENSANDO';voiceBusy=true;try{voiceAbortController=new AbortController();const response=await fetch('/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},signal:voiceAbortController.signal,body:JSON.stringify({question,candidates:[question],sessionId:voiceSessionId})});if(!response.ok)throw Error('Falha ao conectar com o núcleo de IA.');if(!response.body)throw Error('O servidor não abriu o canal de resposta.');const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',data=null;const processBlock=block=>{const eventName=(block.match(/^event:\s*(.+)$/m)||[])[1];const raw=(block.match(/^data:\s*(.+)$/m)||[])[1];if(!raw)return;const payload=JSON.parse(raw);if(eventName==='status'&&payload.message){if(activity)activity.textContent=payload.message.toUpperCase();if(window.isaacMonitorAdd)window.isaacMonitorAdd('ATIVIDADE',payload.message)}else if(eventName==='done'){data=payload;if(window.isaacMonitorAdd){window.isaacMonitorAdd('PERGUNTA',question);window.isaacMonitorAdd('RESPOSTA',payload.answer||'');if(payload.queries?.length)window.isaacMonitorAdd('PESQUISA','Consultas: '+payload.queries.join(' | '));if(payload.sources?.length)window.isaacMonitorAdd('FONTES','Fontes encontradas:',payload.sources)}}else if(eventName==='error'){if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',payload.error||'Erro interno.');throw Error(payload.error||'Erro interno.')}};while(true){const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});const blocks=buffer.split(/\r?\n\r?\n/);buffer=blocks.pop()||'';for(const block of blocks){if(block.trim())processBlock(block)}}buffer+=decoder.decode();if(buffer.trim())processBlock(buffer);if(!data)throw Error('O servidor encerrou sem enviar a resposta final.');voiceAbortController=null;voiceBusy=false;speakVoice(data.answer||'Não consegui gerar uma resposta.');}catch(err){voiceAbortController=null;if(err.name==='AbortError')return;voiceBusy=false;if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err.message||'Não consegui processar sua solicitação.');speakVoice(err.message||'Não consegui processar sua solicitação.')}};recognition.onerror=()=>{voiceListening=false;if(!voiceBusy&&activity)activity.textContent='PRONTO'};recognition.onend=()=>{voiceListening=false;stopMicrophoneMonitor();if(!finalReceived&&!voiceBusy&&activity)activity.textContent='PRONTO'};try{recognition.start()}catch(_){voiceListening=false;stopMicrophoneMonitor();if(activity)activity.textContent='PRONTO'}}
+            async function startVoice(){
+                const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+                if(!SR){speakVoice('O reconhecimento de voz não está disponível neste navegador.');return}
+                if(voiceBusy||voiceListening){stopVoice();return}
+                if('speechSynthesis'in window)speechSynthesis.cancel();
+                if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}
+                const activity=document.getElementById('isaacActivity');
+                if(activity)activity.textContent='OUVINDO';
+                voiceListening=true;
+                triggerSurge();
+                // Não abra getUserMedia ao mesmo tempo que SpeechRecognition.
+                // No Android isso pode fazer o reconhecimento encerrar sem entregar onresult.
+                recognition=new SR;
+                recognition.lang='pt-BR';
+                recognition.continuous=false;
+                recognition.interimResults=false;
+                recognition.maxAlternatives=1;
+                let finalReceived=false;
+                recognition.onresult=async event=>{
+                    if(finalReceived)return;
+                    const question=cleanVoiceText(event.results[event.resultIndex]?.[0]?.transcript||'');
+                    if(!question)return;
+                    finalReceived=true;
+                    voiceListening=false;
+                    if(activity)activity.textContent='PENSANDO';
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('PERGUNTA',question);
+                    voiceBusy=true;
+                    try{
+                        voiceAbortController=new AbortController();
+                        const response=await fetch('/api/chat/stream',{
+                            method:'POST',
+                            headers:{'Content-Type':'application/json'},
+                            signal:voiceAbortController.signal,
+                            body:JSON.stringify({question,candidates:[question],sessionId:voiceSessionId})
+                        });
+                        if(!response.ok)throw Error('Falha ao conectar com o núcleo de IA (HTTP '+response.status+').');
+                        if(!response.body)throw Error('O servidor não abriu o canal de resposta.');
+                        const reader=response.body.getReader(),decoder=new TextDecoder();
+                        let buffer='',data=null;
+                        const processBlock=block=>{
+                            const eventName=(block.match(/^event:\s*(.+)$/m)||[])[1];
+                            const raw=(block.match(/^data:\s*(.+)$/m)||[])[1];
+                            if(!raw)return;
+                            const payload=JSON.parse(raw);
+                            if(eventName==='status'&&payload.message){
+                                if(activity)activity.textContent=payload.message.toUpperCase();
+                                if(window.isaacMonitorAdd)window.isaacMonitorAdd('ATIVIDADE',payload.message);
+                            }else if(eventName==='done'){
+                                data=payload;
+                                if(window.isaacMonitorAdd){
+                                    window.isaacMonitorAdd('RESPOSTA',payload.answer||'');
+                                    if(payload.queries?.length)window.isaacMonitorAdd('PESQUISA','Consultas: '+payload.queries.join(' | '));
+                                    if(payload.sources?.length)window.isaacMonitorAdd('FONTES','Fontes encontradas:',payload.sources);
+                                }
+                            }else if(eventName==='error'){
+                                if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',payload.error||'Erro interno.');
+                                throw Error(payload.error||'Erro interno.');
+                            }
+                        };
+                        while(true){
+                            const part=await reader.read();
+                            if(part.done)break;
+                            buffer+=decoder.decode(part.value,{stream:true});
+                            const blocks=buffer.split(/\r?\n\r?\n/);
+                            buffer=blocks.pop()||'';
+                            for(const block of blocks)if(block.trim())processBlock(block);
+                        }
+                        buffer+=decoder.decode();
+                        if(buffer.trim())processBlock(buffer);
+                        if(!data)throw Error('O servidor encerrou sem enviar a resposta final.');
+                        voiceAbortController=null;
+                        voiceBusy=false;
+                        speakVoice(data.answer||'Não consegui gerar uma resposta.');
+                    }catch(err){
+                        voiceAbortController=null;
+                        if(err?.name==='AbortError')return;
+                        voiceBusy=false;
+                        if(activity)activity.textContent='ERRO';
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err?.message||'Não consegui processar sua solicitação.');
+                        speakVoice(err?.message||'Não consegui processar sua solicitação.');
+                    }
+                };
+                recognition.onerror=event=>{
+                    voiceListening=false;
+                    stopMicrophoneMonitor();
+                    const code=event?.error||'erro_desconhecido';
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('RECONHECIMENTO','SpeechRecognition: '+code);
+                    if(!finalReceived&&!voiceBusy){
+                        if(activity)activity.textContent=code==='no-speech'?'NÃO ENTENDI':'ERRO NA ESCUTA';
+                    }
+                };
+                recognition.onend=()=>{
+                    voiceListening=false;
+                    stopMicrophoneMonitor();
+                    // Se houve transcrição, o fluxo de PENSANDO/resposta já está em andamento.
+                    // Nunca voltar silenciosamente para PRONTO antes de enviar a pergunta.
+                    if(!finalReceived&&!voiceBusy){
+                        if(activity)activity.textContent='NÃO ENTENDI';
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('RECONHECIMENTO','A captura terminou sem entregar uma transcrição.');
+                    }
+                };
+                try{
+                    recognition.start();
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('RECONHECIMENTO','Escuta iniciada em pt-BR.');
+                }catch(err){
+                    voiceListening=false;
+                    stopMicrophoneMonitor();
+                    if(activity)activity.textContent='ERRO NA ESCUTA';
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err?.message||'Não foi possível iniciar o reconhecimento.');
+                }
+            }
             async function sendTextToIsaac(question){
                 const text=cleanVoiceText(question);
                 if(!text)return;
@@ -1200,6 +1310,7 @@
  add('SISTEMA','Monitor iniciado.');
  setInterval(()=>{if(panel.classList.contains('open'))syncServerLogs()},5000);
 })();
+</script>
 <script>
 (function(){
  const button=document.getElementById('isaacHiddenKeyboardButton');
