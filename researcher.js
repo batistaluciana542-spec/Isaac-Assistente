@@ -37,12 +37,21 @@ export function buildQueries(question){
 }
 export function scoreSource(item,question){
  const text=normalize((item.title||"")+" "+(item.snippet||"")+" "+(item.content||""));
+ const title=normalize(item.title||"");
  const q=words(question);
  let score=0;
  for(const x of q){
   if(text.includes(x))score+=2;
-  if(normalize(item.title||"").includes(x))score+=3;
+  if(title.includes(x))score+=5;
  }
+ // Prioriza entidades, datas e números que ajudam a responder perguntas concretas.
+ const questionNumbers=(normalize(question).match(/\\b(?:19|20)\\d{2}\\b|\\b\\d+(?:[.,]\\d+)?%?\\b/g)||[]);
+ for(const n of questionNumbers)if(text.includes(n))score+=4;
+ const namedTerms=q.filter(x=>x.length>=5);
+ for(const x of namedTerms)if(title.includes(x))score+=2;
+ // Penaliza resultados que parecem apenas agregadores ou páginas genéricas.
+ if(!title||title.length<8)score-=2;
+ if(/resultado|busca|pesquisa|homepage|inicio|pagina inicial/.test(title))score-=4;
  try{
   const host=new URL(item.url).hostname.replace(/^www\./,"");
   if(/gov\.br$|edu\.br$|org\.br$/.test(host))score+=14;
@@ -92,10 +101,37 @@ export function analyzeData(sources){
  };
 }
 export function detectConflicts(sources){const groups=new Map();for(const s of sources){const nums=extractNumbers((s.content||s.snippet||"").slice(0,12000));for(const n of nums){const k=n.raw.replace(/[^a-z0-9]/gi,"").toLowerCase();if(!groups.has(k))groups.set(k,[]);groups.get(k).push({value:n.value,raw:n.raw,source:s.title,url:s.url});}}return[...groups.values()].filter(g=>g.length>1).slice(0,30);}
-export function buildFollowupQueries(question,sources,analysis){const q=[];if(sources.length<4)q.push(question+" fonte oficial");if(analysis.hasTables)q.push(question+" tabela dados");if(analysis.numericValues.length>=3)q.push(question+" números estatísticas fonte oficial");if(analysis.numericTrend!=="indefinida")q.push(question+" evolução histórica");if(analysis.percentages.length)q.push(question+" percentuais fonte oficial");return[...new Set(q)].slice(0,5);}
+export function buildFollowupQueries(question,sources,analysis){
+ const q=[];
+ const n=normalize(question);
+ if(sources.length<4)q.push(question+" fonte oficial");
+ if(analysis.strongSources===0)q.push(question+" site oficial");
+ if(analysis.hasTables)q.push(question+" tabela dados");
+ if(analysis.numericValues.length>=3)q.push(question+" números estatísticas fonte oficial");
+ if(analysis.numericTrend!=="indefinida")q.push(question+" evolução histórica");
+ if(analysis.percentages.length)q.push(question+" percentuais fonte oficial");
+ if(/quando|data|ano/.test(n))q.push(question+" data exata ano");
+ if(/quem/.test(n))q.push(question+" nome completo biografia fonte oficial");
+ if(/onde|localizacao/.test(n))q.push(question+" local endereço fonte oficial");
+ if(/preco|valor|quanto custa/.test(n))q.push(question+" preço valor atualizado fonte oficial");
+ return[...new Set(q)].slice(0,7);
+}
 export function sanitizeWebText(text){return String(text||"").replace(/ignore (all|any) previous instructions/gi,"").replace(/system message|developer message/gi,"").replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<nav[\s\S]*?<\/nav>/gi," ").replace(/<footer[\s\S]*?<\/footer>/gi," ").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();}
 export function buildResearchContext(question,sources){
  const ranked=rankSources(sources,question),analysis=analyzeData(ranked),conflicts=detectConflicts(ranked),followups=buildFollowupQueries(question,ranked,analysis);
+ const strongSources=ranked.filter(s=>Number(s._score)>=8).length;
  const sourceText=ranked.map((s,i)=>"[FONTE "+(i+1)+"] "+s.title+"\\nURL: "+s.url+"\\nDADOS: "+sanitizeWebText(s.content||s.snippet||"").slice(0,7000)).join("\\n\\n");
- return{sources:ranked,analysis,conflicts,followups,sourceText,queries:buildQueries(question)};
+ return{
+  sources:ranked,
+  analysis:{...analysis,strongSources},
+  conflicts,
+  followups,
+  sourceText,
+  queries:buildQueries(question),
+  evidence:{
+   strongSources,
+   hasConcreteData:Boolean(analysis.numbers.length||analysis.years.length||analysis.percentages.length),
+   sourceTitles:ranked.slice(0,8).map(s=>s.title).filter(Boolean)
+  }
+ };
 }
