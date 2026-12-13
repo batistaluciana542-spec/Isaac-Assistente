@@ -72,6 +72,7 @@ function dateText(text){
   const now=new Date();
   if(/\bhoje\b/.test(n))return now.toISOString().slice(0,10);
   if(/\bamanha\b/.test(n)){now.setDate(now.getDate()+1);return now.toISOString().slice(0,10);}
+  if(/\bontem\b/.test(n)){now.setDate(now.getDate()-1);return now.toISOString().slice(0,10);}
   const m=String(text||"").match(/\b(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?\b/);
   if(m){
     let y=m[3]?Number(m[3]):now.getFullYear();
