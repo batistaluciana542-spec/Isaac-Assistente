@@ -1,5 +1,6 @@
 const MAX_LOGS=1000;
 const logs=[];
+const errorListeners=new Set();
 
 function safe(value){
   if(value===undefined)return "";
@@ -46,10 +47,16 @@ export function attachRequestLogging(req,res){
 }
 
 export function logError(error,meta={}){
-  return log("ERROR",error?.message||String(error),{
+  const entry=log("ERROR",error?.message||String(error),{
     ...meta,
     stack:error?.stack?.slice(0,4000),
     code:error?.code,
     status:error?.status
   });
+}
+
+
+export function onError(listener){
+  if(typeof listener==="function")errorListeners.add(listener);
+  return ()=>errorListeners.delete(listener);
 }
