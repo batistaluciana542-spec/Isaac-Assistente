@@ -10,6 +10,7 @@ import { loadMemory, saveMemory } from "./memory.js";
 import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer } from "./brain.js";
 import { addMessage, searchConversation, recentConversation, conversationStats } from "./conversation.js";
 import { retrieveContext, formatContext } from "./memory-search.js";
+import { understandWithLlama } from "./llama-understanding.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
@@ -176,6 +177,30 @@ function synthesizeResearch(question,r,tool){
  return lines.join("\n\n");
 }
 let memoryPromise=loadMemory();
+function llamaCanonicalCommand(x, original){
+ const intent=String(x?.intent||"").toUpperCase();
+ const title=String(x?.title||"").trim();
+ const date=String(x?.date||"").trim();
+ const time=String(x?.time||"").trim();
+ const amount=x?.amount;
+ const withDate=(base)=>base+(date?" "+date:"")+(time?" às "+time:"");
+ if(intent==="CRIAR_EVENTO")return withDate("marque um evento"+(title?" "+title:""));
+ if(intent==="CRIAR_TAREFA")return withDate("crie uma tarefa"+(title?" "+title:""));
+ if(intent==="CRIAR_LEMBRETE")return withDate("crie um lembrete"+(title?" "+title:""));
+ if(intent==="CRIAR_ESTUDO")return "crie um estudo "+title;
+ if(intent==="CRIAR_OPORTUNIDADE")return "crie uma oportunidade "+title;
+ if(intent==="CRIAR_NOTA")return "anote "+title;
+ if(intent==="REGISTRAR_ENTRADA")return "recebi "+amount+" reais"+(date?" "+date:"");
+ if(intent==="REGISTRAR_GASTO")return "gastei "+amount+" reais"+(date?" "+date:"");
+ if(intent==="REGISTRAR_DIVIDA")return "devo "+amount+" reais"+(date?" "+date:"");
+ if(intent==="LISTAR_EVENTOS")return "quais compromissos tenho"+(date?" "+date:"");
+ if(intent==="LISTAR_TAREFAS")return "quais tarefas tenho"+(date?" "+date:"");
+ if(intent==="LISTAR_LEMBRETES")return "quais lembretes tenho"+(date?" "+date:"");
+ if(intent==="LISTAR_FINANCAS")return "listar gastos"+(date?" "+date:"");
+ if(intent==="CONSULTAR_SALDO")return "qual meu saldo";
+ if(intent==="PESQUISAR_WEB")return "pesquise na internet "+(x?.query||original);
+ return null;
+}
 async function handleChat(b, progress=()=>{}){
  const rawQuestion=String(b.question||"").trim();if(!rawQuestion)throw Error("Escreva uma pergunta.");
  progress("recebendo","Recebendo sua solicitação");
@@ -206,7 +231,14 @@ async function handleChat(b, progress=()=>{}){
  }
 
  progress("primoris","Verificando capacidades PRIMORIS");
- const primorisAction=await runPrimorisAction(rawQuestion);
+ let primorisAction=await runPrimorisAction(rawQuestion);
+ if(!primorisAction && process.env.GROQ_API_KEY){
+  progress("entendimento","Interpretando contexto com Llama");
+  const ctx=conversationContext.slice(-6).map(x=>x.role+": "+x.content).join("\n");
+  const parsed=await understandWithLlama(rawQuestion,ctx);
+  const canonical=llamaCanonicalCommand(parsed,rawQuestion);
+  if(canonical && canonical!==rawQuestion) primorisAction=await runPrimorisAction(canonical);
+ }
  if(primorisAction){
   progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
   const answer=primorisAction.answer||"";
