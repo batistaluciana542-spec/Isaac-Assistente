@@ -8,7 +8,7 @@ import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText, 
 import { runTools, formatToolResult } from "./tools.js";
 import { runPrimorisAction, primorisStats, recentProactiveNotifications } from "./primoris-capabilities.js";
 import { loadMemory, saveMemory } from "./memory.js";
-import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer } from "./brain.js";
+import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer, extractCorrection } from "./brain.js";
 import { addMessage, searchConversation, recentConversation, conversationStats, trimHistoryToTokenLimit } from "./conversation.js";
 import { retrieveContext, formatContext } from "./memory-search.js";
 import { understandWithLlama } from "./llama-understanding.js";
@@ -509,6 +509,23 @@ async function handleChat(b, progress=()=>{}){
  }
  const memory=await memoryPromise;
  ensureLongTermMemory(memory);
+
+ // Correção explícita: transforma frases como
+ // "você interpretou errado... aprenda essa correção..." em memória persistente.
+ const correction=extractCorrection(rawQuestion);
+ if(correction){
+  memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
+  memory.corrections.push(correction);
+  memory.corrections=memory.corrections.slice(-100);
+  memory.stats=memory.stats||{seen:0,positive:0,negative:0};
+  memory.stats.seen=(memory.stats.seen||0)+1;
+  memory.stats.positive=(memory.stats.positive||0)+1;
+  saveMemory(memory);
+  log("LEARNING","Correção explícita aprendida",{correction:correction.text,source:"explicit-correction"});
+  const answer="Entendi a correção. Vou considerar esta regra nas próximas interpretações: "+correction.text;
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,learning:"explicit-correction"}});
+  return {answer,provider:"Isaac Core",engine:"memória local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"learning",questionType:"learning",subject:"",entities:[],tool:null,learning:{correction:true,corrections:memory.corrections.length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
  progress("primoris","Verificando capacidades PRIMORIS");
  let primorisAction=await runPrimorisAction(rawQuestion);
  if(primorisAction){
