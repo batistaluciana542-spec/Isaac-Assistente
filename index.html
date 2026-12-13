@@ -29,8 +29,9 @@
             background-color: #000000;
         }
     </style><style>
-#isaacHiddenMonitorButton{position:fixed;top:10px;right:10px;width:22px;height:22px;padding:0;margin:0;border:0;border-radius:50%;background:#000;opacity:.02;z-index:99998;cursor:pointer}
-#isaacHiddenMonitorButton:focus{outline:none}
+#isaacHiddenMonitorButton{position:fixed;top:10px;right:10px;width:58px;height:34px;padding:0;margin:0;border:1px solid rgba(95,220,255,.35);border-radius:10px;background:rgba(4,12,22,.82);color:#9beaff;opacity:.9;z-index:99998;cursor:pointer;font:700 10px Arial,sans-serif;letter-spacing:1.5px;box-shadow:0 0 14px rgba(40,180,255,.12)}
+#isaacHiddenMonitorButton:focus{outline:2px solid rgba(155,234,255,.55)}
+#isaacHiddenMonitorButton,#isaacMonitorPanel button{pointer-events:auto}
 #isaacHiddenKeyboardButton{position:fixed;left:50%;top:calc(50% + 172px);transform:translateX(-50%);width:min(92vw,560px);height:46px;padding:0;margin:0;border:0;background:transparent;opacity:.01;z-index:20;cursor:text;pointer-events:auto}
 #isaacHiddenKeyboardButton:focus{outline:none}
 #isaacTextComposer{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(92vw,560px);height:48px;display:none;z-index:30;padding:0 48px 0 14px;border:1px solid rgba(95,220,255,.35);border-radius:24px;background:rgba(3,8,18,.94);color:#e9fbff;outline:none;font:500 15px Arial,sans-serif;box-shadow:0 0 24px rgba(40,180,255,.18);pointer-events:auto}
@@ -50,7 +51,7 @@
 .isaac-source{display:block;color:#8ddcff;text-decoration:none;margin-top:4px}
 </style>
 </head>
-<body><button id="isaacHiddenMonitorButton" aria-label="Abrir monitor"></button>
+<body><button id="isaacHiddenMonitorButton" aria-label="Abrir monitor">LOGS</button>
 <div id="isaacMonitorPanel">
  <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
  <div id="isaacMonitorSummary">Monitor de atividade. Exibe ações, estados, pesquisas, fontes, respostas e erros registrados. O raciocínio interno privado da IA não é exibido.</div>
@@ -979,7 +980,7 @@
  const fail=(message)=>{
    if(run!==voiceRunId)return;
    voiceBusy=false;
-   if(a)a.textContent='ERRO NA VOZ';
+   if(a)a.textContent='PRONTO';
    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',message);
    console.error('ElevenLabs TTS:',message);
  };
@@ -1028,7 +1029,7 @@
                 let finalReceived=false;
                 recognition.onresult=async event=>{
                     if(finalReceived)return;
-                    const question=cleanVoiceText(event.results[event.resultIndex]?.[0]?.transcript||'');
+                    const question=cleanVoiceText(Array.from(event.results||[]).map(r=>r?.[0]?.transcript||'').join(' '));
                     if(!question)return;
                     finalReceived=true;
                     voiceListening=false;
@@ -1037,9 +1038,11 @@
                     voiceBusy=true;
                     try{
                         voiceAbortController=new AbortController();
+                        const voiceTimeout=setTimeout(()=>{try{voiceAbortController?.abort()}catch(_){}},45000);
                         const response=await fetch('/api/chat/stream',{
                             method:'POST',
                             headers:{'Content-Type':'application/json'},
+                            credentials:'same-origin',
                             signal:voiceAbortController.signal,
                             body:JSON.stringify({question,candidates:[question],sessionId:voiceSessionId})
                         });
@@ -1078,10 +1081,12 @@
                         buffer+=decoder.decode();
                         if(buffer.trim())processBlock(buffer);
                         if(!data)throw Error('O servidor encerrou sem enviar a resposta final.');
+                        clearTimeout(voiceTimeout);
                         voiceAbortController=null;
                         voiceBusy=false;
                         speakVoice(data.answer||'Não consegui gerar uma resposta.');
                     }catch(err){
+                        try{clearTimeout(voiceTimeout)}catch(_){}
                         voiceAbortController=null;
                         if(err?.name==='AbortError')return;
                         voiceBusy=false;
@@ -1129,9 +1134,11 @@
                 if(window.isaacMonitorAdd)window.isaacMonitorAdd('PERGUNTA',text);
                 try{
                     const controller=new AbortController();
+                    const textTimeout=setTimeout(()=>controller.abort(),45000);
                     const response=await fetch('/api/chat/stream',{
                         method:'POST',
                         headers:{'Content-Type':'application/json'},
+                        credentials:'same-origin',
                         signal:controller.signal,
                         body:JSON.stringify({question:text,candidates:[text],sessionId:voiceSessionId})
                     });
@@ -1165,10 +1172,12 @@
                     buffer+=decoder.decode();
                     if(buffer.trim())processBlock(buffer);
                     if(!data)throw Error('O servidor encerrou sem enviar a resposta final.');
+                    clearTimeout(textTimeout);
                     if(activity)activity.textContent='PRONTO';
                     if(input)input.classList.remove('open');
                     speakVoice(data.answer||'Não consegui gerar uma resposta.');
                 }catch(err){
+                    try{clearTimeout(textTimeout)}catch(_){}
                     if(activity)activity.textContent='ERRO';
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err.message||'Não consegui processar sua solicitação.');
                     if(input)input.classList.add('open');
@@ -1303,7 +1312,9 @@
   localStorage.setItem(KEY,JSON.stringify(entries));render();
  }
  window.isaacMonitorAdd=add;
- openBtn.addEventListener('click',()=>{panel.classList.add('open');render();syncServerLogs()});
+ const openMonitor=()=>{panel.classList.add('open');render();syncServerLogs()};
+ openBtn.addEventListener('click',openMonitor);
+ openBtn.addEventListener('touchstart',e=>{e.stopPropagation();openMonitor()},{passive:true});
  document.getElementById('isaacMonitorClose').addEventListener('click',()=>panel.classList.remove('open'));
  document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{try{await fetch('/api/logs/clear',{method:'POST',credentials:'same-origin'})}catch(_){} entries=[];localStorage.removeItem(KEY);render()});
  render();
