@@ -17,18 +17,24 @@ export function extractMainTerms(question){
 }
 export function buildSearchQuery(question){return extractMainTerms(question).join(" ").trim();}
 export function buildQueries(question){
- const raw=String(question||"").trim(),base=buildSearchQuery(raw)||raw,n=normalize(raw),qs=[base];
- const current=/hoje|agora|atual|recente|ultima|ultimo|preco|valor|quanto custa|noticia/.test(n);
+ const raw=String(question||"").trim(),base=buildSearchQuery(raw)||raw,n=normalize(raw),qs=[];
+ const subject=extractMainTerms(raw).filter(x=>!["causa","definição","como funciona","quem","data","localização","preço","atual","comparação"].includes(x)).slice(0,10).join(" ");
+ const add=(q)=>{const s=String(q||"").replace(/\\s+/g," ").trim();if(s&&s.length>=3)qs.push(s);};
+ // A consulta principal preserva o assunto real. Nada de sufixos genéricos que empurram
+ // uma pergunta simples para resultados sobre assuntos parecidos.
+ add(base);
+ if(/o que|oque|significa|definicao/.test(n))add((subject||base)+" definição significado explicação");
+ if(/por que|porque|motivo|razao/.test(n))add((subject||base)+" causas explicação");
+ if(/como|funciona|maneira|passo a passo/.test(n))add((subject||base)+" como funciona");
+ if(/preco|valor|quanto custa|custa/.test(n))add((subject||base)+" preço atual Brasil");
+ if(/noticia|hoje|agora|atual|recente|ultima|ultimo/.test(n))add((subject||base)+" notícias recentes");
+ if(/compar|melhor|versus|vs\\b/.test(n))add((subject||base)+" comparação");
+ if(/quem/.test(n))add((subject||base)+" quem é biografia");
+ if(/quando|data|ano/.test(n))add((subject||base)+" data ano");
+ if(/onde|localizacao/.test(n))add((subject||base)+" localização");
+ if(/ventilador|ventila[cç][aã]o/.test(n))add((subject||base)+" ventilador causas funcionamento");
  const official=/preco|valor|quanto custa|empresa|produto|servico|lei|governo|documento|manual|especificacao/.test(n);
- if(/preco|valor|quanto custa|custa/.test(n))qs.push(base+" preço atual Brasil");
- if(/noticia|hoje|agora|atual|recente|ultima|ultimo/.test(n))qs.push(base+" notícias recentes Brasil");
- if(/o que|oque|significa|definicao/.test(n))qs.push(base+" definição explicação");
- if(/como|funciona|passo a passo/.test(n))qs.push(base+" como funciona guia");
- if(/por que|porque|motivo|razao/.test(n))qs.push(base+" explicação evidências");
- if(/compar|melhor|versus|vs\b/.test(n))qs.push(base+" comparação especificações preço");
- if(official)qs.push(base+" site oficial");
- if(current)qs.push(base+" fonte atualizada");
- qs.push(base+" informações confiáveis");
+ if(official) add((subject||base)+" fonte oficial");
  return [...new Set(qs.filter(Boolean))].slice(0,7);
 }
 export function scoreSource(item,question){
@@ -55,12 +61,15 @@ export function scoreSource(item,question){
 }
 export function rankSources(items,question){
  const seen=new Set(),required=words(question).filter(x=>x.length>=4);
+ const core=required.slice(0,Math.min(5,required.length));
  return items.map(x=>({...x,_score:scoreSource(x,question)}))
  .filter(x=>{
   if(required.length){
    const text=normalize((x.title||"")+" "+(x.snippet||"")+" "+(x.content||""));
    const matches=required.filter(w=>text.includes(w)).length;
-   if(matches===0)return false;
+   const coreMatches=core.filter(w=>text.includes(w)).length;
+   // Uma fonte que só compartilha uma palavra genérica com a pergunta não é relevante.
+   if(matches===0 || (required.length>=3 && coreMatches<2))return false;
   }
   try{
    const u=new URL(x.url);
