@@ -127,4 +127,19 @@ export async function listActiveLearning(limit=50){
  }catch{return [];}
 }
 
+export async function approveActiveLearning(id){
+ const target=String(id||"");
+ if(!target)return null;
+ let items=await listActiveLearning(500);
+ const item=items.find(x=>x.id===target);
+ if(!item)return null;
+ item.status="approved";
+ item.approvedAt=new Date().toISOString();
+ await fs.writeFile(FILE,items.map(x=>JSON.stringify(x)).join("\n")+"\n","utf8");
+ const approvedFile=process.env.ISAAC_APPROVED_TRAINING_FILE||path.join(process.cwd(),"training","active-learning-approved.jsonl");
+ await fs.appendFile(approvedFile,JSON.stringify(item.training)+"\n","utf8");
+ log("LEARNING","Exemplo aprovado para próximo ciclo de treino",{learningId:target});
+ return item;
+}
+
 onError((error,meta)=>handleLoggedError(error,meta));
