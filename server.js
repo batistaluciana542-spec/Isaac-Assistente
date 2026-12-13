@@ -430,22 +430,59 @@ async function research(question){
  log("RESEARCH","Pesquisa finalizada",{used:Boolean(hyde),secondPass:Boolean(r.secondPass?.used),semanticTerms:semanticTerms.slice(0,10),queries:queries.slice(0,5)});
  return r;
 }
-function synthesizeResearch(question,r,tool){
- const lines=[];
+async function synthesizeResearch(question,r,tool){
  if(tool)return formatToolResult(tool);
  const top=(r.sources||[]).slice(0,8);
  const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>40);
  if(!usable.length)return "Pesquisei na web, mas não encontrei fontes acessíveis o bastante para montar uma resposta confiável.";
+
+ const evidence=usable.slice(0,6).map((s,i)=>{
+  const text=String(s.content||s.snippet||"").replace(/\s+/g," ").trim().slice(0,2600);
+  return "[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+text;
+ }).join("\\n\\n");
+
+ if(process.env.GROQ_API_KEY){
+  try{
+   const response=await withRetry(async()=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
+    try{
+     const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+      method:"POST",
+      headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
+      signal:controller.signal,
+      body:JSON.stringify({
+       model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+       temperature:0.1,
+       max_tokens:650,
+       messages:[
+        {role:"system",content:"Você é o sintetizador de pesquisa do Isaac. Responda SOMENTE em português do Brasil. Use apenas as evidências fornecidas pelas fontes. Não invente fatos, números, nomes, datas ou causas. Se as fontes discordarem, explique a divergência. Se não houver evidência suficiente para uma parte da pergunta, diga claramente que não foi possível confirmar. Priorize fontes oficiais e fontes diretamente relacionadas ao assunto. Responda de forma natural e útil, como uma conversa, sem despejar trechos das fontes. Não diga que você é uma IA. Não invente uma fonte. Ao final, inclua uma linha curta começando por 'Fontes consultadas:' com até 3 títulos das fontes realmente usadas."},
+        {role:"user",content:"PERGUNTA DO USUÁRIO:\n"+String(question||"")+"\n\nEVIDÊNCIAS DA PESQUISA:\n"+evidence}
+       ]
+      })
+     });
+     if(!res.ok)throw httpError("Falha na síntese da pesquisa",res.status,await res.text().catch(()=>""));
+     return res.json();
+    }finally{clearTimeout(timer);}
+   },{retries:1,timeout:14000,baseDelay:500});
+   const generated=String(response?.choices?.[0]?.message?.content||"").trim();
+   if(generated)return generated;
+  }catch(error){
+   logError(error,{route:"research-synthesis"});
+  }
+ }
+
+ // Fallback local caso o modelo de síntese esteja indisponível.
  const answerBits=usable.map(s=>{
   const txt=(s.content||s.snippet||"").replace(/\s+/g," ").trim();
   const sentences=txt.split(/(?<=[.!?])\s+/).filter(Boolean);
   const relevant=sentences.filter(sentence=>relevanceScore(sentence,question)>=1);
-  const chosen=(relevant.length?relevant:sentences).slice(0,2).join(" ").slice(0,600);
+  const chosen=(relevant.length?relevant:sentences).slice(0,2).join(" ").slice(0,700);
   return {title:String(s.title||"Fonte consultada").trim(),text:chosen};
  }).filter(x=>x.text);
  if(!answerBits.length)return "Pesquisei na web, mas as páginas encontradas não tinham texto suficiente para responder com segurança.";
  const uniqueTexts=[...new Map(answerBits.map(x=>[x.text,x])).values()].slice(0,3);
- lines.push(uniqueTexts.map(x=>x.text).join(" "));
+ const lines=[uniqueTexts.map(x=>x.text).join(" ")];
  const sourceNames=[...new Set(uniqueTexts.map(x=>x.title).filter(Boolean))].slice(0,3);
  if(sourceNames.length)lines.push("Fontes consultadas: "+sourceNames.join("; ")+".");
  if(r.secondPass?.used)lines.push("Fiz uma segunda busca focada para tentar encontrar informações mais úteis.");
@@ -634,13 +671,13 @@ async function handleChat(b, progress=()=>{}){
  } else {
   progress("raciocinando","Construindo a resposta com o conhecimento local");
  }
- let answer=memoryIntent?initialLocalAnswer:researchMode?synthesizeResearch(researchQuestion,r,null):initialLocalAnswer;
+ let answer=memoryIntent?initialLocalAnswer:researchMode?await synthesizeResearch(researchQuestion,r,null):initialLocalAnswer;
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
  if(!answer && !researchMode && !memoryIntent && !analysis.isQuestion){
   const statement=String(q||"").trim().replace(/\s+/g," ");
   answer=statement ? "Entendi. Você comentou: \""+statement.slice(0,500)+"\"." : "Entendi.";
  }
- if(!answer)answer=researchMode?synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
+ if(!answer)answer=researchMode?await synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
  answer=conciseAnswer(await forcePtBr(answer));
  if(memoryIntent&&conversationContext.length){
   const recalled=conversationContext.slice(0,8).map(x=>x.role+": "+x.content).join(" | ").slice(0,2200);
