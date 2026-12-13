@@ -572,6 +572,24 @@ http.createServer(async(req,res)=>{
     return json(res,status,{error:e?.code||"elevenlabs_error",details:e?.message||"Falha no serviço de voz."});
    }
   }
+  if(u.pathname==="/api/isaac/chat"&&req.method==="POST"){
+   const started=performance.now();
+   try{
+    const body=await readBody(req);
+    const message=String(body.message??body.question??"").trim();
+    if(!message)return json(res,400,{ok:false,error:"Informe a mensagem.",code:"message_required"});
+    const chatBody={...body,question:message,sessionId:String(body.sessionId||"external")};
+    chatBody._requestId=req.isaacRequestId;
+    recordInteraction({requestId:req.isaacRequestId,question:message,sessionId:chatBody.sessionId});
+    log("ISAAC_API","Integração externa recebida",{requestId:req.isaacRequestId,sessionId:chatBody.sessionId,question:message.slice(0,1000)});
+    const result=await handleChat(chatBody);
+    log("ISAAC_API","Integração externa concluída",{requestId:req.isaacRequestId,durationMs:Math.round((performance.now()-started)*100)/100,provider:result.provider,searched:result.searched});
+    return json(res,200,{ok:true,response:result.answer,sessionId:result.sessionId,engine:result.engine,searched:result.searched});
+   }catch(e){
+    logError(e,{requestId:req.isaacRequestId,route:"/api/isaac/chat",durationMs:Math.round((performance.now()-started)*100)/100});
+    throw e;
+   }
+  }
   if(u.pathname==="/api/chat"&&req.method==="POST"){
    const started=performance.now();
    try{
