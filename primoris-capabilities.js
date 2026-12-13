@@ -346,6 +346,15 @@ export async function saveProactiveNotification(notification){
   return item;
 }
 
+export async function recentNotes(limit=30){
+  const db=await getDB();
+  return db.notes.slice(-Math.max(1,Number(limit)||30)).map(x=>({
+    id:x.id,
+    text:String(x.text||""),
+    createdAt:x.createdAt||null
+  }));
+}
+
 export async function checkUpcomingEvents({now=new Date(),windowMinutes=60}={}){
   const db=await getDB();
   const current=now instanceof Date?now:new Date(now);
