@@ -41,3 +41,7 @@ export async function understandWithLlama(input, context=""){
   }catch{return null}
   finally{clearTimeout(timer)}
 }
+
+export async function summarizeWithLlama(input, context=""){
+  return understandWithLlama(input, context);
+}
