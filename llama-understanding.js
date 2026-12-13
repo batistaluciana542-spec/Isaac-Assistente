@@ -9,7 +9,8 @@ const SYSTEM = [
   "Retorne SOMENTE JSON válido, sem markdown.",
   "Campos: intent, title, amount, date, time, query.",
   "Intents: CRIAR_TAREFA, LISTAR_TAREFAS, CONCLUIR_TAREFA, CRIAR_EVENTO, LISTAR_EVENTOS, CRIAR_LEMBRETE, LISTAR_LEMBRETES, CRIAR_ESTUDO, CRIAR_OPORTUNIDADE, CRIAR_NOTA, REGISTRAR_ENTRADA, REGISTRAR_GASTO, REGISTRAR_DIVIDA, CONSULTAR_SALDO, LISTAR_FINANCAS, PESQUISAR_WEB, CONVERSA.",
-  "Se faltar informação necessária, preserve o que existe e não invente."
+  "Se faltar informação necessária, preserve o que existe e não invente.",
+  "As respostas do Isaac devem ser curtas, diretas e sem introduções longas. Foque apenas no essencial."
 ].join("\n");
 
 function extractJson(text){
