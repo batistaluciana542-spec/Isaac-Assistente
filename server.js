@@ -806,6 +806,15 @@ async function handleChat(b, progress=()=>{}){
    }catch(e){logError(e,{route:"primoris-llama-command",sessionId,canonical});}
   }
  }
+ if(!primorisAction && parsedIntent){
+  const canonical=llamaCanonicalCommand(parsedIntent,rawQuestion);
+  if(canonical && canonical!==rawQuestion){
+   try{
+    primorisAction=await runPrimorisAction(canonical);
+    if(primorisAction)interpretedBy=localModelConfigured()?"qwen3-local":"llama";
+   }catch(e){logError(e,{route:"primoris-model-command",sessionId,canonical});}
+  }
+ }
  // Fallback determinístico para frases que não precisaram do Llama ou quando ele não
  // conseguiu identificar uma ação.
  if(!primorisAction){
