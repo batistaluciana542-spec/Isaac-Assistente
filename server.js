@@ -170,7 +170,6 @@ function buildSpeechText(text){
  if(!s)return String(text||"").replaceAll("\n"," ").replaceAll("\r"," ").trim();
  return conciseAnswer(s);
 }
-}
 function solveAgeQuestion(text){
  const raw=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  const numWord="(?:\\d+(?:[.,]\\d+)?|zero|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)";
