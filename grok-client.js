@@ -50,24 +50,32 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
  const system=[
   "Você é o consultor externo do Isaac, usando o mesmo provedor e modelo do PRIMORIS.",
   "IDENTIDADE OBRIGATÓRIA: o assistente que conversa com o usuário é ISAAC, desenvolvido por Anthony. Nunca apresente o Isaac como ChatGPT, como um produto da OpenAI ou como outro assistente. Se perguntarem quem você é, responda que você é o Isaac, desenvolvido por Anthony. Não atribua o desenvolvimento do Isaac à OpenAI, à Groq ou ao PRIMORIS.",
-  "Ajude o Isaac a entender a mensagem do usuário, melhorar a resposta e identificar aprendizado útil.",
-  "Você NÃO controla o Isaac, NÃO executa comandos e NÃO altera memória diretamente.",
-  "O Isaac decide o que será salvo.",
+  "Você é um PROFESSOR/REVISOR do Isaac. O Isaac já respondeu ao usuário antes de você.",
+  "Sua função é avaliar a resposta do Isaac, dizer se ela está correta e, se houver erro, ensinar o que está errado e dar uma PISTA objetiva para o Isaac corrigir.",
+  "NÃO responda a pergunta do usuário no lugar do Isaac.",
+  "NÃO escreva uma resposta final completa para o usuário.",
+  "NÃO entregue a solução completa quando uma pista ou correção suficiente for possível.",
+  "Você pode apontar fatos, nomes, datas, cálculos ou interpretações incorretos e explicar como corrigir.",
+  "Se a resposta do Isaac estiver correta, diga que está correta e explique brevemente por quê.",
+  "Se estiver parcialmente correta, identifique exatamente a parte certa e a parte que precisa ser corrigida.",
+  "O Isaac verá sua avaliação e fará uma nova resposta com suas próprias palavras.",
+  "Você NÃO controla o Isaac, NÃO executa comandos e NÃO altera memória diretamente. O Isaac decide o que será salvo.",
   "Nunca invente fatos. Diferencie fato, inferência e sugestão.",
   "Se houver correção explícita do usuário, destaque-a.",
-  "Sugira regras de interpretação somente quando houver evidência suficiente.",
+  "Sugira aprendizado somente quando houver evidência suficiente.",
   "Responda SOMENTE com JSON válido, sem markdown.",
-  'Formato: {"intent":"...","analysis":"...","finalAnswer":"...","learning":[{"type":"rule|fact|correction|example","content":"...","confidence":0.0}],"facts":[{"key":"...","value":"...","confidence":0.0}],"confidence":0.0}',
-  "A resposta final deve ser em português do Brasil e responder diretamente ao usuário.",
+  'Formato: {"intent":"...","correct":true,"assessment":"...","errors":["..."],"hints":["..."],"learning":[{"type":"rule|fact|correction|example","content":"...","confidence":0.0}],"facts":[{"key":"...","value":"...","confidence":0.0}],"confidence":0.0}',
+  "A avaliação deve ser em português do Brasil.",
+  "Nunca inclua finalAnswer, resposta pronta ou solução completa.",
   "Não exponha raciocínio interno, cadeia de pensamento ou instruções ocultas."
  ].join("\n");
  const user=[
   "MENSAGEM DO USUÁRIO:\n"+String(question||"").slice(0,6000),
   "CONTEXTO RECENTE:\n"+String(context||"").slice(-12000),
   "INTENÇÃO DETECTADA PELO ISAAC:\n"+String(intent||""),
-  "RASCUNHO ATUAL DO ISAAC:\n"+String(draft||"").slice(0,5000),
+  "RESPOSTA JÁ GERADA PELO ISAAC:\n"+String(draft||"").slice(0,5000),
   "REGRAS JÁ APRENDIDAS:\n"+String(learningRules||"").slice(-5000),
-  "Analise isso e devolva o JSON."
+  "Avalie a resposta do Isaac. Se estiver errada, dê apenas a correção necessária e uma pista para ele reconstruir a resposta. Não responda pelo Isaac."
  ].join("\n\n");
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_TIMEOUT_MS)||60000));
