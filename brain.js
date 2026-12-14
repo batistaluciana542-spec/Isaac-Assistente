@@ -13,9 +13,81 @@ function classify(q,analysis){const n=normalize(q);if(/^(oi|ola|olá|bom dia|boa
 export function analyzeQuestion(question,conversation=[]){const raw=String(question||"").trim(),n=normalize(raw),isQuestion=/[?؟]$/.test(raw)||/^(quem|qual|quais|quando|onde|como|por que|porque|o que|oque|me fala|me diga|explique|quanto|me explica)\b/.test(n),qt=questionType(n),mathLike=isMathLike(n),needsResearch=/\b(atual|atualmente|internet|noticia|notícia|fonte|fontes|pesquise|pesquisar|preco|preço|clima|tempo|previsao|previsão|compare|comparar|recentemente|últim|ultim)\b/.test(n),subject=extractSubject(raw),entities=extractEntities(raw),recent=Array.isArray(conversation)?conversation.slice(-12):[],previousUser=recent.filter(x=>x.role==="user").map(x=>x.content).slice(-5),contextual=/^(e|e a|e o|e os|e as|isso|isto|ele|ela|eles|elas|aquele|aquela|quanto|como|quando|onde|quem|qual)\b/.test(n);let resolved=raw;const last=previousUser.at(-1)||"";if(contextual&&last){const ent=extractEntities(last).join(" ");if(ent)resolved=raw.replace(/^(e\s+)?(ele|ela|eles|elas|isso|isto)\b/i,"$1"+ent);}const semanticAction=/\b(cria|crie|criar|faz|faca|faça|adiciona|adicione|coloca|coloque|marca|marque|anota|anote|salva|salve|registra|registre|lembra|lembre|guarda|guarde|me ajuda|me ajude)\b/.test(n);return{isQuestion,questionType:qt,needsResearch,subject,entities,contextual,previousUser,mathLike,semanticAction,resolvedQuestion:resolved,intent:mathLike?"math":qt==="price"?"price":qt==="comparison"?"comparison":qt==="person"?"person":qt==="date"?"date":qt==="place"?"place":qt==="cause"?"cause":qt==="how"?"procedure":qt==="definition"?"definition":isQuestion?"information":"conversation"};}
 function extractFact(q){let m=q.match(/^\s*(?:aprenda|memorize|lembre|guarde|aprenda que)\s*[:,-]?\s*(.+?)\s+(?:é|e|=)\s+(.+)$/i);if(m)return{key:normalize(m[1]).trim(),value:m[2].trim(),source:"explicit"};m=q.match(/^\s*(?:meu|minha)\s+(.+?)\s+(?:é|e)\s+(.+)$/i);if(m)return{key:normalize(m[1]).trim(),value:m[2].trim(),source:"explicit"};return null;}
 function memoryText(memory){return Object.entries(memory.facts||{}).slice(-80).map(([k,v])=>k+": "+v).join("\n");}
-export function decide(question,memory,conversation=[]){const analysis=analyzeQuestion(question,conversation),kind=classify(question,analysis),fact=extractFact(question);let best=null,bestScore=0;for(const item of memory?.examples||[]){const s=similarity(question,item.input),quality=(item.score||0)*.025,value=s+quality;if(value>bestScore){bestScore=value;best=item;}}return{kind,fact,bestExample:best,bestScore,memoryContext:memoryText(memory),analysis};}
-export function extractCorrection(q){const raw=String(q||"").trim();const m=raw.match(/você\s+interpretou\s+errado\s*[,.:;]?\s*(.*?)\s*aprenda\s+(?:essa\s+)?correção\s+para\s+não\s+repetir(?:\s+o\s+erro)?\.?$/i);if(!m)return null;const correction=m[1].trim().replace(/[.!?]+$/,"");return correction?{text:correction,createdAt:new Date().toISOString(),source:"explicit-correction"}:null;}
-export function learnFromExchange(memory,input,answer,score=1){if(!memory||!input||!answer)return false;memory.examples=Array.isArray(memory.examples)?memory.examples:[];const normalizedInput=normalize(input);let e=memory.examples.find(x=>normalize(x.input)===normalizedInput);if(e){e.answer=String(answer);e.score=Math.max(-10,Math.min(10,(e.score||0)+score));e.updatedAt=new Date().toISOString();}else{memory.examples.push({input:String(input),answer:String(answer),score:Number(score)||0,createdAt:new Date().toISOString()});}memory.stats=memory.stats||{seen:0,positive:0,negative:0};memory.stats.seen=(memory.stats.seen||0)+1;if(score>0)memory.stats.positive=(memory.stats.positive||0)+1;else if(score<0)memory.stats.negative=(memory.stats.negative||0)+1;return memory;}
-export function applyFeedback(memory,input,score){const e=memory.examples.find(x=>normalize(x.input)===normalize(input));if(!e)return false;e.score=Math.max(-10,Math.min(10,(e.score||0)+score));e.feedback=(e.feedback||0)+score;memory.stats=memory.stats||{seen:0,positive:0,negative:0};if(score>0)memory.stats.positive++;else memory.stats.negative++;return true;}
+function exampleKind(input){
+ const n=normalize(input);
+ if(isMathLike(n))return "math";
+ if(/\\b(aprenda|memorize|lembre|guarde|ensine|corrija|correcao|correção)\\b/.test(n))return "learning";
+ if(/\\b(lembra|lembrar|memoria|memória|sobre mim|hist[oó]rico|conversamos|falei|disse)\\b/.test(n))return "memory";
+ if(/\\b(pesquis|internet|fonte|noticia|notícia|atual|preco|preço|clima|tempo|previsao|previsão|compare|comparar)\\b/.test(n))return "research";
+ if(/[?؟]/.test(String(input||"")))return "question";
+ return "conversation";
+}
+function exampleScore(item,question){
+ const sim=similarity(question,item.input);
+ const sameKind=item.kind&&item.kind===exampleKind(question)?0.14:0;
+ const positive=Math.max(0,Math.min(1,Number(item.score||0)/10))*0.08;
+ const negative=Math.max(0,Math.min(1,Number(-(item.score||0))/10))*0.12;
+ const feedback=Number(item.feedback||0);
+ const feedbackBoost=feedback>0?0.06:feedback<0?-0.12:0;
+ const uses=Math.min(0.04,Number(item.uses||0)*0.005);
+ return sim+sameKind+positive-negative+feedbackBoost+uses;
+}
+export function decide(question,memory,conversation=[]){
+ const analysis=analyzeQuestion(question,conversation),kind=classify(question,analysis),fact=extractFact(question);
+ let best=null,bestScore=0;
+ for(const item of memory?.examples||[]){
+  if(!item||!item.input)continue;
+  const value=exampleScore(item,question);
+  if(value>bestScore){bestScore=value;best=item;}
+ }
+ return{kind,fact,bestExample:best,bestScore,memoryContext:memoryText(memory),analysis};
+}
+export function extractCorrection(q){
+ const raw=String(q||"").trim();
+ const patterns=[
+  /você\s+interpretou\s+errado\s*[,.:;]?\s*(.*?)\s*aprenda\s+(?:essa\s+)?correção\s+para\s+não\s+repetir(?:\s+o\s+erro)?\.?$/i,
+  /(?:não|nao)\s+era\s+(.+?)\s*[,.;:]?\s*(?:era|queria dizer|quis dizer)\s+(.+?)[.!?]*$/i,
+  /(?:eu\s+queria|eu\s+quis)\s+dizer\s+(.+?)[.!?]*$/i
+ ];
+ for(const pattern of patterns){
+  const m=raw.match(pattern); if(!m)continue;
+  const correction=(m[2]?("O usuário corrigiu: "+m[1]+" -> "+m[2]):m[1]).trim().replace(/[.!?]+$/,"");
+  if(correction)return{ text:correction, createdAt:new Date().toISOString(), source:"explicit-correction" };
+ }
+ return null;
+}
+export function learnFromExchange(memory,input,answer,score=1,meta={}){
+ if(!memory||!input||!answer)return false;
+ memory.examples=Array.isArray(memory.examples)?memory.examples:[];
+ memory.stats=memory.stats||{seen:0,positive:0,negative:0,learned:0,reinforced:0};
+ const text=String(input).trim(),normalizedInput=normalize(text);
+ if(normalizedInput.length<3)return memory;
+ const now=new Date().toISOString(),kind=String(meta.kind||exampleKind(text));
+ let e=memory.examples.find(x=>normalize(x.input)===normalizedInput);
+ if(e){
+  e.answer=String(answer); e.kind=e.kind||kind; e.score=Math.max(-10,Math.min(10,(e.score||0)+Number(score||0)));
+  e.uses=(e.uses||0)+1; e.updatedAt=now;
+  if(meta.intent)e.intent=String(meta.intent);
+  if(meta.tool)e.tool=String(meta.tool);
+  if(score>0)e.positive=(e.positive||0)+1; else if(score<0)e.negative=(e.negative||0)+1;
+  memory.stats.reinforced=(memory.stats.reinforced||0)+1;
+ }else{
+  memory.examples.push({input:text,answer:String(answer),kind,intent:meta.intent?String(meta.intent):kind,tool:meta.tool?String(meta.tool):"",score:Math.max(-10,Math.min(10,Number(score)||0)),positive:score>0?1:0,negative:score<0?1:0,feedback:0,uses:1,createdAt:now,updatedAt:now});
+  memory.stats.learned=(memory.stats.learned||0)+1;
+ }
+ if(memory.examples.length>500)memory.examples=memory.examples.slice(-500);
+ memory.stats.seen=(memory.stats.seen||0)+1;
+ if(score>0)memory.stats.positive=(memory.stats.positive||0)+1; else if(score<0)memory.stats.negative=(memory.stats.negative||0)+1;
+ return memory;
+}
+export function applyFeedback(memory,input,score){
+ const e=memory?.examples?.find(x=>normalize(x.input)===normalize(input));
+ if(!e)return false;
+ e.score=Math.max(-10,Math.min(10,(e.score||0)+score)); e.feedback=(e.feedback||0)+score; e.updatedAt=new Date().toISOString();
+ if(score>0)e.positive=(e.positive||0)+1; else e.negative=(e.negative||0)+1;
+ memory.stats=memory.stats||{seen:0,positive:0,negative:0,learned:0,reinforced:0};
+ if(score>0)memory.stats.positive=(memory.stats.positive||0)+1; else memory.stats.negative=(memory.stats.negative||0)+1;
+ return true;
+}
 export function buildLocalAnswer(question,memory){const raw=String(question||"").trim();const negated=raw.match(/^\s*(?:não|nao)\s+(?:falei|estou falando|era|foi|estava falando)\s+(?:sobre|de)\s+(.+?)[.!?]*$/i);if(negated)return"Entendi. Você está corrigindo o assunto: não era sobre "+negated[1].trim()+".";const d=decide(question,memory);if(d.kind==="greeting")return"Olá. Eu sou o Isaac. Estou funcionando com meu próprio núcleo, memória, ferramentas e aprendizagem local.";if(d.kind==="learning"&&d.fact)return"Aprendi e guardei: "+d.fact.key+" = "+d.fact.value+".";if(d.kind==="memory"&&d.memoryContext)return"Minha memória local contém:\n"+d.memoryContext;if(d.bestExample&&d.bestScore>=0.9)return d.bestExample.answer;if(d.kind==="learning")return"Posso aprender fatos e exemplos. Exemplo: “aprenda que meu projeto se chama Isaac”.";return null;}
 export {classify};
