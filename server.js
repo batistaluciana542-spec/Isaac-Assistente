@@ -170,7 +170,6 @@ function buildSpeechText(text){
  if(!s)return String(text||"").replaceAll("\n"," ").replaceAll("\r"," ").trim();
  return conciseAnswer(s);
 }
- return total+current;
 }
 function solveAgeQuestion(text){
  const raw=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
