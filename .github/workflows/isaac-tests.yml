@@ -35,9 +35,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Executar testador do Isaac
+      - name: Executar teste básico do Isaac
         env:
           ISAAC_TEST_BASE_URL: ${{ vars.ISAAC_TEST_BASE_URL }}
           ISAAC_TEST_API_KEY: ${{ secrets.ISAAC_TEST_API_KEY }}
           ISAAC_TEST_TIMEOUT_MS: "120000"
         run: node tests/site-tester.mjs
+
+      - name: Executar teste completo do Isaac
+        env:
+          ISAAC_TEST_BASE_URL: ${{ vars.ISAAC_TEST_BASE_URL }}
+          ISAAC_TEST_API_KEY: ${{ secrets.ISAAC_TEST_API_KEY }}
+          ISAAC_TEST_TIMEOUT_MS: "120000"
+          ISAAC_TEST_VOICE: "false"
+        run: node tests/site-full-tester.mjs
