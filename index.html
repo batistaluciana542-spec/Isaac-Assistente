@@ -1388,7 +1388,16 @@
    const data=await r.json();
    const stamp=x=>new Date(x.time||x.at||x.createdAt||Date.now()).toLocaleTimeString('pt-BR');
    const pack=(x,tag)=>({time:stamp(x),type:tag||x.type||'INFO',text:String(x.message||x.event||'')+' '+Object.entries(x).filter(([k])=>!['id','time','at','createdAt','type','event','message'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ')});
-   const serverEntries=(data.logs||[]).map(x=>pack(x));
+   const serverLogs=Array.isArray(data.logs)?data.logs:[];
+   const grokLogs=serverLogs.filter(x=>String(x.type||'').toUpperCase()==='GROK');
+   const serverEntries=serverLogs.map(x=>{
+    const tag=String(x.type||'').toUpperCase()==='GROK'?'GROQ':undefined;
+    const base=pack(x,tag);
+    if(String(x.message||'').toLowerCase().includes('pergunta enviada ao grok'))base.text='PERGUNTA → GROQ | '+base.text;
+    else if(String(x.message||'').toLowerCase().includes('resposta recebida do grok'))base.text='RESPOSTA ← GROQ | '+base.text;
+    else if(String(x.message||'').toLowerCase().includes('não retornou uma resposta válida'))base.text='GROQ | '+base.text;
+    return base;
+   });
    const telemetry=(data.telemetry||[]).map(x=>pack(x,'AGENTE'));
    const learning=(data.learning||[]).map(x=>({time:stamp(x),type:'APRENDIZADO',text:'ID: '+String(x.id||'')+' | status: '+String(x.status||'')+' | pergunta: '+String(x.question||'')+' | erro: '+String(x.error?.message||'')}));
    const resources=[];
@@ -1397,7 +1406,10 @@
    if(data.conversation)resources.push({time:new Date().toLocaleTimeString('pt-BR'),type:'CONVERSA',text:JSON.stringify(data.conversation)});
    if(data.primoris)resources.push({time:new Date().toLocaleTimeString('pt-BR'),type:'PRIMORIS',text:JSON.stringify(data.primoris)});
    const local=entries.filter(x=>x.local);
-   entries=[...serverEntries,...telemetry,...learning,...resources,...local].slice(-800);
+   const groqNotice=grokLogs.length?[
+    {time:new Date().toLocaleTimeString('pt-BR'),type:'GROQ',text:'Consultas do Groq carregadas: '+grokLogs.length+' registros.'}
+   ]:[];
+   entries=[...serverEntries,...telemetry,...learning,...resources,...groqNotice,...local].slice(-800);
    render();
   }catch(_){ }
  }
