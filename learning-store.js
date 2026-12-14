@@ -28,12 +28,33 @@ async function supabaseInsert(table,row){
   const response=await fetch(supabaseBase()+"/rest/v1/"+table,{
    method:"POST",
    headers:{apikey:supabaseKey(),Authorization:"Bearer "+supabaseKey(),"Content-Type":"application/json","Prefer":"return=minimal"},
-   body:JSON.stringify(row)
+   body:JSON.stringify(row),
+   signal:AbortSignal.timeout(10000)
   });
   return response.ok;
  }catch{return false;}
 }
-export function persistenceInfo(){return{local:localEnabled(),supabase:supabaseConfigured(),localFile:LOCAL_FILE};}
+async function fetchSupabaseTable(table,limit){
+ if(!supabaseConfigured())return null;
+ try{
+  const url=supabaseBase()+"/rest/v1/"+table+"?select=*&order=created_at.desc&limit="+encodeURIComponent(Math.max(1,Number(limit)||1000));
+  const response=await fetch(url,{headers:{apikey:supabaseKey(),Authorization:"Bearer "+supabaseKey()},signal:AbortSignal.timeout(10000)});
+  if(!response.ok)return null;
+  const rows=await response.json();
+  return Array.isArray(rows)?rows:[];
+ }catch{return null;}
+}
+function mergeRows(localRows,remoteRows,keyFields){
+ const all=[...(Array.isArray(localRows)?localRows:[]),...(Array.isArray(remoteRows)?remoteRows:[])];
+ const seen=new Set();
+ return all.filter(row=>{
+  const key=keyFields.map(k=>String(row?.[k]??"")).join("|");
+  if(seen.has(key))return false;
+  seen.add(key);
+  return true;
+ });
+}
+export function persistenceInfo(){return{local:localEnabled(),supabase:supabaseConfigured(),localFile:LOCAL_FILE,storage:"local + supabase",exportMergesSources:true};}
 export async function exportPersistenceData({limitConversations=10000,limitLearning=5000}={}){ 
  const out={exportedAt:new Date().toISOString(),source:{local:localEnabled(),supabase:supabaseConfigured()},conversations:[],learning:[]};
  try{
@@ -42,19 +63,12 @@ export async function exportPersistenceData({limitConversations=10000,limitLearn
   out.learning=Array.isArray(raw?.learning)?raw.learning.slice(-Math.max(1,Number(limitLearning)||5000)):[];
  }catch{}
  if(supabaseConfigured()){
-  const fetchTable=async(table,limit)=>{
-   try{
-    const url=supabaseBase()+"/rest/v1/"+table+"?select=*&order=created_at.desc&limit="+encodeURIComponent(Math.max(1,Number(limit)||1000));
-    const response=await fetch(url,{headers:{apikey:supabaseKey(),Authorization:"Bearer "+supabaseKey()}});
-    if(!response.ok)return null;
-    const rows=await response.json();
-    return Array.isArray(rows)?rows:[];
-   }catch{return null;}
-  };
-  const remoteConversations=await fetchTable("isaac_conversations",limitConversations);
-  const remoteLearning=await fetchTable("isaac_learning",limitLearning);
-  if(remoteConversations)out.conversations=remoteConversations;
-  if(remoteLearning)out.learning=remoteLearning;
+  const [remoteConversations,remoteLearning]=await Promise.all([
+   fetchSupabaseTable("isaac_conversations",limitConversations),
+   fetchSupabaseTable("isaac_learning",limitLearning)
+  ]);
+  if(remoteConversations)out.conversations=mergeRows(out.conversations,remoteConversations,["session_id","role","source","content","created_at"]).slice(-Math.max(1,Number(limitConversations)||10000));
+  if(remoteLearning)out.learning=mergeRows(out.learning,remoteLearning,["session_id","learning_type","source","content","created_at"]).slice(-Math.max(1,Number(limitLearning)||5000));
  }
  out.counts={conversations:out.conversations.length,learning:out.learning.length,total:out.conversations.length+out.learning.length};
  return out;
