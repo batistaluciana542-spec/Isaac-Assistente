@@ -3,7 +3,16 @@ function baseUrl(){
   return String(process.env.ISAAC_LOCAL_MODEL_URL||process.env.OLLAMA_HOST||DEFAULT_BASE).trim().replace(/\/$/,"");
 }
 function modelName(){
-  return String(process.env.ISAAC_LOCAL_MODEL||"qwen3.5:9b").trim();
+  return String(process.env.ISAAC_LOCAL_MODEL||"qwen3:8b").trim();
+}
+function reasoningEnabled(){
+  return String(process.env.ISAAC_REASONING_MODE||"true").toLowerCase() !== "false";
+}
+function cleanReasoningOutput(text){
+  const raw=String(text||"").trim();
+  if(!raw)return "";
+  const withoutThink=raw.replace(/<think>[\\s\\S]*?<\\/think>/gi,"").trim();
+  return withoutThink.replace(/^<think>[\\s\\S]*?<\\/think>/i,"").trim();
 }
 export function localModelConfigured(){
   return String(process.env.ISAAC_LOCAL_MODEL_ENABLED||"").toLowerCase()==="true" ||
@@ -21,14 +30,17 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
       signal:controller.signal,
       body:JSON.stringify({
         model:modelName(),
-        messages:Array.isArray(messages)?messages:[],
+        messages:[
+          ...(reasoningEnabled() ? [{role:"system",content:"Use reasoning internally before answering. Do not expose chain-of-thought, hidden analysis or <think> blocks. Return only the final answer in Portuguese do Brasil."}] : []),
+          ...(Array.isArray(messages)?messages:[])
+        ],
         stream:false,
         options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}
       })
     });
     if(!response.ok) return null;
     const data=await response.json();
-    const text=String(data?.message?.content||"").trim();
+    const text=cleanReasoningOutput(data?.message?.content);
     return text||null;
   }catch{
     return null;
