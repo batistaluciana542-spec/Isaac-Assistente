@@ -527,11 +527,20 @@ async function research(question){
  const semanticTerms=hyde?extractMainTerms(hyde).slice(0,14):[];
  const baseQueries=buildQueries(question);
  const semanticQuery=semanticTerms.join(" ").trim();
+ const exactQuery=String(question||"").trim();
+ const temporalQueries=profile.currentFuture?[
+  exactQuery+" 2026 2027 2028 planos atuais futuros",
+  exactQuery+" próximas ações 2026 2027 2028 fonte oficial"
+ ]:[];
+ const officialQueries=profile.officialDomains.map(domain=>exactQuery+" site:"+domain);
  const queries=[...new Set([
+  exactQuery,
   ...baseQueries,
+  ...temporalQueries,
+  ...officialQueries,
   semanticQuery?(buildSearchQuery(question)+" "+semanticQuery).trim():"",
   semanticQuery
- ].filter(Boolean))].slice(0,6);
+ ].filter(Boolean))].slice(0,8);
 
  const batches=await Promise.allSettled(queries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
