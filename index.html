@@ -43,6 +43,25 @@
 #isaacMonitorHead{position:sticky;top:0;background:#05070b;border-bottom:1px solid rgba(100,220,255,.22);padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
 #isaacMonitorTitle{font-size:15px;letter-spacing:2px;color:#9beaff}
 #isaacMonitorClose{border:1px solid rgba(150,220,255,.3);background:#080c12;color:#fff;border-radius:8px;padding:7px 11px}
+#isaacWritingModeButton{border:1px solid rgba(90,225,255,.55);background:linear-gradient(135deg,rgba(35,170,255,.22),rgba(120,65,255,.18));color:#dffbff;border-radius:12px;padding:9px 13px;margin-right:6px;font:700 11px Arial,sans-serif;letter-spacing:1px;box-shadow:0 0 18px rgba(40,190,255,.18),inset 0 0 12px rgba(100,190,255,.06);cursor:pointer;transition:.2s ease}
+#isaacWritingModeButton:active{transform:scale(.97)}
+#isaacWritingModeButton:focus{outline:2px solid rgba(155,234,255,.55);outline-offset:2px}
+#isaacWritingModePanel{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.985);color:#dff9ff;font-family:Arial,sans-serif;display:none;overflow:hidden}
+#isaacWritingModePanel.open{display:flex;flex-direction:column}
+#isaacWritingHead{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid rgba(100,220,255,.22);background:#05070b}
+#isaacWritingModeTitle{font-size:15px;letter-spacing:2px;color:#9beaff}
+#isaacWritingModeClose{border:1px solid rgba(150,220,255,.3);background:#080c12;color:#fff;border-radius:9px;padding:8px 11px;font:700 11px Arial,sans-serif}
+#isaacWritingConversation{flex:1 1 auto;overflow:auto;padding:16px 14px 100px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
+.isaac-writing-msg{max-width:min(88vw,700px);padding:11px 13px;border-radius:15px;line-height:1.45;font-size:14px;white-space:pre-wrap;word-break:break-word}
+.isaac-writing-user{align-self:flex-end;background:rgba(45,175,255,.14);border:1px solid rgba(80,210,255,.22);color:#e8fbff}
+.isaac-writing-isaac{align-self:flex-start;background:rgba(255,255,255,.045);border:1px solid rgba(150,220,255,.13);color:#d9e9ef}
+.isaac-writing-status{align-self:flex-start;color:#83b4c4;font-size:11px;letter-spacing:1px;padding:4px 2px}
+#isaacWritingComposerBar{position:absolute;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;background:linear-gradient(transparent,#03070c 28%)}
+#isaacWritingComposer{flex:1;min-width:0;height:48px;border:1px solid rgba(95,220,255,.38);border-radius:24px;background:rgba(3,8,18,.96);color:#e9fbff;padding:0 16px;outline:none;font:500 15px Arial,sans-serif;pointer-events:auto;touch-action:auto;-webkit-user-select:text;user-select:text}
+#isaacWritingComposer:focus{border-color:rgba(95,220,255,.72);box-shadow:0 0 20px rgba(40,180,255,.14)}
+#isaacWritingSend{width:48px;height:48px;border:1px solid rgba(95,220,255,.42);border-radius:50%;background:linear-gradient(135deg,rgba(55,190,255,.25),rgba(105,80,255,.22));color:#c9f7ff;font-size:20px;font-weight:700;box-shadow:0 0 18px rgba(40,180,255,.16)}
+#isaacWritingSend:disabled{opacity:.45}
+
 #isaacMonitorBottom{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}#isaacMonitorCopy{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}#isaacMonitorClear{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}
 #isaacMonitorSummary{padding:12px 16px;font-size:12px;color:#9daeb8;border-bottom:1px solid rgba(255,255,255,.06)}
 #isaacMonitorLog{padding:10px 14px 30px}
@@ -58,9 +77,14 @@
 </style></head>
 <body><button id="isaacHiddenMonitorButton" aria-label="Abrir monitor">LOGS</button>
 <div id="isaacMonitorPanel">
- <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
+ <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacWritingModeButton">✎ ESCREVER</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
  <div id="isaacMonitorSummary">Monitor de atividade. Exibe ações, estados, pesquisas, fontes, respostas e erros registrados. O raciocínio interno privado da IA não é exibido.</div>
  <div id="isaacMonitorLog"></div>
+</div>
+<div id="isaacWritingModePanel" aria-hidden="true">
+ <div id="isaacWritingHead"><div id="isaacWritingModeTitle">ISAAC // CONVERSA POR ESCRITA</div><button id="isaacWritingModeClose">FECHAR</button></div>
+ <div id="isaacWritingConversation"></div>
+ <div id="isaacWritingComposerBar"><input id="isaacWritingComposer" type="text" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" placeholder="Escreva para o Isaac..."><button id="isaacWritingSend" aria-label="Enviar mensagem">➤</button></div>
 </div>
     <canvas id="energyCanvas"></canvas>
     <div id="isaacActivity" style="position:fixed;left:50%;top:calc(50% + 150px);transform:translateX(-50%);width:min(88vw,520px);text-align:center;color:#8feaff;font:600 13px Arial,sans-serif;letter-spacing:1.8px;text-shadow:0 0 10px rgba(70,210,255,.65);pointer-events:none;z-index:10;opacity:.9;">PRONTO</div>
@@ -964,6 +988,7 @@
             localStorage.setItem('isaac-session-id',voiceSessionId);
             function cleanVoiceText(text){return String(text||'').replace(/[*_#]/g,'').replaceAll('`','').replace(/\s+/g,' ').trim();}
             function speakVoice(text){
+ if(window.isaacWritingModeActive)return;
  const phrase=cleanVoiceText(text);
  if(!phrase)return;
  const run=++voiceRunId;
@@ -1076,7 +1101,9 @@
 }
             window.isaacSpeakVoice=speakVoice;
             function stopVoice(){voiceRunId++;voiceListening=false;stopMicrophoneMonitor();if(recognition){try{recognition.stop()}catch(_){}}if(voiceAbortController){try{voiceAbortController.abort()}catch(_){ }voiceAbortController=null}if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}if('speechSynthesis'in window)speechSynthesis.cancel();voiceBusy=false;const a=document.getElementById('isaacActivity');if(a)a.textContent='PRONTO'}
+            window.isaacStopVoice=stopVoice;
             async function startVoice(){
+                if(window.isaacWritingModeActive)return;
                 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
                 if(!SR){speakVoice('O reconhecimento de voz não está disponível neste navegador.');return}
                 if(voiceBusy||voiceListening){stopVoice();return}
@@ -1419,7 +1446,121 @@
  });
  input.addEventListener('focus',function(){input.classList.add('open')});
 })();
-</script><script id="isaacProactiveClient">
+</script><script id="isaacWritingModeClient">
+(function(){
+ const panel=document.getElementById('isaacWritingModePanel');
+ const openButton=document.getElementById('isaacWritingModeButton');
+ const closeButton=document.getElementById('isaacWritingModeClose');
+ const composer=document.getElementById('isaacWritingComposer');
+ const sendButton=document.getElementById('isaacWritingSend');
+ const conversation=document.getElementById('isaacWritingConversation');
+ if(!panel||!openButton||!closeButton||!composer||!sendButton||!conversation)return;
+ let busy=false;
+ const sessionKey='isaac-session-id';
+ const sessionId=localStorage.getItem(sessionKey)||crypto.randomUUID();
+ localStorage.setItem(sessionKey,sessionId);
+
+ function addMessage(role,text){
+  const el=document.createElement('div');
+  el.className='isaac-writing-msg '+(role==='user'?'isaac-writing-user':'isaac-writing-isaac');
+  el.textContent=String(text||'');
+  conversation.appendChild(el);
+  conversation.scrollTop=conversation.scrollHeight;
+  return el;
+ }
+ function addStatus(text){
+  const el=document.createElement('div');
+  el.className='isaac-writing-status';
+  el.textContent=String(text||'');
+  conversation.appendChild(el);
+  conversation.scrollTop=conversation.scrollHeight;
+  return el;
+ }
+ function setOpen(open){
+  window.isaacWritingModeActive=!!open;
+  if(open){
+   if(window.isaacStopVoice)window.isaacStopVoice();
+   panel.classList.add('open');
+   panel.setAttribute('aria-hidden','false');
+   if(!conversation.childElementCount)addStatus('MODO ESCRITA ATIVO • VOZ BLOQUEADA');
+   setTimeout(()=>{try{composer.focus({preventScroll:true})}catch(_){try{composer.focus()}catch(__){}}},60);
+   if(window.isaacMonitorAdd)window.isaacMonitorAdd('MODO ESCRITA','Conversa por escrita aberta. Voz bloqueada.');
+  }else{
+   panel.classList.remove('open');
+   panel.setAttribute('aria-hidden','true');
+   composer.blur();
+   if(window.isaacMonitorAdd)window.isaacMonitorAdd('MODO ESCRITA','Conversa por escrita fechada. Voz liberada.');
+   window.isaacWritingModeActive=false;
+  }
+ }
+ async function send(){
+  const question=String(composer.value||'').trim();
+  if(!question||busy)return;
+  busy=true;sendButton.disabled=true;composer.value='';
+  addMessage('user',question);
+  const status=addStatus('ISAAC ESTÁ PENSANDO...');
+  if(window.isaacMonitorAdd)window.isaacMonitorAdd('PERGUNTA ESCRITA',question);
+  try{
+   const controller=new AbortController();
+   const timeout=setTimeout(()=>controller.abort(),180000);
+   const response=await fetch('/api/chat/stream',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    credentials:'same-origin',
+    signal:controller.signal,
+    body:JSON.stringify({question,candidates:[question],sessionId})
+   });
+   if(!response.ok)throw Error('Falha ao conectar com o núcleo de IA (HTTP '+response.status+').');
+   if(!response.body)throw Error('O servidor não abriu o canal de resposta.');
+   const reader=response.body.getReader(),decoder=new TextDecoder();
+   let buffer='',data=null;
+   const processBlock=block=>{
+    const eventName=(block.match(/^event:\s*(.+)$/m)||[])[1];
+    const raw=(block.match(/^data:\s*(.+)$/m)||[])[1];
+    if(!raw)return;
+    const payload=JSON.parse(raw);
+    if(eventName==='status'&&payload.message){
+     status.textContent=String(payload.message).toUpperCase();
+     if(window.isaacMonitorAdd)window.isaacMonitorAdd('ATIVIDADE ESCRITA',payload.message);
+    }else if(eventName==='done'){
+     data=payload;
+    }else if(eventName==='error'){
+     throw Error(payload.error||'Erro interno.');
+    }
+   };
+   while(true){
+    const part=await reader.read();
+    if(part.done)break;
+    buffer+=decoder.decode(part.value,{stream:true});
+    const blocks=buffer.split(/\r?\n\r?\n/);
+    buffer=blocks.pop()||'';
+    for(const block of blocks)if(block.trim())processBlock(block);
+   }
+   buffer+=decoder.decode();
+   if(buffer.trim())processBlock(buffer);
+   clearTimeout(timeout);
+   status.remove();
+   if(!data)throw Error('O servidor encerrou sem enviar a resposta final.');
+   addMessage('assistant',data.answer||'Não consegui gerar uma resposta.');
+   if(window.isaacMonitorAdd)window.isaacMonitorAdd('RESPOSTA ESCRITA',data.answer||'');
+  }catch(err){
+   status.remove();
+   addMessage('assistant','Não consegui concluir a resposta: '+(err?.message||'erro desconhecido')+'.');
+   if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO ESCRITA',err?.message||'Falha ao processar a mensagem.');
+  }finally{
+   busy=false;sendButton.disabled=false;
+   if(window.isaacWritingModeActive)setTimeout(()=>{try{composer.focus({preventScroll:true})}catch(_){try{composer.focus()}catch(__){}}},30);
+  }
+ }
+ openButton.addEventListener('click',()=>setOpen(true));
+ openButton.addEventListener('touchstart',e=>{e.stopPropagation();setOpen(true)},{passive:true});
+ closeButton.addEventListener('click',()=>setOpen(false));
+ sendButton.addEventListener('click',send);
+ composer.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
+ window.isaacWritingModeActive=false;
+})();
+</script>
+<script id="isaacProactiveClient">
 (function(){
  const seen=new Set();
  let toastTimer=null;
@@ -1432,7 +1573,7 @@
   if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE',message);
   // Palpites automáticos não usam ElevenLabs para não consumir créditos em segundo plano.
   // A voz do navegador é suficiente para avisos proativos; respostas normais continuam usando ElevenLabs.
-  if('speechSynthesis' in window){
+  if(!window.isaacWritingModeActive&&'speechSynthesis' in window){
     try{
       window.speechSynthesis.cancel();
       const utterance=new SpeechSynthesisUtterance(message);
