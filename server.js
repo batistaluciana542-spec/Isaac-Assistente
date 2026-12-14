@@ -209,6 +209,26 @@ function buildSpeechText(text){
  if(!s)return String(text||"").replaceAll("\n"," ").replaceAll("\r"," ").trim();
  return conciseAnswer(s);
 }
+function parseNumberWord(value){
+ const raw=String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/,/g,".");
+ if(!raw)return null;
+ if(/^[-+]?\d+(?:\.\d+)?$/.test(raw))return Number(raw);
+ const units={zero:0,um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,quatorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19};
+ const tens={vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90};
+ const parts=raw.split(/\s+e\s+|\s+/).filter(Boolean);
+ if(parts.length===1){
+  if(Object.prototype.hasOwnProperty.call(units,parts[0]))return units[parts[0]];
+  if(Object.prototype.hasOwnProperty.call(tens,parts[0]))return tens[parts[0]];
+  return null;
+ }
+ let total=0;
+ for(const part of parts){
+  if(Object.prototype.hasOwnProperty.call(units,part))total+=units[part];
+  else if(Object.prototype.hasOwnProperty.call(tens,part))total+=tens[part];
+  else return null;
+ }
+ return Number.isFinite(total)?total:null;
+}
 function solveAgeQuestion(text){
  const raw=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  const numWord="(?:\\d+(?:[.,]\\d+)?|zero|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)";
