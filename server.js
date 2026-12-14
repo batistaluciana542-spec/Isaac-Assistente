@@ -19,7 +19,7 @@ import { runAutonomousAgent, getAgentTelemetry, clearAgentTelemetry } from "./ag
 import { startProactiveMonitor } from "./proactive-monitor.js";
 import { recordInteraction, listActiveLearning, approveActiveLearning } from "./active-learning.js";
 import { askLocalModel, localModelConfigured, localModelInfo } from "./local-model.js";
-import { askGrokForIsaac, reviewGrokAnswer, grokConfigured, grokInfo } from "./grok-client.js";
+import { askGrokForIsaac, reviewGrokAnswer, reviewIsaacSecondAnswer, grokFinalCorrection, grokConfigured, grokInfo } from "./grok-client.js";
 import { validateLearning as validateLearningCore, validateFact as validateFactCore, scoreAnswer } from "./confidence.js";
 import { persistConversation, persistLearning, persistenceInfo, exportPersistenceData } from "./learning-store.js";
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
@@ -1150,14 +1150,36 @@ async function handleChat(b, progress=()=>{}){
  const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages)+"\\n\\nAPRENDIZADOS PERSISTENTES RELEVANTES:\\n"+persistentLearningContext;
  const originalIsaacAnswer=answer;
  const grokResult=await consultGrokBeforeReply({sessionId,question:rawQuestion,draft:answer,intent:analysis.intent||parsedKind,context:grokContext,memory});
+ const firstIsaacAnswer=answer;
+ let secondIsaacAnswer=firstIsaacAnswer;
+ let secondReview=null;
  if(grokResult.consultantGuidance){
-  const isaacContext=String(conversationContext.map(x=>x.role+": "+x.content).join("\\n")).slice(-7000);
-  const guidanceContext=[grokContext,grokResult.consultantGuidance,"REGRA: gere uma resposta NOVA do Isaac. A consulta do Groq é apenas material de apoio. Não copie a resposta do consultor, não diga que consultou o Groq e não apresente o texto do Groq como se fosse a resposta final."].join("\\n\\n");
-  const regenerated=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext+"\\n\\n"+grokResult.consultantGuidance+"\\n\\n"+isaacContext);
-  if(regenerated && regenerated.trim()) answer=regenerated;
-  else answer=originalIsaacAnswer;
- } else {
-  answer=originalIsaacAnswer;
+  const isaacContext=String(conversationContext.map(x=>x.role+": "+x.content).join("\n")).slice(-7000);
+  progress("aprendendo","Isaac recebeu a orientação e está corrigindo a própria resposta");
+  const regenerated=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext+"\n\n"+grokResult.consultantGuidance+"\n\n"+isaacContext);
+  if(regenerated&&regenerated.trim())secondIsaacAnswer=regenerated.trim();
+  answer=secondIsaacAnswer||firstIsaacAnswer;
+  if(isGroqEnabled()&&grokConfigured()){
+   progress("revisando","Verificando a segunda resposta do Isaac");
+   secondReview=await reviewIsaacSecondAnswer({question:rawQuestion,firstAnswer:firstIsaacAnswer,secondAnswer:secondIsaacAnswer,context:grokContext+"\n\n"+grokResult.consultantGuidance,intent:analysis.intent||parsedKind});
+   log("GROK","Segunda resposta do Isaac revisada",{sessionId,correct:secondReview.correct,confidence:secondReview.confidence,assessment:secondReview.assessment,errors:secondReview.errors,hints:secondReview.hints});
+   if(secondReview.correct!==true&&secondReview.confidence>=0.75){
+    const correctionText=("Segunda revisão: "+secondReview.assessment+" | Erros: "+secondReview.errors.join(" ; ")+" | Terceira correção: "+secondReview.hints.join(" ; ")).slice(0,3000);
+    const validCorrection=validateLearningCandidate({type:"correction",content:correctionText,confidence:secondReview.confidence});
+    if(validCorrection){
+     await persistLearning({sessionId,type:"correction",content:correctionText,source:"grok",confidence:secondReview.confidence,metadata:{kind:"second-review",intent:analysis.intent||parsedKind}});
+     memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
+     memory.corrections.push({text:correctionText,source:"grok",confidence:secondReview.confidence});
+     memory.corrections=memory.corrections.slice(-100);
+     saveMemory(memory);
+    }
+    progress("corrigindo","A segunda resposta ainda precisa de correção");
+    const finalGroq=await grokFinalCorrection({question:rawQuestion,firstAnswer:firstIsaacAnswer,secondAnswer:secondIsaacAnswer,review:secondReview,context:grokContext});
+    if(finalGroq)answer=finalGroq;
+   }
+  }
+ }else{
+  answer=firstIsaacAnswer;
  }
  const finalConfidence=Number(grokResult.answerConfidence||0);
  if(finalConfidence>0) log("CONFIDENCE","Confiança da resposta final",{sessionId,score:finalConfidence,reviewed:Boolean(grokResult.review)});
