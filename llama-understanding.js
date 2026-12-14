@@ -1,6 +1,9 @@
 import { withRetry, httpError } from "./resilience.js";
 
 const MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+const QWEN_MODEL = process.env.QWEN_MODEL || "qwen/qwen3.8-27b:free";
+const QWEN_BASE_URL = process.env.QWEN_BASE_URL || "https://openrouter.ai/api/v1";
+
 const SYSTEM = [
   "Atue como especialista em IA e como camada de entendimento do Isaac.",
   "REGRA DE IDIOMA: todo conteúdo de resposta e interpretação deve seguir português do Brasil (pt-BR). Nunca responda em inglês.",
@@ -33,18 +36,27 @@ function extractJson(text){
   try{return JSON.parse(m[0])}catch{return null}
 }
 
-export async function understandWithLlama(input, context=""){
-  const key=process.env.GROQ_API_KEY;
+async function callOpenAICompatible({key,baseUrl,model,input,context}){
   if(!key)return null;
   const prompt=context ? "Contexto recente:\n"+context.slice(0,4000)+"\n\nSolicitação atual:\n"+input : input;
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),12000);
   try{
-    const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+    const r=await fetch(baseUrl.replace(/\/$/,"")+"/chat/completions",{
       method:"POST",
-      headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+      headers:{
+        "Authorization":"Bearer "+key,
+        "Content-Type":"application/json",
+        "HTTP-Referer":"https://one-money.onrender.com",
+        "X-Title":"Isaac Core"
+      },
       signal:controller.signal,
-      body:JSON.stringify({model:MODEL,temperature:0.1,max_tokens:350,messages:[{role:"system",content:SYSTEM},{role:"user",content:prompt}]})
+      body:JSON.stringify({
+        model,
+        temperature:0.1,
+        max_tokens:350,
+        messages:[{role:"system",content:SYSTEM},{role:"user",content:prompt}]
+      })
     });
     if(!r.ok)return null;
     const j=await r.json();
@@ -52,6 +64,25 @@ export async function understandWithLlama(input, context=""){
     return parsed&&typeof parsed==="object"?parsed:null;
   }catch{return null}
   finally{clearTimeout(timer)}
+}
+
+export async function understandWithLlama(input, context=""){
+  const qwen=await callOpenAICompatible({
+    key:process.env.QWEN_API_KEY,
+    baseUrl:QWEN_BASE_URL,
+    model:QWEN_MODEL,
+    input,
+    context
+  });
+  if(qwen)return qwen;
+
+  return callOpenAICompatible({
+    key:process.env.GROQ_API_KEY,
+    baseUrl:"https://api.groq.com/openai/v1",
+    model:MODEL,
+    input,
+    context
+  });
 }
 
 export async function summarizeWithLlama(input, context=""){
