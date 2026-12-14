@@ -653,21 +653,8 @@ async function synthesizeResearch(question,r,tool){
   }
  }
 
- // Fallback local caso o modelo de síntese esteja indisponível.
- const answerBits=usable.map(s=>{
-  const txt=(s.content||s.snippet||"").replace(/\s+/g," ").trim();
-  const sentences=txt.split(/(?<=[.!?])\s+/).filter(Boolean);
-  const relevant=sentences.filter(sentence=>relevanceScore(sentence,question)>=1);
-  const chosen=(relevant.length?relevant:sentences).slice(0,2).join(" ").slice(0,700);
-  return {title:String(s.title||"Fonte consultada").trim(),text:chosen};
- }).filter(x=>x.text);
- if(!answerBits.length)return "Pesquisei na web, mas as páginas encontradas não tinham texto suficiente para responder com segurança.";
- const uniqueTexts=[...new Map(answerBits.map(x=>[x.text,x])).values()].slice(0,3);
- const lines=[uniqueTexts.map(x=>x.text).join(" ")];
- const sourceNames=[...new Set(uniqueTexts.map(x=>x.title).filter(Boolean))].slice(0,3);
- if(sourceNames.length)lines.push("Fontes consultadas: "+sourceNames.join("; ")+".");
- if(r.secondPass?.used)lines.push("Fiz uma segunda busca focada para tentar encontrar informações mais úteis.");
- return lines.join("\n\n");
+ // Se nenhum redator estiver disponível, não copie a web. Informe a limitação.
+ return "Encontrei informações na pesquisa, mas o modelo de redação não está disponível para transformar esses fatos em uma resposta original agora.";
 }
 let memoryPromise=loadMemory();
 function llamaCanonicalCommand(x, original){
