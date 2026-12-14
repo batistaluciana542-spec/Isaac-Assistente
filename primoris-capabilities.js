@@ -161,7 +161,7 @@ function listTitle(text, words){
   const n=normalize(text);
   for(const w of words){
     const i=n.indexOf(w);
-    if(i>=0)return text.slice(i+w.length).replace(/^(?:a|o|as|os|minha|meu|minhas|meus)\\s+/i,"").trim();
+    if(i>=0)return text.slice(i+w.length).replace(/^(?:a|o|as|os|minha|meu|minhas|meus)\s+/i,"").trim();
   }
   return "";
 }
@@ -172,17 +172,17 @@ function detectAction(q){
   const actionVerb=hasAny("crie","criar","cria","adicione","adicionar","adicionei","coloque","coloca","registre","registrar","registra","salve","salvar","salva","anote","anotar","anota","marque","marcar","marca","lembre","lembrar","lembra","guarde","guardar","guarda","faz","faca","faça","preciso que","inclua","inclui");
 
   // Consultas: primeiro identifica que o usuário quer VER o que já está salvo.
-  if(hasAny("minhas tarefas","meus afazeres","tarefas pendentes","tarefas de hoje","lista de tarefas","listar tarefas","ver tarefas","consultar tarefas","o que tenho para fazer") || /\\b(?:quais|que)\\s+(?:tarefas|afazeres)\\b/.test(n) || /\\btenho\\s+(?:tarefas|afazeres)\\b/.test(n))
+  if(hasAny("minhas tarefas","meus afazeres","tarefas pendentes","tarefas de hoje","lista de tarefas","listar tarefas","ver tarefas","consultar tarefas","o que tenho para fazer") || /\b(?:quais|que)\s+(?:tarefas|afazeres)\b/.test(n) || /\btenho\s+(?:tarefas|afazeres)\b/.test(n))
     return {type:"list_tasks",date:dateText(q)};
   // Consultas de eventos/agenda, incluindo fala natural como
   // "tem eventos para hoje?", "tem evento pra hoje?" e "há algum compromisso hoje?".
   const asksEventsToday =
-    /\\b(?:tem|tenho|há|existe|existe algum|tem algum|tenho algum)\\s+(?:algum\\s+|alguns?\\s+|alguma\\s+|algumas\\s+)?(?:evento|eventos|compromisso|compromissos)\\b/.test(n) &&
-    /\\b(?:hoje|pra hoje|para hoje)\\b/.test(n);
+    /\b(?:tem|tenho|há|existe|existe algum|tem algum|tenho algum)\s+(?:algum\s+|alguns?\s+|alguma\s+|algumas\s+)?(?:evento|eventos|compromisso|compromissos)\b/.test(n) &&
+    /\b(?:hoje|pra hoje|para hoje)\b/.test(n);
   if(
     hasAny("meus compromissos","meus eventos","minha agenda","minha agenda de hoje","compromissos salvos","eventos salvos","listar compromissos","listar eventos","ver compromissos","ver eventos","consultar compromissos","consultar eventos","o que tenho agendado","o que esta agendado","o que está agendado","o que tem na agenda","o que tenho na agenda","tem compromisso","tenho compromisso","tenho compromissos","tem evento","tenho evento","tenho eventos","agenda de hoje","compromissos de hoje","eventos de hoje") ||
-    /\\b(?:quais|que)\\s+(?:os?\\s+)?(?:meus?\\s+)?(?:compromissos|eventos)\\b/.test(n) ||
-    /\\b(?:tenho|tem)\\s+(?:algum|alguns|alguma|algumas|meu|meus|minha|minhas)?\\s*(?:compromisso|compromissos|evento|eventos)\\b/.test(n) ||
+    /\b(?:quais|que)\s+(?:os?\s+)?(?:meus?\s+)?(?:compromissos|eventos)\b/.test(n) ||
+    /\b(?:tenho|tem)\s+(?:algum|alguns|alguma|algumas|meu|meus|minha|minhas)?\s*(?:compromisso|compromissos|evento|eventos)\b/.test(n) ||
     asksEventsToday
   )
     return {type:"list_events",date:dateText(q)};
