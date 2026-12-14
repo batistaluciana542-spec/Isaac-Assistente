@@ -20,6 +20,31 @@ function cleanJson(text){
 }
 export function grokConfigured(){return enabled();}
 export function grokInfo(){return{configured:enabled(),model:model(),baseUrl:baseUrl(),provider:"groq"};}
+export async function reviewGrokAnswer({question,answer="",context="",intent="",sources=0}={}){
+ if(!enabled()||!String(answer||"").trim())return{approved:true,answer:String(answer||""),confidence:0};
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||15000));
+ try{
+  const response=await fetch(baseUrl(),{
+   method:"POST",
+   headers:{"Content-Type":"application/json","Authorization":"Bearer "+String(process.env.GROQ_API_KEY).trim()},
+   signal:controller.signal,
+   body:JSON.stringify({
+    model:model(),temperature:0,max_tokens:700,
+    messages:[
+     {role:"system",content:"Você é o revisor final do Isaac. Revise uma resposta já produzida. Retorne SOMENTE JSON válido: {approved:boolean,answer:string,confidence:number,issues:string[]}. Preserve fatos, nomes e números apoiados pelo contexto. Corrija erros claros, não invente informação, não exponha raciocínio interno e mantenha português do Brasil."},
+     {role:"user",content:"PERGUNTA:\n"+String(question||"").slice(0,5000)+"\n\nRESPOSTA:\n"+String(answer||"").slice(0,5000)+"\n\nCONTEXTO:\n"+String(context||"").slice(-7000)+"\n\nINTENÇÃO:"+String(intent||"")+"\nFONTES:"+String(sources||0)}
+    ]
+   })
+  });
+  if(!response.ok)return{approved:true,answer:String(answer||""),confidence:0};
+  const data=await response.json(), text=extractText(data), parsed=cleanJson(text);
+  if(!parsed||typeof parsed.answer!=="string")return{approved:true,answer:String(answer||""),confidence:0};
+  return{approved:parsed.approved!==false,answer:parsed.answer.trim()||String(answer||""),confidence:Math.max(0,Math.min(1,Number(parsed.confidence)||0)),issues:Array.isArray(parsed.issues)?parsed.issues.slice(0,8):[]};
+ }catch{return{approved:true,answer:String(answer||""),confidence:0}}
+ finally{clearTimeout(timeout);}
+}
+
 export async function askGrokForIsaac({question,context="",draft="",intent="",learningRules=""}={}){
  if(!enabled())return null;
  const system=[
