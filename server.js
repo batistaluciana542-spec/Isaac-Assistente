@@ -611,7 +611,22 @@ async function synthesizeResearch(question,r,tool){
  if(tool)return formatToolResult(tool);
  const top=(r.sources||[]).slice(0,3);
  const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>40);
- if(!usable.length)return "Pesquisei na web, mas não encontrei fontes acessíveis o bastante para montar uma resposta confiável.";
+ if(!usable.length){
+  if(localModelConfigured()){
+   try{
+    const fallback=await askLocalModel({
+     messages:[
+      {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. A pesquisa na web não trouxe fontes utilizáveis, então responda usando seu conhecimento interno. Responda diretamente ao que foi perguntado, de forma natural e curta. Não diga que pesquisou, não invente fontes e não copie conteúdo da internet. Se a informação depender de atualização muito recente e você não tiver certeza, deixe a incerteza clara."},
+      {role:"user",content:String(question||"")}
+     ],
+     temperature:0.25,maxTokens:300,
+     timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000
+    });
+    if(fallback)return fallback;
+   }catch(error){logError(error,{route:"research-no-sources-local-fallback"});}
+  }
+  return "Não consegui consultar fontes agora, mas também não vou deixar você sem resposta. Minha base local não conseguiu confirmar essa informação.";
+}
 
  const evidence=usable.slice(0,3).map((s,i)=>{
   const text=String(s.content||s.snippet||"").replace(/\s+/g," ").trim().slice(0,1400);
@@ -657,7 +672,20 @@ async function synthesizeResearch(question,r,tool){
  }
 
  // Se nenhum redator estiver disponível, não copie a web. Informe a limitação.
- return "Encontrei informações na pesquisa, mas o modelo de redação não está disponível para transformar esses fatos em uma resposta original agora.";
+ if(localModelConfigured()){
+  try{
+   const fallback=await askLocalModel({
+    messages:[
+     {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. Gere uma resposta original e direta usando seu conhecimento interno. Não mencione o processo de pesquisa. Não invente fontes. Se houver incerteza, diga claramente."},
+     {role:"user",content:String(question||"")}
+    ],
+    temperature:0.25,maxTokens:300,
+    timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000
+   });
+   if(fallback)return fallback;
+  }catch(error){logError(error,{route:"research-synthesis-local-fallback"});}
+ }
+ return "Não consegui confirmar essa informação agora. Tente novamente quando o modelo local estiver disponível.";
 }
 let memoryPromise=loadMemory();
 function llamaCanonicalCommand(x, original){
