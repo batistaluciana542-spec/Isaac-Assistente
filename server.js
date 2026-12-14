@@ -1012,7 +1012,11 @@ async function handleChat(b, progress=()=>{}){
   searched=false;
  }
  if(!answer){
-  answer=memoryIntent?initialLocalAnswer:researchMode?await synthesizeResearch(researchQuestion,r,null):initialLocalAnswer;
+  if(researchMode && !(r.sources||[]).length){
+   answer=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext);
+   if(answer)searched=false;
+  }
+  if(!answer)answer=memoryIntent?initialLocalAnswer:researchMode?await synthesizeResearch(researchQuestion,r,null):initialLocalAnswer;
  }
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
 
