@@ -1074,6 +1074,7 @@
  };
  playNext();
 }
+            window.isaacSpeakVoice=speakVoice;
             function stopVoice(){voiceRunId++;voiceListening=false;stopMicrophoneMonitor();if(recognition){try{recognition.stop()}catch(_){}}if(voiceAbortController){try{voiceAbortController.abort()}catch(_){ }voiceAbortController=null}if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}if('speechSynthesis'in window)speechSynthesis.cancel();voiceBusy=false;const a=document.getElementById('isaacActivity');if(a)a.textContent='PRONTO'}
             async function startVoice(){
                 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -1430,6 +1431,12 @@
   if(!message)return;
   if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE',message);
   // Assuntos proativos são falados, não exibidos como uma caixa na tela.
+  if(typeof window.isaacSpeakVoice==='function'){
+    try{
+      window.isaacSpeakVoice(message);
+      return;
+    }catch(_){}
+  }
   if('speechSynthesis' in window){
     try{
       window.speechSynthesis.cancel();
