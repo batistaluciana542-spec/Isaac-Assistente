@@ -34,6 +34,9 @@ const SECURITY={
  trustProxy:String(process.env.ISAAC_TRUST_PROXY||"false").toLowerCase()==="true"
 };
 const rateBuckets=new Map();
+let groqEnabled=String(process.env.ISAAC_GROQ_ENABLED||"true").toLowerCase()!=="false";
+function isGroqEnabled(){return groqEnabled;}
+function groqStatus(){return{enabled:groqEnabled,configured:Boolean(grokConfigured()),model:grokInfo().model||""};}
 const browserSessions=new Map();
 function clientIp(req){
  const forwarded=SECURITY.trustProxy?String(req.headers["x-forwarded-for"]||"").split(",")[0].trim():"";
@@ -131,7 +134,7 @@ function looksEnglish(text){
 async function forcePtBr(text){
  const value=String(text||"").trim();
  if(!value)return value;
- if(!process.env.GROQ_API_KEY)return value;
+ if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return value;
  try{
   const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
    method:"POST",
@@ -393,7 +396,7 @@ async function answerAsConversation(question,sessionId,memory,conversationContex
   const local=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(question||"")}],temperature:0.5,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
   if(local)return local;
  }
- if(!process.env.GROQ_API_KEY)return localConversationFallback(question);
+ if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return localConversationFallback(question);
  try{
   const recent=await buildConversationHistory(sessionId);
   const relevantRecent=conversationRelevantContext(question,recent);
@@ -517,7 +520,7 @@ async function fallbackKnowledge(question){
  return out;
 }
 async function generateHydeDocument(question){
- if(!process.env.GROQ_API_KEY)return "";
+ if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return "";
  try{
   const response=await withRetry(async()=>{
    const controller=new AbortController();
@@ -700,7 +703,7 @@ async function synthesizeResearch(question,r,tool){
    if(local)return local;
   }catch(error){logError(error,{route:"local-qwen-research-synthesis"});}
  }
- if(process.env.GROQ_API_KEY){
+ if(isGroqEnabled()&&process.env.GROQ_API_KEY){
   try{
    const response=await withRetry(async()=>{
     const controller=new AbortController();
@@ -776,7 +779,7 @@ function llamaCanonicalCommand(x, original){
  return null;
 }
 async function scheduleLongTermMemory(memory,sessionId){
- if(!process.env.GROQ_API_KEY)return;
+ if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return;
  try{
   const messages=await recentConversation(sessionId,20,{allSessions:false});
   if(messages.length<4)return;
@@ -809,7 +812,7 @@ function validateFactCandidate({key,value,confidence}={}){
  return validateFactCore({key,value,confidence}).ok;
 }
 async function consultGrokBeforeReply({sessionId,question,draft,intent="",context="",memory}={}){
- if(!grokConfigured())return{answer:draft,grok:null,learned:0};
+ if(!isGroqEnabled()||!grokConfigured())return{answer:draft,grok:null,learned:0,disabled:!isGroqEnabled()};
  try{
   progressGrok("consultando","Consultando o Grok para melhorar a compreensão");
   const learningRules=(memory?.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
@@ -916,7 +919,7 @@ async function handleChat(b, progress=()=>{}){
  // A qualidade da transcrição não deve bloquear a compreensão semântica.
  // Com Groq disponível, até frases curtas, incompletas ou transcritas com erros
  // passam primeiro pelo interpretador. Sem Groq, mantemos o fallback local.
- if(!quality.ok&&!process.env.GROQ_API_KEY){
+ if(!quality.ok&&(!isGroqEnabled()||!process.env.GROQ_API_KEY)){
   const answer="Não consegui entender bem o que foi dito. Tente falar novamente um pouco mais devagar.";
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,ignored:true}});
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"unknown",questionType:"open",subject:"",entities:[],tool:null,learning:{},queries:[],sources:[],analysis:{totalSources:0}};
@@ -952,7 +955,7 @@ async function handleChat(b, progress=()=>{}){
   parsedIntent=await understandWithLocalQwen(rawQuestion,ctx);
   if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Qwen3 local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500),timeScope:String(parsedIntent.timeScope||"")});
  }
- if(!parsedIntent && process.env.GROQ_API_KEY){
+ if(!parsedIntent && isGroqEnabled() && process.env.GROQ_API_KEY){
   const recentForLlama=await buildConversationHistory(sessionId);
   const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);
   const ctx=historyPrompt(boundedLlamaHistory.messages)+"\n\nREGRAS APRENDIDAS POR CORREÇÕES:\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
@@ -999,7 +1002,7 @@ async function handleChat(b, progress=()=>{}){
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type,interpretedBy}});
   return {answer,provider:interpretedBy==="llama"?"Groq + Isaac Core":"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:String(parsedIntent?.title||""),entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0,interpretedBy}};
  }
- if(process.env.GROQ_API_KEY && parsedIntent?.intent && !["CONVERSA","CALCULO_IDADE","MATEMATICA"].includes(String(parsedIntent.intent).toUpperCase())){
+ if(isGroqEnabled() && process.env.GROQ_API_KEY && parsedIntent?.intent && !["CONVERSA","CALCULO_IDADE","MATEMATICA"].includes(String(parsedIntent.intent).toUpperCase())){
   const recentForAgent=await buildConversationHistory(sessionId);
   const boundedAgentHistory=buildTokenBoundedHistory(recentForAgent,rawQuestion);
   const agentContext=historyPrompt(boundedAgentHistory.messages);
@@ -1253,7 +1256,7 @@ http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
  try{
   const u=new URL(req.url,"http://localhost");
-  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],localModel:localModelInfo(),grok:grokInfo(),persistence:persistenceInfo(),webResearch:true,localLearning:true,logging:true});
+  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],localModel:localModelInfo(),grok:groqStatus(),persistence:persistenceInfo(),webResearch:true,localLearning:true,logging:true});
   if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/health"){
    if(!protectApi(req,res))return;
   }
@@ -1265,6 +1268,13 @@ http.createServer(async(req,res)=>{
    const valid=a.length===b.length&&timingSafeEqual(a,b);
    if(!valid)return json(res,401,{ok:false,error:"Chave administrativa inválida.",code:"invalid_admin_key"});
    return json(res,200,{ok:true,configured:true,key:SECURITY.apiKey,masked:SECURITY.apiKey.slice(0,4)+"••••••••"+SECURITY.apiKey.slice(-4),endpoint:"/api/isaac/chat",rateLimit:SECURITY.rateLimit,rateWindowMs:SECURITY.rateWindowMs});
+  }
+  if(u.pathname==="/api/groq/status"&&req.method==="GET")return json(res,200,{ok:true,...groqStatus()});
+  if(u.pathname==="/api/groq/toggle"&&req.method==="POST"){
+   const body=await readBody(req);
+   if(typeof body.enabled!=="boolean")return json(res,400,{ok:false,error:"Informe enabled como true ou false."});
+   groqEnabled=body.enabled;
+   return json(res,200,{ok:true,...groqStatus()});
   }
   if(u.pathname==="/api/export"&&req.method==="GET"){
    try{
@@ -1284,7 +1294,7 @@ http.createServer(async(req,res)=>{
    try{push("learning validation",validateLearningCore({type:"correction",content:"O horário correto é 15 horas.",confidence:1,source:"isaac"}).ok,"");}catch(e){push("learning validation",false,e.message);}
    try{push("fact validation",validateFactCore({key:"Einstein_Nobel_Year",value:"1921",confidence:.99}).ok,"");}catch(e){push("fact validation",false,e.message);}
    try{push("local model configured",Boolean(localModelConfigured()),localModelInfo().model||"");}catch(e){push("local model configured",false,e.message);}
-   try{push("Groq configured",Boolean(grokConfigured()),grokInfo().model||"");}catch(e){push("Groq configured",false,e.message);}
+   try{push("Groq enabled",isGroqEnabled(),"");push("Groq configured",Boolean(grokConfigured()),grokInfo().model||"");}catch(e){push("Groq configured",false,e.message);}
    return json(res,200,{ok:tests.every(x=>x.ok),tests});
   }
   if(u.pathname==="/api/logs"&&req.method==="GET"){const limit=u.searchParams.get("limit")||"300";return json(res,200,{ok:true,logs:getLogs(limit)});}
@@ -1322,7 +1332,7 @@ http.createServer(async(req,res)=>{
      longTermMemory:true,
      primoris:true,
      voice:Boolean(process.env.ELEVENLABS_API_KEY),
-     groq:Boolean(process.env.GROQ_API_KEY)
+     groq:groqStatus()
     }
    });
   }
