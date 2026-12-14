@@ -8,7 +8,7 @@ import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText, 
 import { runTools, formatToolResult } from "./tools.js";
 import { runPrimorisAction, primorisStats, recentProactiveNotifications } from "./primoris-capabilities.js";
 import { loadMemory, saveMemory } from "./memory.js";
-import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer, extractCorrection } from "./brain.js";
+import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer, extractCorrection, applyFeedback } from "./brain.js";
 import { addMessage, searchConversation, recentConversation, conversationStats, trimHistoryToTokenLimit } from "./conversation.js";
 import { retrieveContext, formatContext } from "./memory-search.js";
 import { understandWithLlama } from "./llama-understanding.js";
@@ -704,7 +704,7 @@ async function handleChat(b, progress=()=>{}){
  if(process.env.GROQ_API_KEY){
   const recentForLlama=await buildConversationHistory(sessionId);
   const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);
-  const ctx=historyPrompt(boundedLlamaHistory.messages);
+  const ctx=historyPrompt(boundedLlamaHistory.messages)+"\n\nREGRAS APRENDIDAS POR CORREÇÕES:\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
   try{
    parsedIntent=await understandWithLlama(rawQuestion,ctx);
    if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Llama",{
@@ -734,7 +734,7 @@ async function handleChat(b, progress=()=>{}){
  if(primorisAction){
   progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
   const answer=conciseAnswer(await forcePtBr(primorisAction.answer||""));
-  const updated=learnFromExchange(memory,rawQuestion,answer,1);
+  const updated=learnFromExchange(memory,rawQuestion,answer,1,{intent:parsedIntent?.intent||"ACAO",tool:primorisAction.type,kind:"action"});
   memoryPromise=Promise.resolve(updated);saveMemory(updated);
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type,interpretedBy}});
   return {answer,provider:interpretedBy==="llama"?"Groq + Isaac Core":"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:String(parsedIntent?.title||""),entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0,interpretedBy}};
@@ -747,7 +747,7 @@ async function handleChat(b, progress=()=>{}){
    const autonomous=await runAutonomousAgent({question:rawQuestion,context:agentContext,progress});
    if(autonomous?.answer){
     progress("finalizando","Agente concluiu o objetivo");
-    const updated=learnFromExchange(memory,rawQuestion,autonomous.answer,1);
+    const updated=learnFromExchange(memory,rawQuestion,autonomous.answer,1,{intent:parsedIntent?.intent||"AGENTE",tool:"agent",kind:"action"});
     memoryPromise=Promise.resolve(updated);saveMemory(updated);
     scheduleLongTermMemory(updated,sessionId);
     const agentAnswer=conciseAnswer(await forcePtBr(autonomous.answer));
@@ -764,7 +764,7 @@ async function handleChat(b, progress=()=>{}){
  if(tool){
   progress("executando","Executando ferramenta: "+tool.type);
   const answer=await forcePtBr(formatToolResult(tool));
-  const updated=learnFromExchange(memory,rawQuestion,answer,1);
+  const updated=learnFromExchange(memory,rawQuestion,answer,1,{intent:tool.type,tool:tool.type,kind:"tool"});
   memoryPromise=Promise.resolve(updated);saveMemory(updated);
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:tool.type}});
   return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"math",questionType:"calculation",subject:"",entities:[],tool:{type:tool.type,result:tool.result},learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
@@ -820,7 +820,7 @@ async function handleChat(b, progress=()=>{}){
   answer += "\n\nHistórico recuperado: "+recalled;
  }
  progress("finalizando","Finalizando resposta");
- const updated=learnFromExchange(memory,rawQuestion,answer,0); memoryPromise=Promise.resolve(updated); saveMemory(updated);
+ const updated=learnFromExchange(memory,rawQuestion,answer,0,{intent:analysis.intent,kind:analysis.intent==="information"?"question":"conversation"}); memoryPromise=Promise.resolve(updated); saveMemory(updated);
  scheduleLongTermMemory(updated,sessionId);
  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:null}});
  return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},searchQuery:r.searchQuery||"",queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
@@ -1026,7 +1026,7 @@ http.createServer(async(req,res)=>{
    }
    return;
   }
-  if(u.pathname==="/api/feedback"&&req.method==="POST"){const b=await readBody(req),q=String(b.question||"").trim(),score=Number(b.score);if(!q||![1,-1].includes(score))return json(res,400,{error:"Feedback inválido."});const memory=await memoryPromise,example=memory.examples.find(x=>x.input===q);if(example)example.score=Math.max(-10,Math.min(10,(example.score||0)+score));memory.stats=memory.stats||{seen:0,positive:0,negative:0};if(score>0)memory.stats.positive++;else memory.stats.negative++;memoryPromise=Promise.resolve(memory);saveMemory(memory);return json(res,200,{ok:true});}
+  if(u.pathname==="/api/feedback"&&req.method==="POST"){const b=await readBody(req),q=String(b.question||"").trim(),score=Number(b.score);if(!q||![1,-1].includes(score))return json(res,400,{error:"Feedback inválido."});const memory=await memoryPromise,ok=applyFeedback(memory,q,score);if(!ok)return json(res,404,{error:"Exemplo de aprendizagem não encontrado."});memoryPromise=Promise.resolve(memory);saveMemory(memory);log("LEARNING",score>0?"Resposta reforçada positivamente":"Resposta marcada como incorreta",{question:q.slice(0,500),score});return json(res,200,{ok:true,reinforced:true});}
   if(u.pathname==="/api/learning"&&req.method==="GET"){
    return json(res,200,{ok:true,examples:await listActiveLearning(100)});
   }
