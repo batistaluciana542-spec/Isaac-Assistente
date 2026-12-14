@@ -11,7 +11,7 @@ function normalize(text){
 }
 
 function tokens(text){
- const stop=new Set(["a","o","as","os","um","uma","uns","umas","de","da","do","das","dos","e","em","no","na","nos","nas","por","para","com","sem","que","qual","quais","quem","como","onde","quando","me","te","se","sobre","foi","era","é","ser","sao","são"]);
+ const stop=new Set(["a","o","as","os","um","uma","uns","umas","de","da","do","das","dos","e","em","no","na","nos","nas","por","para","com","sem","que","me","te","se","sobre","foi","era","ser","sao","são"]);
  return normalize(text).split(" ").filter(x=>x.length>2&&!stop.has(x));
 }
 
