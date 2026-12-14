@@ -162,33 +162,14 @@ async function understandWithLocalQwen(input,context=""){
  }catch(e){logError(e,{route:"local-qwen-understanding"});return null;}
 }
 function buildSpeechText(text){
- let s=String(text||"").replace(/https?:\\/\\/\\S+/gi,"").replace(/\\[[^\\]]+\\]/g,"").replace(/[*_#`]/g,"").trim();
- s=s.replace(/\\n?\\s*Fontes consultadas\\s*:[\\s\\S]*$/i,"").replace(/\\n?\\s*Fontes consultadas\\s*$/i,"").replace(/\\s+/g," ").trim();
- if(!s)return String(text||"").replace(/\\s+/g," ").trim();
+ let s=String(text||"").replaceAll("\n"," ").replaceAll("\r"," ").replaceAll("[","").replaceAll("]","").replaceAll("*","").replaceAll("_","").replaceAll("#","").replaceAll("`","");
+ s=s.split(" ").filter(part=>!/^https?:\/\//i.test(part)).join(" ").trim();
+ const sourceMarker="Fontes consultadas:";
+ const markerIndex=s.toLowerCase().indexOf(sourceMarker.toLowerCase());
+ if(markerIndex>=0)s=s.slice(0,markerIndex).trim();
+ if(!s)return String(text||"").replaceAll("\n"," ").replaceAll("\r"," ").trim();
  return conciseAnswer(s);
 }
-
-function conciseAnswer(text){
- const s=String(text||"").replace(/\s+/g," ").trim();
- if(!s)return s;
- const max=Number(process.env.ISAAC_MAX_RESPONSE_CHARS)||700;
- if(s.length<=max)return s;
- const cut=s.slice(0,max);
- const end=Math.max(cut.lastIndexOf("."),cut.lastIndexOf("!"),cut.lastIndexOf("?"));
- return (end>180?cut.slice(0,end+1):cut.trim())+"…";
-}
-
-function parseNumberWord(pt){
- const s=String(pt||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
- const units={zero:0,um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,quatorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90,cem:100,cento:100,duzentos:200,duzentas:200,trezentos:300,trezentas:300,quatrocentos:400,quatrocentas:400,quinhentos:500,quinhentas:500,seiscentos:600,seiscentas:600,setecentos:700,setecentas:700,oitocentos:800,oitocentas:800,novecentos:900,novecentas:900,mil:1000};
- if(/^\d+(?:[.,]\d+)?$/.test(s))return Number(s.replace(',','.'));
- const parts=s.split(/\s+|\s+e\s+/).filter(Boolean);
- let total=0,current=0;
- for(const p of parts){
-  const v=units[p];
-  if(v==null)return null;
-  if(v===1000){total+=(current||1)*1000;current=0}else current+=v;
- }
  return total+current;
 }
 function solveAgeQuestion(text){
