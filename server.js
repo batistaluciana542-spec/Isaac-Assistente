@@ -891,8 +891,10 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
   }
   const assessment=String(grok.assessment||"").trim();
   const errors=Array.isArray(grok.errors)?grok.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[];
+  const severity=["none","minor","critical"].includes(String(grok.severity||"").toLowerCase())?String(grok.severity).toLowerCase():(grok.correct===true?"none":"critical");
   const hints=Array.isArray(grok.hints)?grok.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[];
   const correct=grok.correct===true;
+  const needsIsaacCorrection=!correct&&severity==="critical";
   const consultantGuidance=[
    "AVALIAÇÃO DO GROQ SOBRE A RESPOSTA DO ISAAC:",
    "Está correta: "+(correct?"SIM":"NÃO/INCOMPLETA"),
@@ -902,7 +904,7 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
    "REGRA: isto é uma cola de revisão, não uma resposta final. O Isaac deve entender a avaliação, corrigir o próprio erro e escrever a resposta com suas próprias palavras. Não copie uma resposta pronta do Groq."
   ].filter(Boolean).join("\\n");
   log("GROK","Avaliação concluída; Groq atuou como professor",{sessionId,intent:grok.intent||intent,correct,assessment:assessment.slice(0,3000),errors,hints,learned,model:grok.model||grokInfo().model});
-  return{answer:draft,grok,learned,consultantGuidance,answerConfidence:grokConfidence,correct,errors,hints};
+  return{answer:draft,grok,learned,consultantGuidance:needsIsaacCorrection?consultantGuidance:"",answerConfidence:grokConfidence,correct,severity,errors,hints};
  }catch(e){
   logError(e,{route:"grok-consultation",sessionId});
   return{answer:draft,grok:null,learned:0};
@@ -1162,8 +1164,8 @@ async function handleChat(b, progress=()=>{}){
   if(isGroqEnabled()&&grokConfigured()){
    progress("revisando","Verificando a segunda resposta do Isaac");
    secondReview=await reviewIsaacSecondAnswer({question:rawQuestion,firstAnswer:firstIsaacAnswer,secondAnswer:secondIsaacAnswer,context:grokContext+"\n\n"+grokResult.consultantGuidance,intent:analysis.intent||parsedKind});
-   log("GROK","Segunda resposta do Isaac revisada",{sessionId,correct:secondReview.correct,confidence:secondReview.confidence,assessment:secondReview.assessment,errors:secondReview.errors,hints:secondReview.hints});
-   if(secondReview.correct!==true&&secondReview.confidence>=0.75){
+   log("GROK","Segunda resposta do Isaac revisada",{sessionId,correct:secondReview.correct,severity:secondReview.severity,confidence:secondReview.confidence,assessment:secondReview.assessment,errors:secondReview.errors,hints:secondReview.hints});
+   if(secondReview.correct!==true&&secondReview.severity==="critical"&&secondReview.confidence>=0.75){
     const correctionText=("Segunda revisão: "+secondReview.assessment+" | Erros: "+secondReview.errors.join(" ; ")+" | Terceira correção: "+secondReview.hints.join(" ; ")).slice(0,3000);
     const validCorrection=validateLearningCandidate({type:"correction",content:correctionText,confidence:secondReview.confidence});
     if(validCorrection){
