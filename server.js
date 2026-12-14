@@ -403,6 +403,8 @@ if(localModelConfigured()){
  const retry=await askLocalModel({messages:[{role:"system",content:retrySystem},{role:"user",content:userQuestion}],temperature:0.2,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
  if(retry&&!/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|entendi[.!]? tô acompanhando você\\. continue de onde parou\\.?|entendi[.!]? estou acompanhando você\\. continue de onde parou\\.?)$/i.test(String(retry).trim()))return retry;
 }
+ }catch(e){
+  logError(e,{route:"answerAsConversation-local-model"});
  }
  if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return localConversationFallback(question);
  try{
