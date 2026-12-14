@@ -663,6 +663,25 @@ async function scheduleLongTermMemory(memory,sessionId){
   updateLongTermMemory(memory,messages).then(m=>{memoryPromise=Promise.resolve(m);saveMemory(m);}).catch(()=>{});
  }catch{}
 }
+function inputQuality(text){
+ const raw=String(text||"").trim();
+ const n=raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
+ if(!raw)return {ok:false,score:0,reason:"empty"};
+ const words=n.split(/\\s+/).filter(Boolean);
+ const letters=(n.match(/[a-z]/g)||[]).length;
+ const digits=(n.match(/\\d/g)||[]).length;
+ const repeatedChars=/(.)\\1{5,}/.test(n);
+ const gibberish=/^(.){1,3}$/.test(n)||/^[^a-z0-9]+$/i.test(n);
+ let score=0.5;
+ if(words.length>=2)score+=0.2;
+ if(words.length>=4)score+=0.15;
+ if(letters>=4)score+=0.1;
+ if(/[?!.,]/.test(raw))score+=0.05;
+ if(repeatedChars||gibberish)score-=0.5;
+ if(digits>0&&letters<2)score-=0.1;
+ score=Math.max(0,Math.min(1,score));
+ return {ok:score>=0.25,score,reason:score<0.25?"low_quality":"ok"};
+}
 async function handleChat(b, progress=()=>{}){
  const rawQuestion=String(b.question||"").trim();if(!rawQuestion)throw Error("Escreva uma pergunta.");
  const age=solveAgeQuestion(rawQuestion);
