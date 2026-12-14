@@ -19,6 +19,8 @@ import { runAutonomousAgent, getAgentTelemetry, clearAgentTelemetry } from "./ag
 import { startProactiveMonitor } from "./proactive-monitor.js";
 import { recordInteraction, listActiveLearning, approveActiveLearning } from "./active-learning.js";
 import { askLocalModel, localModelConfigured, localModelInfo } from "./local-model.js";
+import { askGrokForIsaac, grokConfigured, grokInfo } from "./grok-client.js";
+import { persistConversation, persistLearning, persistenceInfo } from "./learning-store.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -798,6 +800,59 @@ function inputQuality(text){
  score=Math.max(0,Math.min(1,score));
  return {ok:score>=0.25,score,reason:score<0.25?"low_quality":"ok"};
 }
+async function consultGrokBeforeReply({sessionId,question,draft,intent="",context="",memory}={}){
+ if(!grokConfigured())return{answer:draft,grok:null,learned:0};
+ try{
+  progressGrok("consultando","Consultando o Grok para melhorar a compreensão");
+  const learningRules=(memory?.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
+  const grok=await askGrokForIsaac({question,context,draft,intent,learningRules});
+  if(!grok)return{answer:draft,grok:null,learned:0};
+  const grokText=JSON.stringify(grok);
+  await persistConversation({sessionId,role:"assistant",source:"grok",content:grokText,meta:{kind:"consultation",intent:grok.intent||intent,model:grok.model||grokInfo().model}});
+  let learned=0;
+  const learning=Array.isArray(grok.learning)?grok.learning:[];
+  for(const item of learning){
+   const confidence=Math.max(0,Math.min(1,Number(item?.confidence)||0));
+   const content=String(item?.content||"").trim();
+   if(!content)continue;
+   await persistLearning({sessionId,type:String(item?.type||"example"),content,source:"grok",confidence,metadata:{intent:grok.intent||intent}});
+   learned++;
+   if(confidence>=0.85){
+    memory.stats=memory.stats||{};
+    memory.stats.learned=(memory.stats.learned||0)+1;
+    if(["rule","correction"].includes(String(item?.type||""))){
+     memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
+     if(!memory.corrections.some(x=>String(x.text||x)===content))memory.corrections.push({text:content,source:"grok",confidence});
+     memory.corrections=memory.corrections.slice(-100);
+    }else{
+     memory.examples=Array.isArray(memory.examples)?memory.examples:[];
+     memory.examples.push({input:question,output:content,score:confidence,source:"grok"});
+     memory.examples=memory.examples.slice(-500);
+    }
+   }
+  }
+  const facts=Array.isArray(grok.facts)?grok.facts:[];
+  for(const fact of facts){
+   const key=String(fact?.key||"").trim(),value=String(fact?.value||"").trim(),confidence=Math.max(0,Math.min(1,Number(fact?.confidence)||0));
+   if(!key||!value)continue;
+   await persistLearning({sessionId,type:"fact",content:key+" = "+value,source:"grok",confidence,metadata:{key,value}});
+   learned++;
+   if(confidence>=0.9){
+    memory.facts=memory.facts||{};
+    memory.facts[key]=value;
+   }
+  }
+  saveMemory(memory);
+  log("GROK","Consulta externa concluída e aprendizado registrado",{sessionId,intent:grok.intent||intent,confidence:Number(grok.confidence)||0,learned,model:grok.model||grokInfo().model});
+  const finalAnswer=String(grok.finalAnswer||"").trim();
+  return{answer:finalAnswer||draft,grok,learned};
+ }catch(e){
+  logError(e,{route:"grok-consultation",sessionId});
+  return{answer:draft,grok:null,learned:0};
+ }
+}
+function progressGrok(){return;}
+
 async function handleChat(b, progress=()=>{}){
  const rawQuestion=String(b.question||"").trim();if(!rawQuestion)throw Error("Escreva uma pergunta.");
  const age=solveAgeQuestion(rawQuestion);
@@ -1021,6 +1076,9 @@ async function handleChat(b, progress=()=>{}){
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
 
  if(!answer)answer=researchMode?await synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
+ const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages);
+ const grokResult=await consultGrokBeforeReply({sessionId,question:rawQuestion,draft:answer,intent:analysis.intent||parsedKind,context:grokContext,memory});
+ answer=grokResult.answer||answer;
  answer=conciseAnswer(await forcePtBr(answer));
  if(memoryIntent&&conversationContext.length){
   const recalled=conversationContext.slice(0,8).map(x=>x.role+": "+x.content).join(" | ").slice(0,2200);
@@ -1156,7 +1214,7 @@ http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
  try{
   const u=new URL(req.url,"http://localhost");
-  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],localModel:localModelInfo(),webResearch:true,localLearning:true,logging:true});
+  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],localModel:localModelInfo(),grok:grokInfo(),persistence:persistenceInfo(),webResearch:true,localLearning:true,logging:true});
   if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/health"){
    if(!protectApi(req,res))return;
   }
