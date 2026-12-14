@@ -265,6 +265,35 @@ function localConversationFallback(question){
  if(/[?]$/.test(raw))return "";
  return "Entendi. Tô acompanhando você. Continua de onde parou.";
 }
+function resolveContextualQuestion(question,messages){
+ const current=String(question||"").trim();
+ if(!current||!Array.isArray(messages)||!messages.length)return {question:current,used:false,source:""};
+ const n=current.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ // Perguntas de continuação que dependem claramente do assunto da mensagem anterior.
+ const vague=/^(e|entao|então|mas|ai|aí|isso|aquilo|o que se usa|o que usa|o que precisa|quais coisas|quais materiais|qual material|quanto custa|quanto sai|como faz|como fazer|como funciona|serve para que|serve pra que|pra que serve|por que|porque|e depois|e agora|e esse|e essa|e aquele|e aquela|isso usa|isso precisa|isso custa|tem como)\\b/i.test(n);
+ if(!vague)return {question:current,used:false,source:""};
+ const previous=[...messages].reverse().find(m=>m?.role==="user"&&String(m.content||"").trim()&&String(m.content||"").trim()!==current);
+ if(!previous)return {question:current,used:false,source:""};
+ const prev=String(previous.content||"").trim();
+ const prevNorm=prev.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ const stop=new Set(["como","fazer","faca","faça","isso","aquilo","qual","quais","o","que","se","usa","usar","para","pra","um","uma","de","do","da","e","eu","me","tem","tenho","quero","preciso","pode","poder"]);
+ const terms=(prevNorm.match(/[a-z0-9]{4,}/g)||[]).filter(w=>!stop.has(w));
+ if(terms.length<1)return {question:current,used:false,source:""};
+ // Evita herdar um assunto totalmente diferente de uma conversa antiga.
+ const subject=terms.slice(0,8).join(" ");
+ let resolved;
+ if(/o que se usa|o que usa|quais materiais|qual material|o que precisa/i.test(n))
+  resolved="Para "+prev+"? Quais materiais, peças ou coisas são usados para isso?";
+ else if(/quanto custa|quanto sai/i.test(n))
+  resolved="Sobre "+prev+": quanto custa ou qual é o preço aproximado?";
+ else if(/como faz|como fazer|como funciona/i.test(n))
+  resolved="Sobre "+prev+": "+current;
+ else
+  resolved="Sobre "+prev+": "+current;
+ log("CONTEXT","Pergunta de continuação vinculada ao assunto anterior",{original:current,resolved,previous:prev.slice(0,500),subject});
+ return {question:resolved,used:true,source:prev};
+}
+
 function conversationRelevantContext(question,messages){
  const q=String(question||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
  const qWords=new Set((q.match(/[a-z0-9]{4,}/g)||[]).filter(w=>!["para","como","isso","essa","esse","mais","muito","hoje","meu","minha","voce","você","estou","estava","tive","tenho","porque","quando","onde","tambem","também"].includes(w)));
@@ -775,11 +804,14 @@ async function handleChat(b, progress=()=>{}){
  const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|que eu te conte|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);
  progress("contexto","Recuperando contexto da conversa");
  const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
+ const contextual=resolveContextualQuestion(q,conversationContext);
+ const contextualQuestion=contextual.question;
+ if(contextual.used)log("CONTEXT","Assunto anterior reaproveitado para interpretar continuação",{original:q,resolved:contextualQuestion,source:contextual.source.slice(0,500)});
  const longTermItems=relevantLongTermMemory(memory,q,6);
  const longTermContext=formatLongTermMemory(longTermItems);
- const analysis=analyzeQuestion(q,conversationContext);
- const decision=decide(q,memory,conversationContext);
- const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atualiza[cç][aã]o|not[ií]cia|pre[cç]o|compare|comparar|clima|tempo|temperatura|previs[aã]o/i.test(q);
+ const analysis=analyzeQuestion(contextualQuestion,conversationContext);
+ const decision=decide(contextualQuestion,memory,conversationContext);
+ const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atualiza[cç][aã]o|not[ií]cia|pre[cç]o|compare|comparar|clima|tempo|temperatura|previs[aã]o/i.test(contextualQuestion);
  const memoryIntent=decision.kind==="memory"||asksHistory;
  const needsAnswer=analysis.isQuestion||decision.kind==="research";
  const initialLocalAnswer=memoryIntent?buildLocalAnswer(q,memory):buildLocalAnswer(q,memory);
@@ -798,7 +830,7 @@ async function handleChat(b, progress=()=>{}){
  const researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||needsAnswer||parsedKind==="PESQUISAR_WEB"||analysis.needsResearch);
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
- const interpreted=analysis.resolvedQuestion||q;
+ const interpreted=analysis.resolvedQuestion||contextualQuestion;
  const researchQuestion=place?(interpreted+" "+place).trim():interpreted;
  let r={queries:[],searchQuery:"",sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
  if(researchMode){
@@ -813,7 +845,7 @@ async function handleChat(b, progress=()=>{}){
  let answer="";
  if(isConversationIntent){
   progress("conversa","Conversando normalmente com o contexto recente");
-  answer=await answerAsConversation(q,sessionId,memory,conversationContext);
+  answer=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext);
   searched=false;
  }
  if(!answer){
