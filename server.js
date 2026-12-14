@@ -161,6 +161,30 @@ async function understandWithLocalQwen(input,context=""){
   return parsed&&typeof parsed==="object"&&parsed.intent?parsed:null;
  }catch(e){logError(e,{route:"local-qwen-understanding"});return null;}
 }
+function extractPersonalFact(text){
+ const raw=String(text||"").trim();
+ let m=raw.match(/^\s*o\s+nome\s+(?:do|da)\s+meu\s+(.+?)\s+(?:é|e|se\s+chama)\s+(.+?)[.!?]*$/i);
+ if(m)return{key:"nome do meu "+m[1].trim().toLowerCase(),value:m[2].trim()};
+ m=raw.match(/^\s*(?:meu|minha)\s+(.+?)\s+(?:é|e|se\s+chama)\s+(.+?)[.!?]*$/i);
+ if(m)return{key:m[1].trim().toLowerCase(),value:m[2].trim()};
+ return null;
+}
+function findPersonalFact(question,memory,conversation){
+ const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const facts=memory?.facts||{};
+ for(const key of Object.keys(facts)){
+  const nk=String(key).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  if(q.includes(nk)&&(/\bqual\b|\bquem\b|\bnome\b|\blembra\b/i.test(q)))return{key,value:String(facts[key])};
+ }
+ for(const msg of Array.isArray(conversation)?conversation:[]){
+  if(String(msg?.role||"")!=="user")continue;
+  const fact=extractPersonalFact(msg.content);
+  if(!fact)continue;
+  const nk=String(fact.key).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  if(q.includes(nk.replace(/^nome do meu /,""))||q.includes(nk))return fact;
+ }
+ return null;
+}
 function localKnowledgeFallback(question){
  const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
  if(/\bquem e o? bolsonaro\b|\bquem e jair bolsonaro\b/.test(q))
@@ -902,6 +926,21 @@ async function handleChat(b, progress=()=>{}){
  const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|que eu te conte|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);
  progress("contexto","Recuperando contexto da conversa");
  const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
+ const personalFact=extractPersonalFact(rawQuestion);
+ if(personalFact){
+  memory.facts=memory.facts||{};
+  memory.facts[personalFact.key]=personalFact.value;
+  memory.stats=memory.stats||{seen:0,positive:0,negative:0,learned:0,reinforced:0,corrections:0,feedback:0};
+  memory.stats.learned=(memory.stats.learned||0)+1;
+  saveMemory(memory);
+  log("MEMORY","Fato pessoal salvo automaticamente",{key:personalFact.key,value:personalFact.value});
+ }
+ const rememberedFact=findPersonalFact(q,memory,conversationContext);
+ if(rememberedFact&&(/\bqual\b|\bquem\b|\bnome\b|\blembra\b/i.test(q))){
+  const answer="O nome é "+rememberedFact.value+".";
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,fact:rememberedFact.key}});
+  return {answer,speechText:buildSpeechText(answer),provider:"local-memory",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"MEMORIA",questionType:"memoria",subject:rememberedFact.key,entities:[],tool:null,learning:{facts:Object.keys(memory.facts||{}).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
  const contextual=resolveContextualQuestion(q,conversationContext);
  const contextualQuestion=contextual.question;
  if(contextual.used)log("CONTEXT","Assunto anterior reaproveitado para interpretar continuação",{original:q,resolved:contextualQuestion,source:contextual.source.slice(0,500)});
