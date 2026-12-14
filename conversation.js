@@ -1,3 +1,4 @@
+import { persistConversation } from "./learning-store.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -36,6 +37,7 @@ export async function addMessage({sessionId="default",role,content,meta={}}){
   db.sessions[message.sessionId]=(db.sessions[message.sessionId]||0)+1;
   memoryPromise=Promise.resolve(db);
   save(db);
+  persistConversation({sessionId:message.sessionId,role:message.role,source:"isaac",content:message.content,meta:message.meta}).catch(()=>{});
   return message;
 }
 
