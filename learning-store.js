@@ -1,0 +1,48 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+const LOCAL_FILE=process.env.ISAAC_LEARNING_FILE||path.join(process.cwd(),"isaac-learning-store.json");
+let queue=Promise.resolve();
+function localEnabled(){return String(process.env.ISAAC_PERSIST_LOCAL||"true").toLowerCase()!=="false";}
+function supabaseConfigured(){return !!String(process.env.SUPABASE_URL||"").trim()&&!!String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_KEY||"").trim();}
+function supabaseBase(){return String(process.env.SUPABASE_URL||"").trim().replace(/\/$/,"");}
+function supabaseKey(){return String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_KEY||"").trim();}
+async function localAppend(table,row){
+ if(!localEnabled())return;
+ queue=queue.then(async()=>{
+  let db={conversations:[],learning:[]};
+  try{db=JSON.parse(await fs.readFile(LOCAL_FILE,"utf8"));}catch{}
+  db.conversations=Array.isArray(db.conversations)?db.conversations:[];
+  db.learning=Array.isArray(db.learning)?db.learning:[];
+  if(table==="conversations")db.conversations.push(row);else db.learning.push(row);
+  db.conversations=db.conversations.slice(-10000);
+  db.learning=db.learning.slice(-5000);
+  const tmp=LOCAL_FILE+".tmp";
+  await fs.writeFile(tmp,JSON.stringify(db,null,2),"utf8");
+  await fs.rename(tmp,LOCAL_FILE);
+ }).catch(()=>{});
+ return queue;
+}
+async function supabaseInsert(table,row){
+ if(!supabaseConfigured())return false;
+ try{
+  const response=await fetch(supabaseBase()+"/rest/v1/"+table,{
+   method:"POST",
+   headers:{apikey:supabaseKey(),Authorization:"Bearer "+supabaseKey(),"Content-Type":"application/json","Prefer":"return=minimal"},
+   body:JSON.stringify(row)
+  });
+  return response.ok;
+ }catch{return false;}
+}
+export function persistenceInfo(){return{local:localEnabled(),supabase:supabaseConfigured(),localFile:LOCAL_FILE};}
+export async function persistConversation({sessionId="default",role,source="isaac",content="",meta={}}={}){
+ const row={session_id:String(sessionId),role:String(role||"system"),source:String(source||"isaac"),content:String(content||""),metadata:meta&&typeof meta==="object"?meta:{}};
+ await localAppend("conversations",{...row,created_at:new Date().toISOString()});
+ await supabaseInsert("isaac_conversations",row);
+ return row;
+}
+export async function persistLearning({sessionId="default",type="example",content="",source="grok",confidence=0,metadata={}}={}){
+ const row={session_id:String(sessionId),learning_type:String(type||"example"),content:String(content||""),source:String(source||"grok"),confidence:Number(confidence)||0,metadata:metadata&&typeof metadata==="object"?metadata:{}};
+ await localAppend("learning",{...row,created_at:new Date().toISOString()});
+ await supabaseInsert("isaac_learning",row);
+ return row;
+}
