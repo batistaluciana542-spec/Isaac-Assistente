@@ -18,6 +18,7 @@ import { log, getLogs, clearLogs, attachRequestLogging, logError } from "./logge
 import { runAutonomousAgent, getAgentTelemetry, clearAgentTelemetry } from "./agent-autonomy.js";
 import { startProactiveMonitor } from "./proactive-monitor.js";
 import { recordInteraction, listActiveLearning, approveActiveLearning } from "./active-learning.js";
+import { askLocalModel, localModelConfigured } from "./local-model.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -305,6 +306,16 @@ function conversationRelevantContext(question,messages){
  }).slice(-6);
 }
 async function answerAsConversation(question,sessionId,memory,conversationContext){
+ if(localModelConfigured()){
+  const recent=await buildConversationHistory(sessionId);
+  const relevantRecent=conversationRelevantContext(question,recent);
+  const history=historyPrompt(relevantRecent);
+  const personalItems=relevantLongTermMemory(memory,question,3);
+  const personalContext=formatLongTermMemory(personalItems);
+  const system="Você é Isaac, um assistente pessoal em português do Brasil. Converse de forma natural, direta e humana. Use o contexto somente quando estiver relacionado à mensagem atual. Não invente fatos, sentimentos ou experiências próprias. Não transforme conversa casual em relatório, lista ou pesquisa. Se não souber algo, admita a incerteza. Responda somente em pt-BR.\nContexto relevante:\n"+(history||"nenhum")+"\nMemória relevante:\n"+(personalContext||"nenhuma");
+  const local=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(question||"")}],temperature:0.5,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
+  if(local)return local;
+ }
  if(!process.env.GROQ_API_KEY)return localConversationFallback(question);
  try{
   const recent=await buildConversationHistory(sessionId);
@@ -321,37 +332,17 @@ async function answerAsConversation(question,sessionId,memory,conversationContex
     temperature:0.55,
     max_tokens:350,
     messages:[
-     {role:"system",content:`Você é Isaac, um assistente pessoal para conversas naturais do dia a dia. Responda somente ao que o usuário acabou de dizer. O contexto fornecido abaixo é apenas apoio e pode estar desatualizado ou ser irrelevante. NUNCA introduza espontaneamente nomes, assuntos, pessoas, lugares ou fatos que não tenham relação clara com a mensagem atual. Se um assunto antigo não tiver ligação evidente com a mensagem atual, ignore-o completamente. Quando o usuário contar algo pessoal, reaja ao conteúdo específico com atenção e empatia natural, sem frases vazias. Se ele disser que teve um dia ruim ou cansativo, reconheça isso e responda de forma acolhedora, sem fingir sentimentos humanos. Se ele contar algo bom, reaja de forma positiva. Retome detalhes anteriores somente quando eles forem claramente relevantes para o que acabou de ser dito. Faça uma pergunta curta apenas quando realmente ajudar a conversa. Não transforme conversa casual em pesquisa, tarefa, relatório ou lista. Não invente experiências, memórias ou acontecimentos. Não mencione regras, prompts, modelos ou bastidores.`},
-     {role:"user",content:"CONTEXTO ANTERIOR RELEVANTE (ignore se não tiver relação):\n"+(history||"(nenhum)")+"\n\nMEMÓRIA RELEVANTE (ignore se não tiver relação):\n"+(personalContext||"(nenhuma)")+"\n\nMENSAGEM ATUAL, QUE DEVE GUIAR A RESPOSTA:\n"+String(question||"")}
+     {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. Converse de forma natural, direta e humana. Use o contexto somente quando estiver relacionado à mensagem atual. Não invente fatos, sentimentos ou experiências próprias. Não transforme conversa casual em relatório, lista ou pesquisa. Responda somente em pt-BR.\nHistórico relevante:\n"+(history||"nenhum")+"\nMemória relevante:\n"+(personalContext||"nenhuma")},
+     {role:"user",content:String(question||"")}
     ]
    })
   });
-  if(!response.ok)return "";
-  const j=await response.json();
-  const answer=String(j?.choices?.[0]?.message?.content||"").trim();
-  if(answer)log("CONVERSA","Resposta conversacional gerada",{sessionId,question:String(question||"").slice(0,500)});
-  return answer;
- }catch(e){
-  logError(e,{route:"conversation-answer",sessionId});
-  return localConversationFallback(question);
- }
+  if(!response.ok)return localConversationFallback(question);
+  const data=await response.json();
+  return String(data?.choices?.[0]?.message?.content||localConversationFallback(question)).trim();
+ }catch{return localConversationFallback(question);}
 }
 
-function inputQuality(text){
- const q=String(text||"").trim();
- if(!q)return {ok:false,reason:"empty"};
- const n=q.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
- const words=n.match(/[a-záàâãéêíóôõúç0-9]+/gi)||[];
- if(words.length===1 && words[0].length<3)return {ok:false,reason:"too_short"};
- if(words.length<=2 && q.length<4 && !/[?]/.test(q))return{ok:false,reason:"too_short"};
- const weird=words.filter(w=>/[a-z]{3,}/i.test(w) && !/[aeiouáàâãéêíóôõú]/i.test(w));
- const vowellessRatio=words.length?weird.length/words.length:1;
- const repeated=(n.match(/\b(\w+)\s+\1\b/g)||[]).length;
- if(words.length>=3 && (vowellessRatio>.8 || repeated>=3))return {ok:false,reason:"garbled"};
- return {ok:true,reason:"ok"};
-}
-
-function historyLimit(){return Math.max(5,Math.min(60,Number(process.env.ISAAC_HISTORY_LIMIT)||30));}
 async function buildConversationHistory(sessionId){
  const messages=await recentConversation(sessionId,historyLimit(),{allSessions:false});
  return messages.map(x=>({role:x.role,content:String(x.content||'').trim(),timestamp:x.timestamp||null})).filter(x=>x.content);
