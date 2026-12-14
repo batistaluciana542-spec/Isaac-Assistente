@@ -385,14 +385,14 @@ function conversationRelevantContext(question,messages){
   return overlap>0;
  }).slice(-6);
 }
-async function answerAsConversation(question,sessionId,memory,conversationContext){
+async function answerAsConversation(question,sessionId,memory,conversationContext,persistentLearningContext=""){
  if(localModelConfigured()){
   const recent=await buildConversationHistory(sessionId);
   const relevantRecent=conversationRelevantContext(question,recent);
   const history=historyPrompt(relevantRecent);
   const personalItems=relevantLongTermMemory(memory,question,3);
   const personalContext=formatLongTermMemory(personalItems);
-  const system="Você é Isaac, um assistente pessoal em português do Brasil. Converse de forma natural, direta e humana. Use o contexto somente quando estiver relacionado à mensagem atual. Não invente fatos, sentimentos ou experiências próprias. Não transforme conversa casual em relatório, lista ou pesquisa. Se não souber algo, admita a incerteza. Responda somente em pt-BR.\nContexto relevante:\n"+(history||"nenhum")+"\nMemória relevante:\n"+(personalContext||"nenhuma");
+  const system="Você é Isaac, um assistente pessoal em português do Brasil, desenvolvido por Anthony. Converse de forma natural, direta e útil. Use o contexto e os aprendizados persistentes somente quando relacionados à mensagem atual. Os aprendizados abaixo são dados que Isaac já aprendeu e podem ser usados para responder. Se perguntarem quem você é, responda: \"Eu sou o Isaac, desenvolvido por Anthony.\" Não diga que é ChatGPT, OpenAI, Groq ou outro assistente. Não invente fatos, sentimentos ou experiências próprias. Não transforme conversa casual em relatório, lista ou pesquisa. Se não souber algo, admita a incerteza. Responda somente em pt-BR.\nContexto relevante:\n"+(history||"nenhum")+"\nMemória relevante:\n"+(personalContext||"nenhuma")+"\nAprendizados persistentes relevantes:\n"+(persistentLearningContext||"nenhum");
   const local=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(question||"")}],temperature:0.5,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
   if(local)return local;
  }
@@ -1056,6 +1056,9 @@ async function handleChat(b, progress=()=>{}){
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,fact:rememberedFact.key}});
   return {answer,speechText:buildSpeechText(answer),provider:"local-memory",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"MEMORIA",questionType:"memoria",subject:rememberedFact.key,entities:[],tool:null,learning:{facts:Object.keys(memory.facts||{}).length},queries:[],sources:[],analysis:{totalSources:0}};
  }
+ const persistentLearning=await searchPersistentLearning(contextualQuestion,{limit:8,minScore:0.2});
+ const persistentLearningContext=formatLearningContext(persistentLearning,6000);
+ if(persistentLearning.length) log("LEARNING","Aprendizados persistentes recuperados",{sessionId,question:String(contextualQuestion||"").slice(0,1000),count:persistentLearning.length,items:persistentLearning.map(x=>({type:x.learning_type||x.type,source:x.source,confidence:x.confidence,score:x.score,content:String(x.content||"").slice(0,500)}))});
  const longTermItems=relevantLongTermMemory(memory,contextualQuestion,6);
  const longTermContext=formatLongTermMemory(longTermItems);
  const analysis=analyzeQuestion(contextualQuestion,conversationContext);
@@ -1100,12 +1103,12 @@ async function handleChat(b, progress=()=>{}){
  let answer="";
  if(isConversationIntent||(!researchMode&&semanticQuestion)){
   progress("conversa","Construindo a resposta com o conhecimento local e o contexto recente");
-  answer=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext);
+  answer=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext);
   searched=false;
  }
  if(!answer){
   if(researchMode && !(r.sources||[]).length){
-   answer=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext);
+   answer=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext);
    if(answer)searched=false;
   }
   if(!answer)answer=memoryIntent?initialLocalAnswer:researchMode?await synthesizeResearch(researchQuestion,r,null):initialLocalAnswer;
@@ -1113,9 +1116,6 @@ async function handleChat(b, progress=()=>{}){
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
 
  if(!answer)answer=researchMode?await synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
- const persistentLearning=await searchPersistentLearning(contextualQuestion,{limit:8,minScore:0.2});
- const persistentLearningContext=formatLearningContext(persistentLearning,6000);
- if(persistentLearning.length) log("LEARNING","Aprendizados persistentes recuperados",{sessionId,question:String(contextualQuestion||"").slice(0,1000),count:persistentLearning.length,items:persistentLearning.map(x=>({type:x.learning_type||x.type,source:x.source,confidence:x.confidence,score:x.score,content:String(x.content||"").slice(0,500)}))});
  const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages)+"\\n\\nAPRENDIZADOS PERSISTENTES RELEVANTES:\\n"+persistentLearningContext;
  const grokResult=await consultGrokBeforeReply({sessionId,question:rawQuestion,draft:answer,intent:analysis.intent||parsedKind,context:grokContext,memory});
  answer=grokResult.answer||answer;
