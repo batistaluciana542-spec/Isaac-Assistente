@@ -150,7 +150,7 @@ async function forcePtBr(text){
 }
 async function understandWithLocalQwen(input,context=""){
  if(!localModelConfigured())return null;
- const system="Você é a camada de entendimento do Isaac. Interprete português brasileiro natural, informal, abreviado e com erros de transcrição. Use o contexto para entender referências. Não responda ao usuário. Retorne SOMENTE JSON válido com intent e, quando houver, title, amount, date, time, query. Intents: CRIAR_TAREFA, LISTAR_TAREFAS, CONCLUIR_TAREFA, EXCLUIR_TAREFA, CRIAR_EVENTO, LISTAR_EVENTOS, CANCELAR_EVENTO, CRIAR_LEMBRETE, LISTAR_LEMBRETES, CRIAR_ESTUDO, CRIAR_OPORTUNIDADE, CRIAR_NOTA, REGISTRAR_ENTRADA, REGISTRAR_GASTO, REGISTRAR_DIVIDA, CONSULTAR_SALDO, LISTAR_FINANCAS, PESQUISAR_WEB, CALCULO_IDADE, MATEMATICA, CONVERSA. Não invente informações ausentes.";
+ const system="Você é a camada de entendimento do Isaac. Interprete português brasileiro natural, informal, abreviado e com erros de transcrição. Use o contexto para entender referências. Não responda ao usuário. Retorne SOMENTE JSON válido com intent e, quando houver, title, amount, date, time, query e timeScope. Intents: CRIAR_TAREFA, LISTAR_TAREFAS, CONCLUIR_TAREFA, EXCLUIR_TAREFA, CRIAR_EVENTO, LISTAR_EVENTOS, CANCELAR_EVENTO, CRIAR_LEMBRETE, LISTAR_LEMBRETES, CRIAR_ESTUDO, CRIAR_OPORTUNIDADE, CRIAR_NOTA, REGISTRAR_ENTRADA, REGISTRAR_GASTO, REGISTRAR_DIVIDA, CONSULTAR_SALDO, LISTAR_FINANCAS, PESQUISAR_WEB, CALCULO_IDADE, MATEMATICA, CONVERSA. Para PESQUISAR_WEB, query deve ser uma pergunta de pesquisa completa, preservando exatamente os nomes, entidades e assunto do usuário. timeScope deve ser CURRENT_FUTURE quando a pergunta pedir planos, intenção, próximos passos, situação atual, notícias ou o que uma entidade pretende fazer; HISTORICAL quando pedir passado/história; TIMELESS quando não depender de data. Nunca troque uma pergunta atual por um assunto histórico parecido. Não invente informações ausentes.";
  try{
   const raw=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(context||"").slice(0,5000)+"\\n\\nMensagem atual: "+String(input||"")}],temperature:0.1,maxTokens:300,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
   if(!raw)return null;
@@ -161,6 +161,13 @@ async function understandWithLocalQwen(input,context=""){
   return parsed&&typeof parsed==="object"&&parsed.intent?parsed:null;
  }catch(e){logError(e,{route:"local-qwen-understanding"});return null;}
 }
+function buildSpeechText(text){
+ let s=String(text||"").replace(/https?:\\/\\/\\S+/gi,"").replace(/\\[[^\\]]+\\]/g,"").replace(/[*_#`]/g,"").trim();
+ s=s.replace(/\\n?\\s*Fontes consultadas\\s*:[\\s\\S]*$/i,"").replace(/\\n?\\s*Fontes consultadas\\s*$/i,"").replace(/\\s+/g," ").trim();
+ if(!s)return String(text||"").replace(/\\s+/g," ").trim();
+ return conciseAnswer(s);
+}
+
 function conciseAnswer(text){
  const s=String(text||"").replace(/\s+/g," ").trim();
  if(!s)return s;
@@ -502,16 +509,38 @@ async function generateHydeDocument(question){
  }
 }
 
+function researchProfile(question){
+ const n=String(question||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ const currentFuture=/\\b(planeja|planejamento|pretende|plano|planos|futuro|futuros|proxim|proximos|proximas|a seguir|daqui pra frente|atualmente|atual|agora|hoje|recente|noticia|noticias)\\b/.test(n);
+ const historical=/\\b(passado|historia|historico|apollo|1969|1970|antigamente|na epoca)\\b/.test(n);
+ const entities=[];
+ if(/\\bnasa\\b/.test(n))entities.push("nasa.gov");
+ if(/\\bspacex\\b/.test(n))entities.push("spacex.com");
+ if(/\\bblue origin\\b/.test(n))entities.push("blueorigin.com");
+ if(/\\bopenai\\b/.test(n))entities.push("openai.com");
+ return {currentFuture,historical,officialDomains:entities};
+}
+
 async function research(question){
+ const profile=researchProfile(question);
  const hyde=await generateHydeDocument(question);
  const semanticTerms=hyde?extractMainTerms(hyde).slice(0,14):[];
  const baseQueries=buildQueries(question);
  const semanticQuery=semanticTerms.join(" ").trim();
+ const exactQuery=String(question||"").trim();
+ const temporalQueries=profile.currentFuture?[
+  exactQuery+" 2026 2027 2028 planos atuais futuros",
+  exactQuery+" próximas ações 2026 2027 2028 fonte oficial"
+ ]:[];
+ const officialQueries=profile.officialDomains.map(domain=>exactQuery+" site:"+domain);
  const queries=[...new Set([
+  exactQuery,
   ...baseQueries,
+  ...temporalQueries,
+  ...officialQueries,
   semanticQuery?(buildSearchQuery(question)+" "+semanticQuery).trim():"",
   semanticQuery
- ].filter(Boolean))].slice(0,6);
+ ].filter(Boolean))].slice(0,8);
 
  const batches=await Promise.allSettled(queries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
@@ -580,6 +609,8 @@ async function research(question){
   r.secondPass={used:false,queries:focusedQueries,resultsFound:0,pagesRead:0,qualityBefore};
  }
  r.searchResultsRanked=rankedSearch.length;
+ r.timeScope=profile.currentFuture?"CURRENT_FUTURE":profile.historical?"HISTORICAL":"TIMELESS";
+ r.officialDomains=profile.officialDomains;
  r.queries=queries;
  r.searchQuery=queries.join(" | ");
  r.hyde={used:Boolean(hyde),hypothetical:hyde.slice(0,1200),semanticTerms};
@@ -594,7 +625,7 @@ async function research(question){
   secondPass:Boolean(r.secondPass?.used),
   secondPassQueries:r.secondPass?.queries||[]
  };
- log("RESEARCH","Pesquisa finalizada",{used:Boolean(hyde),secondPass:Boolean(r.secondPass?.used),semanticTerms:semanticTerms.slice(0,10),queries:queries.slice(0,5)});
+ log("RESEARCH","Pesquisa finalizada",{used:Boolean(hyde),secondPass:Boolean(r.secondPass?.used),timeScope:r.timeScope,officialDomains:profile.officialDomains,semanticTerms:semanticTerms.slice(0,10),queries:queries.slice(0,8)});
  return r;
 }
 async function synthesizeResearch(question,r,tool){
@@ -611,7 +642,7 @@ async function synthesizeResearch(question,r,tool){
  if(localModelConfigured()){
   try{
    const localEvidence=usable.slice(0,6).map((s,i)=>"[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+String(s.content||s.snippet||"").replace(/\\s+/g," ").trim().slice(0,2600)).join("\\n\\n");
-   const local=await askLocalModel({messages:[{role:"system",content:"Você é o sintetizador de pesquisa do Isaac. Responda somente em português do Brasil. Use apenas as evidências fornecidas. Ignore fontes de outro assunto. Não invente fatos, números, nomes ou datas. Resuma e explique com suas próprias palavras, sem copiar trechos longos. Ao final, escreva Fontes consultadas: e até 3 títulos usados."},{role:"user",content:"PERGUNTA DO USUÁRIO:\\n"+String(question||"")+"\\n\\nEVIDÊNCIAS:\\n"+localEvidence}],temperature:0.1,maxTokens:650,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||60000});
+   const local=await askLocalModel({messages:[{role:"system",content:"Você é o sintetizador de pesquisa do Isaac. Responda somente em português do Brasil. Primeiro identifique mentalmente o ASSUNTO, a ENTIDADE principal e o TEMPO pedido pela pergunta. Use apenas as evidências fornecidas. Se a pergunta pedir o que uma entidade planeja, pretende fazer, está preparando ou fará daqui para frente, responda sobre planos atuais/futuros e NÃO substitua a pergunta por fatos históricos parecidos. Se a pergunta pedir o passado, use histórico. Ignore fontes de outro assunto ou de outro período. Dê prioridade a fontes oficiais diretamente relacionadas. Não invente fatos, números, nomes ou datas. Se não houver evidência suficiente para o período pedido, diga claramente que não foi possível confirmar. Resuma e explique com suas próprias palavras, sem copiar trechos longos. Ao final, escreva Fontes consultadas: e até 3 títulos realmente usados."},{role:"user",content:"PERGUNTA DO USUÁRIO:\\n"+String(question||"")+"\\n\\nEVIDÊNCIAS:\\n"+localEvidence}],temperature:0.1,maxTokens:650,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||60000});
    if(local)return local;
   }catch(error){logError(error,{route:"local-qwen-research-synthesis"});}
  }
@@ -631,7 +662,7 @@ async function synthesizeResearch(question,r,tool){
        max_tokens:650,
        messages:[
         {role:"system",content:"Você é o sintetizador de pesquisa do Isaac. Responda SOMENTE em português do Brasil. Use apenas as evidências fornecidas pelas fontes. Antes de responder, confira se cada afirmação realmente corresponde ao assunto e aos termos da PERGUNTA DO USUÁRIO. Ignore completamente qualquer fonte que fale de outro assunto, mesmo que tenha palavras parecidas ou um nome semelhante. Não transforme um nome de pessoa, lugar ou entidade encontrado por acaso em resposta se a pergunta estiver falando de outra coisa. Não invente fatos, números, nomes, datas ou causas. Se as fontes discordarem, explique a divergência. Se não houver evidência suficiente para uma parte da pergunta, diga claramente que não foi possível confirmar. Priorize fontes oficiais e fontes diretamente relacionadas ao assunto. Responda de forma natural e útil, explicando o que foi encontrado e como isso responde à pergunta. Não despeje trechos das fontes. Não diga que você é uma IA. Não invente uma fonte. Ao final, inclua uma linha curta começando por 'Fontes consultadas:' com até 3 títulos das fontes realmente usadas."},
-        {role:"user",content:"PERGUNTA DO USUÁRIO:\n"+String(question||"")+"\n\nEVIDÊNCIAS DA PESQUISA:\n"+evidence}
+        {role:"user",content:"PERGUNTA DO USUÁRIO:\n"+String(question||"")+"\n\nESCOPO TEMPORAL:\n"+String(r.timeScope||"TIMELESS")+"\n\nEVIDÊNCIAS DA PESQUISA:\n"+evidence}
        ]
       })
      });
@@ -780,7 +811,7 @@ async function handleChat(b, progress=()=>{}){
   const bounded=buildTokenBoundedHistory(recent,rawQuestion);
   const ctx=historyPrompt(bounded.messages)+"\\n\\nREGRAS APRENDIDAS POR CORREÇÕES:\\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\\n");
   parsedIntent=await understandWithLocalQwen(rawQuestion,ctx);
-  if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Qwen3 local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500)});
+  if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Qwen3 local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500),timeScope:String(parsedIntent.timeScope||"")});
  }
  if(!parsedIntent && process.env.GROQ_API_KEY){
   const recentForLlama=await buildConversationHistory(sessionId);
@@ -895,7 +926,10 @@ async function handleChat(b, progress=()=>{}){
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
  const interpreted=analysis.resolvedQuestion||contextualQuestion;
- const researchQuestion=place?(interpreted+" "+place).trim():interpreted;
+ const modelResearchQuery=String(parsedIntent?.intent||"").toUpperCase()==="PESQUISAR_WEB"&&String(parsedIntent?.query||"").trim()?String(parsedIntent.query).trim():interpreted;
+ const timeScope=String(parsedIntent?.timeScope||"").toUpperCase();
+ const temporalInstruction=timeScope==="CURRENT_FUTURE"?" Priorize informações atuais e futuras; não responda com história antiga.":timeScope==="HISTORICAL"?" Priorize informações históricas.":"";
+ const researchQuestion=place?(modelResearchQuery+" "+place+temporalInstruction).trim():(modelResearchQuery+temporalInstruction).trim();
  let r={queries:[],searchQuery:"",sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
  if(researchMode){
   searched=true;
@@ -927,7 +961,7 @@ async function handleChat(b, progress=()=>{}){
  const updated=learnFromExchange(memory,rawQuestion,answer,0,{intent:analysis.intent,kind:analysis.intent==="information"?"question":"conversation"}); memoryPromise=Promise.resolve(updated); saveMemory(updated);
  scheduleLongTermMemory(updated,sessionId);
  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:null}});
- return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},searchQuery:r.searchQuery||"",queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
+ return {answer,speechText:buildSpeechText(answer),provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},searchQuery:r.searchQuery||"",queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
 // =====================================================
 // VOZ DO PRIMORIS: TTS
