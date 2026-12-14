@@ -16,9 +16,9 @@ function memoryText(memory){return Object.entries(memory.facts||{}).slice(-80).m
 function exampleKind(input){
  const n=normalize(input);
  if(isMathLike(n))return "math";
- if(/\\b(aprenda|memorize|lembre|guarde|ensine|corrija|correcao|correção)\\b/.test(n))return "learning";
- if(/\\b(lembra|lembrar|memoria|memória|sobre mim|hist[oó]rico|conversamos|falei|disse)\\b/.test(n))return "memory";
- if(/\\b(pesquis|internet|fonte|noticia|notícia|atual|preco|preço|clima|tempo|previsao|previsão|compare|comparar)\\b/.test(n))return "research";
+ if(/\b(aprenda|memorize|lembre|guarde|ensine|corrija|correcao|correção)\b/.test(n))return "learning";
+ if(/\b(lembra|lembrar|memoria|memória|sobre mim|hist[oó]rico|conversamos|falei|disse)\b/.test(n))return "memory";
+ if(/\b(pesquis|internet|fonte|noticia|notícia|atual|preco|preço|clima|tempo|previsao|previsão|compare|comparar)\b/.test(n))return "research";
  if(/[?؟]/.test(String(input||"")))return "question";
  return "conversation";
 }
