@@ -235,6 +235,21 @@ function solveSimpleMath(text){
  const shown=Number.isInteger(value)?String(value):String(Number(value.toFixed(10)));
  return {value,answer:shown};
 }
+function shouldResearchStatement(text){
+ const raw=String(text||"").trim();
+ const n=raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ if(!raw || /[?؟]$/.test(raw))return false;
+ if(/^(oi|ola|olá|bom dia|boa tarde|boa noite|obrigad|valeu|beleza|tudo bem)\\b/.test(n))return false;
+ const problemDomains=[
+  "ventilador","geladeira","microondas","micro-ondas","televisao","televisão","celular",
+  "computador","notebook","internet","wifi","wi-fi","roteador","impressora","carro",
+  "moto","bicicleta","motor","bateria","chuveiro","ar condicionado","ar-condicionado",
+  "eletronico","eletrônico","aplicativo","programa","erro","falha","travando","travou"
+ ];
+ const hasDomain=problemDomains.some(x=>n.includes(x));
+ const problemSignal=/(muito forte|muito fraco|nao funciona|não funciona|parou|travando|travou|esquentando|esquenta|fraco|forte demais|estranho|faz barulho|barulho|nao liga|não liga|nao conecta|não conecta|com problema|problema|como consert|como resolver|o que pode ser|por que isso)/i.test(n);
+ return hasDomain&&problemSignal;
+}
 function localConversationFallback(question){
  const raw=String(question||"").trim();
  const n=raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
@@ -833,12 +848,14 @@ async function handleChat(b, progress=()=>{}){
  const deterministicAction=/\b(cria|crie|criar|adiciona|adicione|adicionar|marca|marque|marcar|cancela|cancele|cancelar|remove|remova|remover|exclui|exclua|excluir|conclui|conclua|concluir|anota|anote|anotar|salva|salve|salvar|registra|registre|registrar|lembra|lembre|lembrar|guarda|guarde|guarda|coloca|coloque|colocar|faz|faca|faça|mostra|mostrar|lista|listar|consulta|consultar)\b/i.test(q);
  const commandMappedAction=Number(decision.commandConfidence||0)>=0.62 && !["CONVERSA","PESQUISAR_WEB","MEMORIA","MATEMATICA","CALCULO_IDADE"].includes(String(decision.commandIntent||""));
  const semanticQuestion=analysis.isQuestion||/^\s*(quanto|qual|quais|quem|quando|onde|como|por que|porque|o que|oque|me explica|me diga|me fala)\b/i.test(q);
- const deterministicResearch=explicitResearch||analysis.needsResearch||parsedKind==="PESQUISAR_WEB";
+ const statementNeedsResearch=shouldResearchStatement(contextualQuestion);
+ const deterministicResearch=explicitResearch||analysis.needsResearch||parsedKind==="PESQUISAR_WEB"||statementNeedsResearch;
  const forcedNonConversation=deterministicAction||commandMappedAction||semanticQuestion||deterministicResearch||decision.kind==="research"||decision.kind==="math"||decision.kind==="memory"||decision.kind==="learning";
  const isConversationIntent=!forcedNonConversation&&(parsedKind==="CONVERSA"||decision.kind==="conversation"||decision.kind==="greeting");
- // Frase declarativa não vira pesquisa só porque o cérebro local não tem uma resposta pronta.
- // Só pesquisamos quando há pergunta, pedido explícito de pesquisa ou intenção de pesquisa.
- const researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||needsAnswer||parsedKind==="PESQUISAR_WEB"||analysis.needsResearch);
+ // Frases declarativas comuns continuam sendo conversa. Já afirmações que descrevem
+ // um problema concreto em um equipamento/serviço entram na pesquisa para que Isaac
+ // possa descobrir o assunto antes de responder, sem exigir que o usuário formule uma pergunta perfeita.
+ const researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||needsAnswer||parsedKind==="PESQUISAR_WEB"||analysis.needsResearch||statementNeedsResearch);
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
  const interpreted=analysis.resolvedQuestion||contextualQuestion;
@@ -847,7 +864,7 @@ async function handleChat(b, progress=()=>{}){
  if(researchMode){
   searched=true;
   progress("pesquisando","Não encontrei uma resposta local suficiente. Pesquisando na web para tentar ajudar");
-  log("WEB_FALLBACK","Pesquisa automática acionada por falta de conhecimento local",{question:q.slice(0,1000),reason:explicitResearch?"pesquisa_explicita":needsAnswer?"pergunta_sem_resposta":"resposta_local_indisponivel"});
+  log("WEB_FALLBACK","Pesquisa automática acionada por falta de conhecimento local",{question:q.slice(0,1000),reason:explicitResearch?"pesquisa_explicita":statementNeedsResearch?"problema_declarado":needsAnswer?"pergunta_sem_resposta":"resposta_local_indisponivel"});
   try{ r=await withRetry(()=>research(researchQuestion),{retries:1,timeout:30000,baseDelay:800}); }catch{ r={queries:[researchQuestion],searchQuery:researchQuestion,sources:[],analysis:{totalSources:0},conflicts:[],followups:[],researchQuality:{failed:true}}; }
   progress("sintetizando","Organizando as informações encontradas");
  } else {
