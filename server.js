@@ -861,27 +861,12 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
   }
   saveMemory(memory);
   log("GROK","Consulta externa concluída e aprendizado registrado",{sessionId,intent:grok.intent||intent,confidence:Number(grok.confidence)||0,learned,model:grok.model||grokInfo().model});
-  let finalAnswer=String(grok.finalAnswer||"").trim()||draft;
-  let review={approved:true,confidence:Number(grok.confidence)||0};
-  if(String(process.env.ISAAC_GROK_REVIEW_ENABLED||"true").toLowerCase()!=="false"&&finalAnswer){
-   review=await reviewGrokAnswer({
-    question,
-    answer:finalAnswer,
-    context,
-    intent:grok.intent||intent,
-    sources:0
-   });
-   if(review?.answer&&review.approved!==false)finalAnswer=review.answer;
-   if(review?.confidence)grok.reviewConfidence=review.confidence;
-  }
-  const answerConfidence=scoreAnswer({
-   answer:finalAnswer,
-   question,
-   confidence:Number(review?.confidence||grok.confidence)||0,
-   sources:0
-  });
-  log("GROK","Revisão final concluída",{sessionId,approved:review?.approved!==false,reviewConfidence:Number(review?.confidence)||0,answerConfidence});
-  return{answer:finalAnswer||draft,grok,learned,review,answerConfidence};
+  const consultantAnswer=String(grok.finalAnswer||"").trim();
+  const consultantGuidance=consultantAnswer
+    ? "CONSULTA DO GROQ (APENAS COMO APOIO, NÃO É A RESPOSTA FINAL):\\n"+consultantAnswer.slice(0,12000)
+    : "";
+  log("GROK","Consulta externa concluída; resposta reservada para o Isaac",{sessionId,intent:grok.intent||intent,confidence:Number(grok.confidence)||0,learned,model:grok.model||grokInfo().model});
+  return{answer:draft,grok,learned,consultantGuidance,answerConfidence:0};
  }catch(e){
   logError(e,{route:"grok-consultation",sessionId});
   return{answer:draft,grok:null,learned:0};
@@ -1123,8 +1108,17 @@ async function handleChat(b, progress=()=>{}){
 
  if(!answer)answer=researchMode?await synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
  const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages)+"\\n\\nAPRENDIZADOS PERSISTENTES RELEVANTES:\\n"+persistentLearningContext;
+ const originalIsaacAnswer=answer;
  const grokResult=await consultGrokBeforeReply({sessionId,question:rawQuestion,draft:answer,intent:analysis.intent||parsedKind,context:grokContext,memory});
- answer=grokResult.answer||answer;
+ if(grokResult.consultantGuidance){
+  const isaacContext=String(conversationContext.map(x=>x.role+": "+x.content).join("\\n")).slice(-7000);
+  const guidanceContext=[grokContext,grokResult.consultantGuidance,"REGRA: gere uma resposta NOVA do Isaac. A consulta do Groq é apenas material de apoio. Não copie a resposta do consultor, não diga que consultou o Groq e não apresente o texto do Groq como se fosse a resposta final."].join("\\n\\n");
+  const regenerated=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext+"\\n\\n"+grokResult.consultantGuidance+"\\n\\n"+isaacContext);
+  if(regenerated && regenerated.trim()) answer=regenerated;
+  else answer=originalIsaacAnswer;
+ } else {
+  answer=originalIsaacAnswer;
+ }
  const finalConfidence=Number(grokResult.answerConfidence||0);
  if(finalConfidence>0) log("CONFIDENCE","Confiança da resposta final",{sessionId,score:finalConfidence,reviewed:Boolean(grokResult.review)});
  answer=conciseAnswer(await forcePtBr(answer));
