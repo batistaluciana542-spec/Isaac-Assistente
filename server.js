@@ -393,8 +393,15 @@ async function answerAsConversation(question,sessionId,memory,conversationContex
   const personalItems=relevantLongTermMemory(memory,question,3);
   const personalContext=formatLongTermMemory(personalItems);
   const system="Você é Isaac, um assistente pessoal em português do Brasil, desenvolvido por Anthony. Converse de forma natural, direta e útil. Use o contexto e os aprendizados persistentes somente quando relacionados à mensagem atual. Os aprendizados abaixo são dados que Isaac já aprendeu e devem ser consultados antes de responder. Quando houver um aprendizado relevante e de alta confiança, use-o para orientar a resposta em vez de inventar ou cair em uma resposta genérica. Se perguntarem quem você é, responda: \"Eu sou o Isaac, desenvolvido por Anthony.\" Não diga que é ChatGPT, OpenAI, Groq ou outro assistente. Não invente fatos, sentimentos ou experiências próprias. Não transforme conversa casual em relatório, lista ou pesquisa. Se não souber algo, admita a incerteza. Responda somente em pt-BR.\nContexto relevante:\n"+(history||"nenhum")+"\nMemória relevante:\n"+(personalContext||"nenhuma")+"\nAprendizados persistentes relevantes:\n"+(persistentLearningContext||"nenhum");
-  const local=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(question||"")}],temperature:0.5,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
-  if(local)return local;
+  const userQuestion=String(question||"").trim();
+  const local=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:userQuestion}],temperature:0.5,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
+  const weak=/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|entendi[.!]? tô acompanhando você\\. continue de onde parou\\.?|entendi[.!]? estou acompanhando você\\. continue de onde parou\\.?)$/i.test(String(local||"").trim());
+  if(local&&!weak)return local;
+  if(localModelConfigured()){
+   const retrySystem=system+"\\nREGRA CRÍTICA: não responda com frases genéricas como 'não tenho conhecimento local suficiente' ou 'continue de onde parou'. Tente responder diretamente à pergunta usando conhecimento geral do modelo. Só admita que não sabe se realmente não houver informação suficiente.";
+   const retry=await askLocalModel({messages:[{role:"system",content:retrySystem},{role:"user",content:userQuestion}],temperature:0.2,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
+   if(retry&&!/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|entendi[.!]? tô acompanhando você\\. continue de onde parou\\.?|entendi[.!]? estou acompanhando você\\. continue de onde parou\\.?)$/i.test(String(retry).trim()))return retry;
+  }
  }
  if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return localConversationFallback(question);
  try{
@@ -1039,7 +1046,11 @@ async function handleChat(b, progress=()=>{}){
  }
  const contextual=resolveContextualQuestion(q,conversationContext);
  const identityQuestion=/^\\s*(?:quem\\s+(?:e|é)\\s+voce|quem\\s+(?:e|é)\\s+você|qual\\s+(?:e|é)\\s+seu\\s+nome|como\\s+voce\\s+se\\s+chama|como\\s+você\\s+se\\s+chama)\\s*[?!.]*\\s*$/i.test(rawQuestion);
- if(identityQuestion){
+ if(identityQuestion||/^(?:quem\\s+te\\s+criou|quem\\s+desenvolveu\\s+voce|quem\\s+desenvolveu\\s+você|quem\\s+montou\\s+voce|quem\\s+montou\\s+você)\\s*[?!.]*$/i.test(rawQuestion)){
+  const answer="Eu sou o Isaac, desenvolvido por Anthony.";
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,identity:true}});
+  return {answer,speechText:buildSpeechText(answer),provider:"local-identity",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"IDENTIDADE",questionType:"identidade",subject:"Isaac",entities:[],tool:null,learning:{facts:Object.keys(memory.facts||{}).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
   const answer="Eu sou o Isaac, desenvolvido por Anthony.";
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,identity:true}});
   return {answer,speechText:buildSpeechText(answer),provider:"local-identity",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"IDENTIDADE",questionType:"identidade",subject:"Isaac",entities:[],tool:null,learning:{facts:Object.keys(memory.facts||{}).length},queries:[],sources:[],analysis:{totalSources:0}};
