@@ -975,6 +975,7 @@ return {answer,provider:"Isaac Core",engine:"memória local",searched:false,sess
  let interpretedBy="local";
  let parsedIntent=null;
  if(localModelConfigured()){
+  try{
 const recent=await buildConversationHistory(sessionId);
 const bounded=buildTokenBoundedHistory(recent,rawQuestion);
 const ctx=historyPrompt(bounded.messages)+"\\n\\nREGRAS APRENDIDAS POR CORREÇÕES:\\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\\n");
