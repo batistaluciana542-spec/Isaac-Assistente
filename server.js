@@ -805,9 +805,14 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
  try{
   progressGrok("consultando","Consultando o Grok para melhorar a compreensão");
   const learningRules=(memory?.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
+  log("GROK","Pergunta enviada ao Grok",{sessionId,question:String(question||"").slice(0,6000),intent:String(intent||"").slice(0,300),context:String(context||"").slice(-6000),draft:String(draft||"").slice(0,4000)});
   const grok=await askGrokForIsaac({question,context,draft,intent,learningRules});
-  if(!grok)return{answer:draft,grok:null,learned:0};
+  if(!grok){
+   log("GROK","Groq não retornou uma resposta válida",{sessionId,question:String(question||"").slice(0,6000)});
+   return{answer:draft,grok:null,learned:0};
+  }
   const grokText=JSON.stringify(grok);
+  log("GROK","Resposta recebida do Grok",{sessionId,question:String(question||"").slice(0,6000),response:grokText.slice(0,12000),intent:grok.intent||intent,finalAnswer:String(grok.finalAnswer||"").slice(0,6000),confidence:Number(grok.confidence)||0,learningCount:Array.isArray(grok.learning)?grok.learning.length:0,factsCount:Array.isArray(grok.facts)?grok.facts.length:0,model:grok.model||grokInfo().model});
   await persistConversation({sessionId,role:"assistant",source:"grok",content:grokText,meta:{kind:"consultation",intent:grok.intent||intent,model:grok.model||grokInfo().model}});
   let learned=0;
   const learning=Array.isArray(grok.learning)?grok.learning:[];
