@@ -161,6 +161,11 @@ async function understandWithLocalQwen(input,context=""){
   return parsed&&typeof parsed==="object"&&parsed.intent?parsed:null;
  }catch(e){logError(e,{route:"local-qwen-understanding"});return null;}
 }
+function conciseAnswer(text){
+ const s=String(text||"").replace(/\s+/g," ").trim();
+ if(!s)return "";
+ return s.length>1200?s.slice(0,1200).replace(/\s+[^\s]*$/,"").trim()+"...":s;
+}
 function buildSpeechText(text){
  let s=String(text||"").replaceAll("\n"," ").replaceAll("\r"," ").replaceAll("[","").replaceAll("]","").replaceAll("*","").replaceAll("_","").replaceAll("#","").replaceAll("`","");
  s=s.split(" ").filter(part=>!/^https?:\/\//i.test(part)).join(" ").trim();
