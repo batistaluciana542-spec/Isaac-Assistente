@@ -1045,10 +1045,12 @@
      const blob=new Blob([buffer],{type:'audio/mpeg'});
      const url=URL.createObjectURL(blob),audio=new Audio();
      audio.preload='auto';audio.src=url;audio.setAttribute('playsinline','');currentAudio=audio;
-     audio.onended=()=>{URL.revokeObjectURL(url);if(run!==voiceRunId){resolveFallback&&resolveFallback();return}if(currentAudio===audio)currentAudio=null;if(a)a.textContent=index<chunks.length?'FALANDO':'PRONTO';playNext()};
-     audio.onerror=()=>{URL.revokeObjectURL(url);if(currentAudio===audio)currentAudio=null;throw Error('Falha ao reproduzir o áudio do ElevenLabs.')};
-     if(a)a.textContent='FALANDO';
-     await audio.play();
+     await new Promise((resolve,reject)=>{
+       audio.onended=()=>{URL.revokeObjectURL(url);if(currentAudio===audio)currentAudio=null;resolve();if(run===voiceRunId&&voiceBusy)playNext()};
+       audio.onerror=()=>{URL.revokeObjectURL(url);if(currentAudio===audio)currentAudio=null;reject(Error('Falha ao reproduzir o áudio do ElevenLabs.'))};
+       if(a)a.textContent='FALANDO';
+       audio.play().catch(reject);
+     });
    })
    .catch(err=>fail(err?.message||'Falha no ElevenLabs.'));
  };
