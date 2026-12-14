@@ -1,17 +1,15 @@
-const DEFAULT_MODEL="grok-4.7";
-function enabled(){return String(process.env.ISAAC_GROK_ENABLED||"true").toLowerCase()!=="false"&&!!String(process.env.XAI_API_KEY||"").trim();}
-function model(){return String(process.env.ISAAC_GROK_MODEL||DEFAULT_MODEL).trim();}
+const DEFAULT_MODEL="openai/gpt-oss-120b";
+const DEFAULT_BASE_URL="https://api.groq.com/openai/v1/chat/completions";
+
+function enabled(){
+ return String(process.env.ISAAC_GROK_ENABLED||"true").toLowerCase()!=="false"&&!!String(process.env.GROQ_API_KEY||"").trim();
+}
+function model(){return String(process.env.ISAAC_GROK_MODEL||process.env.GROQ_MODEL||DEFAULT_MODEL).trim();}
+function baseUrl(){return String(process.env.GROQ_BASE_URL||DEFAULT_BASE_URL).trim().replace(/\/$/,"");}
 function extractText(data){
- if(typeof data?.output_text==="string")return data.output_text;
- const out=Array.isArray(data?.output)?data.output:[];
- const parts=[];
- for(const item of out){
-  for(const c of Array.isArray(item?.content)?item.content:[]){
-   if(typeof c?.text==="string")parts.push(c.text);
-  }
- }
- if(parts.length)return parts.join("\n");
- if(typeof data?.choices?.[0]?.message?.content==="string")return data.choices[0].message.content;
+ const c=data?.choices?.[0]?.message?.content;
+ if(typeof c==="string")return c.trim();
+ if(Array.isArray(c))return c.map(x=>typeof x?.text==="string"?x.text:"").filter(Boolean).join("\n").trim();
  return "";
 }
 function cleanJson(text){
@@ -21,11 +19,11 @@ function cleanJson(text){
  try{return JSON.parse(raw.slice(start,end+1));}catch{return null;}
 }
 export function grokConfigured(){return enabled();}
-export function grokInfo(){return{configured:enabled(),model:model(),baseUrl:"https://api.x.ai/v1/responses"};}
+export function grokInfo(){return{configured:enabled(),model:model(),baseUrl:baseUrl(),provider:"groq"};}
 export async function askGrokForIsaac({question,context="",draft="",intent="",learningRules=""}={}){
  if(!enabled())return null;
  const system=[
-  "Você é o consultor externo do Isaac.",
+  "Você é o consultor externo do Isaac, usando o mesmo provedor e modelo do PRIMORIS.",
   "Ajude o Isaac a entender a mensagem do usuário, melhorar a resposta e identificar aprendizado útil.",
   "Você NÃO controla o Isaac, NÃO executa comandos e NÃO altera memória diretamente.",
   "O Isaac decide o que será salvo.",
@@ -46,29 +44,21 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
   "Analise isso e devolva o JSON."
  ].join("\n\n");
  const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_TIMEOUT_MS)||45000));
+ const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_TIMEOUT_MS)||60000));
  try{
-  const response=await fetch("https://api.x.ai/v1/responses",{
+  const response=await fetch(baseUrl(),{
    method:"POST",
-   headers:{"Content-Type":"application/json","Authorization":"Bearer "+String(process.env.XAI_API_KEY).trim()},
+   headers:{"Content-Type":"application/json","Authorization":"Bearer "+String(process.env.GROQ_API_KEY).trim()},
    signal:controller.signal,
-   body:JSON.stringify({
-    model:model(),
-    input:[
-     {role:"system",content:system},
-     {role:"user",content:user}
-    ],
-    temperature:0.2,
-    max_output_tokens:900
-   })
+   body:JSON.stringify({model:model(),messages:[{role:"system",content:system},{role:"user",content:user}],temperature:0.2,max_tokens:900})
   });
   const raw=await response.text();
-  if(!response.ok)throw Object.assign(new Error("xAI HTTP "+response.status+" "+raw.slice(0,500)),{status:response.status});
+  if(!response.ok)throw new Error("Groq HTTP "+response.status+" "+raw.slice(0,500));
   const data=JSON.parse(raw);
   const text=extractText(data);
   const parsed=cleanJson(text);
   if(!parsed)return null;
-  return{...parsed,model:model()};
+  return{...parsed,model:model(),provider:"groq"};
  }catch{return null}
  finally{clearTimeout(timeout);}
 }
