@@ -18,7 +18,7 @@ import { log, getLogs, clearLogs, attachRequestLogging, logError } from "./logge
 import { runAutonomousAgent, getAgentTelemetry, clearAgentTelemetry } from "./agent-autonomy.js";
 import { startProactiveMonitor } from "./proactive-monitor.js";
 import { recordInteraction, listActiveLearning, approveActiveLearning } from "./active-learning.js";
-import { askLocalModel, localModelConfigured } from "./local-model.js";
+import { askLocalModel, localModelConfigured, localModelInfo } from "./local-model.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -372,7 +372,7 @@ async function answerAsConversation(question,sessionId,memory,conversationContex
 }
 
 async function buildConversationHistory(sessionId){
- const messages=await recentConversation(sessionId,historyLimit(),{allSessions:false});
+ const messages=await recentConversation(sessionId,Math.max(1,Number(process.env.ISAAC_HISTORY_LIMIT)||30),{allSessions:false});
  return messages.map(x=>({role:x.role,content:String(x.content||'').trim(),timestamp:x.timestamp||null})).filter(x=>x.content);
 }
 function historyPrompt(messages){return messages.map(x=>x.role+": "+x.content).join("\n").slice(-12000);}
@@ -935,6 +935,11 @@ async function handleChat(b, progress=()=>{}){
 // Mantém a mesma configuração de voz usada pelo PRIMORIS,
 // sem copiar chaves para o cliente.
 // =====================================================
+const ttsCache=new Map();
+const ttsInflight=new Map();
+const TTS_CACHE_TTL_MS=Math.max(30000,Number(process.env.ISAAC_TTS_CACHE_TTL_MS)||300000);
+function ttsCacheKey(text,voiceId,modelId){return voiceId+"|"+modelId+"|"+text;}
+
 async function primorisTTS(text){
  const apiKeys=[
   String(process.env.ELEVENLABS_API_KEY||"").trim(),
@@ -947,8 +952,21 @@ async function primorisTTS(text){
 
  const voiceId=process.env.ELEVENLABS_VOICE_ID||"JBFqnCBsd6RMkjVDRZzb";
  const modelId=process.env.ELEVENLABS_MODEL||"eleven_flash_v2_5";
+ const cacheKey=ttsCacheKey(cleanText,voiceId,modelId);
+ const cached=ttsCache.get(cacheKey);
+ if(cached&&Date.now()-cached.createdAt<TTS_CACHE_TTL_MS){
+  console.log("[TTS] cache HIT | caracteres="+cleanText.length);
+  return Buffer.from(cached.audio);
+ }
+ if(cached)ttsCache.delete(cacheKey);
+ const running=ttsInflight.get(cacheKey);
+ if(running){
+  console.log("[TTS] aguardando geração já em andamento | caracteres="+cleanText.length);
+  return Buffer.from(await running);
+ }
  let lastError=null;
 
+ const generation=(async()=>{
  for(let index=0;index<apiKeys.length;index++){
   const apiKey=apiKeys[index];
   const keyNumber=index+1;
@@ -1015,6 +1033,19 @@ async function primorisTTS(text){
  }
 
  throw lastError||Object.assign(new Error("Nenhuma chave ElevenLabs conseguiu gerar o áudio."),{status:502,code:"elevenlabs_error"});
+ })();
+ ttsInflight.set(cacheKey,generation);
+ try{
+  const audio=await generation;
+  ttsCache.set(cacheKey,{createdAt:Date.now(),audio:Buffer.from(audio)});
+  if(ttsCache.size>50){
+   const oldest=[...ttsCache.entries()].sort((a,b)=>a[1].createdAt-b[1].createdAt)[0];
+   if(oldest)ttsCache.delete(oldest[0]);
+  }
+  return Buffer.from(audio);
+ }finally{
+  ttsInflight.delete(cacheKey);
+ }
 }
 
 http.createServer(async(req,res)=>{
@@ -1022,7 +1053,7 @@ http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
  try{
   const u=new URL(req.url,"http://localhost");
-  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],webResearch:true,localLearning:true,logging:true});
+  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],localModel:localModelInfo(),webResearch:true,localLearning:true,logging:true});
   if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/health"){
    if(!protectApi(req,res))return;
   }
