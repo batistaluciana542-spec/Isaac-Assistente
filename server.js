@@ -504,24 +504,19 @@ function researchProfile(question){
 
 async function research(question){
  const profile=researchProfile(question);
- const hyde=await generateHydeDocument(question);
- const semanticTerms=hyde?extractMainTerms(hyde).slice(0,14):[];
+ const keywordQuery=buildSearchQuery(question)||extractMainTerms(question).slice(0,12).join(" ");
  const baseQueries=buildQueries(question);
- const semanticQuery=semanticTerms.join(" ").trim();
- const exactQuery=String(question||"").trim();
  const temporalQueries=profile.currentFuture?[
-  exactQuery+" 2026 2027 2028 planos atuais futuros",
-  exactQuery+" próximas ações 2026 2027 2028 fonte oficial"
+  keywordQuery+" 2026 2027 2028 planos atuais futuros",
+  keywordQuery+" proximas acoes fonte oficial"
  ]:[];
- const officialQueries=profile.officialDomains.map(domain=>exactQuery+" site:"+domain);
+ const officialQueries=profile.officialDomains.map(domain=>keywordQuery+" site:"+domain);
  const queries=[...new Set([
-  exactQuery,
+  keywordQuery,
   ...baseQueries,
   ...temporalQueries,
-  ...officialQueries,
-  semanticQuery?(buildSearchQuery(question)+" "+semanticQuery).trim():"",
-  semanticQuery
- ].filter(Boolean))].slice(0,8);
+  ...officialQueries
+ ].filter(Boolean))].map(q=>String(q).replace(/\s+/g," ").trim()).filter(Boolean).slice(0,6);
 
  const batches=await Promise.allSettled(queries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
@@ -532,9 +527,9 @@ async function research(question){
   seen.add(key);unique.push(x);
  }catch{}
  const rankedSearch=rankSources(unique,question);
- let pages=await fetchPages(rankedSearch);
- if(pages.length<4){
-  const extraQueries=[...new Set([...queries.map(q=>q+" fonte oficial"),question+" site:gov.br",question+" fonte confiável"])].slice(0,5);
+ let pages=await fetchPages(rankedSearch.slice(0,3));
+ if(pages.length<2){
+  const extraQueries=[...new Set([...queries.slice(0,3).map(q=>q+" fonte oficial"),keywordQuery+" fonte confiável"])].slice(0,3);
   const extraBatches=await Promise.allSettled(extraQueries.map(q=>searchWeb(q)));
   const extra=extraBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
   const merged=[...rankedSearch,...extra],seenExtra=new Set(),dedup=[];
@@ -575,7 +570,7 @@ async function research(question){
    seen2.add(key);dedup2.push(x);
   }catch{}
   const secondRanked=rankSources(dedup2,question);
-  const secondPages=await fetchPages(secondRanked.slice(0,10));
+  const secondPages=await fetchPages(secondRanked.slice(0,3));
   if(secondPages.length)usable=[...usable,...secondPages];
   const mergedPages=[],seenPages=new Set();
   for(const x of usable)try{
@@ -611,19 +606,19 @@ async function research(question){
 }
 async function synthesizeResearch(question,r,tool){
  if(tool)return formatToolResult(tool);
- const top=(r.sources||[]).slice(0,8);
+ const top=(r.sources||[]).slice(0,3);
  const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>40);
  if(!usable.length)return "Pesquisei na web, mas não encontrei fontes acessíveis o bastante para montar uma resposta confiável.";
 
- const evidence=usable.slice(0,6).map((s,i)=>{
-  const text=String(s.content||s.snippet||"").replace(/\s+/g," ").trim().slice(0,2600);
+ const evidence=usable.slice(0,3).map((s,i)=>{
+  const text=String(s.content||s.snippet||"").replace(/\s+/g," ").trim().slice(0,1400);
   return "[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+text;
  }).join("\\n\\n");
 
  if(localModelConfigured()){
   try{
    const localEvidence=usable.slice(0,6).map((s,i)=>"[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+String(s.content||s.snippet||"").replace(/\\s+/g," ").trim().slice(0,2600)).join("\\n\\n");
-   const local=await askLocalModel({messages:[{role:"system",content:"Você é o sintetizador de pesquisa do Isaac. Responda somente em português do Brasil. Primeiro identifique mentalmente o ASSUNTO, a ENTIDADE principal e o TEMPO pedido pela pergunta. Use apenas as evidências fornecidas. Se a pergunta pedir o que uma entidade planeja, pretende fazer, está preparando ou fará daqui para frente, responda sobre planos atuais/futuros e NÃO substitua a pergunta por fatos históricos parecidos. Se a pergunta pedir o passado, use histórico. Ignore fontes de outro assunto ou de outro período. Dê prioridade a fontes oficiais diretamente relacionadas. Não invente fatos, números, nomes ou datas. Se não houver evidência suficiente para o período pedido, diga claramente que não foi possível confirmar. Resuma e explique com suas próprias palavras, sem copiar trechos longos. Ao final, escreva Fontes consultadas: e até 3 títulos realmente usados."},{role:"user",content:"PERGUNTA DO USUÁRIO:\\n"+String(question||"")+"\\n\\nEVIDÊNCIAS:\\n"+localEvidence}],temperature:0.1,maxTokens:650,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||60000});
+   const local=await askLocalModel({messages:[{role:"system",content:"Você é o redator final do Isaac. Gere a resposta DO ZERO, em português do Brasil, usando as fontes somente como apoio factual. Nunca copie frases, parágrafos ou a estrutura das fontes. Explique com suas próprias palavras, de forma clara, natural e útil. Responda exatamente ao que foi perguntado. Preserve nomes, números e datas somente quando estiverem apoiados pelas evidências. Se a pergunta pedir informação atual ou futura, não substitua por história antiga. Se as evidências forem insuficientes ou conflitantes, diga isso claramente em vez de inventar. Não mencione o contexto oculto, o processo de pesquisa ou que recebeu fontes. Limite a resposta a no máximo 500 tokens. Ao final, inclua uma única linha curta: Fontes consultadas: [até 3 títulos]."},{role:"user",content:"PERGUNTA DO USUÁRIO:\\n"+String(question||"")+"\\n\\nEVIDÊNCIAS:\\n"+localEvidence}],temperature:0.1,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000});
    if(local)return local;
   }catch(error){logError(error,{route:"local-qwen-research-synthesis"});}
  }
@@ -640,9 +635,9 @@ async function synthesizeResearch(question,r,tool){
       body:JSON.stringify({
        model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
        temperature:0.1,
-       max_tokens:650,
+       max_tokens:500,
        messages:[
-        {role:"system",content:"Você é o sintetizador de pesquisa do Isaac. Responda SOMENTE em português do Brasil. Use apenas as evidências fornecidas pelas fontes. Antes de responder, confira se cada afirmação realmente corresponde ao assunto e aos termos da PERGUNTA DO USUÁRIO. Ignore completamente qualquer fonte que fale de outro assunto, mesmo que tenha palavras parecidas ou um nome semelhante. Não transforme um nome de pessoa, lugar ou entidade encontrado por acaso em resposta se a pergunta estiver falando de outra coisa. Não invente fatos, números, nomes, datas ou causas. Se as fontes discordarem, explique a divergência. Se não houver evidência suficiente para uma parte da pergunta, diga claramente que não foi possível confirmar. Priorize fontes oficiais e fontes diretamente relacionadas ao assunto. Responda de forma natural e útil, explicando o que foi encontrado e como isso responde à pergunta. Não despeje trechos das fontes. Não diga que você é uma IA. Não invente uma fonte. Ao final, inclua uma linha curta começando por 'Fontes consultadas:' com até 3 títulos das fontes realmente usadas."},
+        {role:"system",content:"Você é o redator final do Isaac. Gere a resposta DO ZERO, em português do Brasil, usando as fontes somente como apoio factual. Nunca copie frases, parágrafos ou a estrutura das fontes. Use apenas os fatos sustentados pelas evidências. Antes de responder, confira se cada afirmação realmente corresponde ao assunto e aos termos da PERGUNTA DO USUÁRIO. Ignore completamente qualquer fonte que fale de outro assunto, mesmo que tenha palavras parecidas ou um nome semelhante. Não transforme um nome de pessoa, lugar ou entidade encontrado por acaso em resposta se a pergunta estiver falando de outra coisa. Não invente fatos, números, nomes, datas ou causas. Se as fontes discordarem, explique a divergência. Se não houver evidência suficiente para uma parte da pergunta, diga claramente que não foi possível confirmar. Priorize fontes oficiais e fontes diretamente relacionadas ao assunto. Responda de forma natural e útil, explicando o que foi encontrado e como isso responde à pergunta. Não despeje trechos das fontes. Não diga que você é uma IA. Não invente uma fonte. Ao final, inclua uma linha curta começando por 'Fontes consultadas:' com até 3 títulos das fontes realmente usadas."},
         {role:"user",content:"PERGUNTA DO USUÁRIO:\n"+String(question||"")+"\n\nESCOPO TEMPORAL:\n"+String(r.timeScope||"TIMELESS")+"\n\nEVIDÊNCIAS DA PESQUISA:\n"+evidence}
        ]
       })
