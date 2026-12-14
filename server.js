@@ -1035,6 +1035,21 @@ http.createServer(async(req,res)=>{
    return;
   }
   if(u.pathname==="/api/feedback"&&req.method==="POST"){const b=await readBody(req),q=String(b.question||"").trim(),score=Number(b.score);if(!q||![1,-1].includes(score))return json(res,400,{error:"Feedback inválido."});const memory=await memoryPromise,ok=applyFeedback(memory,q,score);if(!ok)return json(res,404,{error:"Exemplo de aprendizagem não encontrado."});memoryPromise=Promise.resolve(memory);saveMemory(memory);log("LEARNING",score>0?"Resposta reforçada positivamente":"Resposta marcada como incorreta",{question:q.slice(0,500),score});return json(res,200,{ok:true,reinforced:true});}
+  if(u.pathname==="/api/training/dataset"&&req.method==="GET"){
+   const m=await memoryPromise;
+   const examples=(Array.isArray(m.examples)?m.examples:[]).map(x=>({messages:[
+    {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. Entenda a intenção e responda de forma natural e correta."},
+    {role:"user",content:String(x.input||"")},
+    {role:"assistant",content:String(x.answer||"")}
+   ],metadata:{kind:x.kind||"",intent:x.intent||"",tool:x.tool||"",score:Number(x.score||0),feedback:Number(x.feedback||0),uses:Number(x.uses||0)}}));
+   const corrections=(Array.isArray(m.corrections)?m.corrections:[]).map(x=>({messages:[
+    {role:"system",content:"Você é Isaac. Aprenda esta correção de interpretação e não repita o erro."},
+    {role:"user",content:String(x.text||"")},
+    {role:"assistant",content:"Entendido. Vou considerar essa correção nas próximas interpretações."}
+   ],metadata:{kind:"correction",source:x.source||"explicit-correction"}}));
+   const dataset=[...examples,...corrections];
+   return json(res,200,{ok:true,format:"chatml-json",count:dataset.length,stats:m.stats||{},examples:dataset});
+  }
   if(u.pathname==="/api/learning"&&req.method==="GET"){
    return json(res,200,{ok:true,examples:await listActiveLearning(100)});
   }
