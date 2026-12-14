@@ -422,7 +422,7 @@ async function buildConversationHistory(sessionId){
 }
 function historyPrompt(messages){return messages.map(x=>x.role+": "+x.content).join("\n").slice(-20000);}
 function buildTokenBoundedHistory(messages,question){
- const result=trimHistoryToTokenLimit(messages,question,Number(process.env.ISAAC_HISTORY_TOKEN_LIMIT)||5000);
+ const result=trimHistoryToTokenLimit(messages,question,Number(process.env.ISAAC_HISTORY_TOKEN_LIMIT)||600);
  log("CONTEXT","Histórico ajustado ao limite de tokens",{historyMessages:result.messages.length,removedMessages:result.removedMessages,estimatedTokens:result.estimatedTokens,limit:result.limit,withinLimit:result.withinLimit});
  return result;
 }
