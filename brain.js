@@ -1,3 +1,10 @@
+import { readFileSync } from "node:fs";
+let COMMAND_MAP=null;
+try{COMMAND_MAP=JSON.parse(readFileSync(new URL("./isaac-command-map.json",import.meta.url),"utf8"));}catch{}
+function commandMapExamples(){const rows=[];for(const [intent,data] of Object.entries(COMMAND_MAP?.intents||{})){for(const input of (Array.isArray(data?.examples)?data.examples:[]))rows.push({input:String(input),intent,action:String(data?.action||"")});}return rows;}
+const COMMAND_EXAMPLES=commandMapExamples();
+function commandExampleScore(question,item){const sim=similarity(question,item.input);const q=new Set(tokenize(question).filter(w=>w.length>=3&&!STOP.has(w)));const e=new Set(tokenize(item.input).filter(w=>w.length>=3&&!STOP.has(w)));let overlap=0;for(const w of q)if(e.has(w))overlap++;return sim+(q.size?overlap/q.size:0)*0.30;}
+function findCommandExample(question){let best=null,bestScore=0;for(const item of COMMAND_EXAMPLES){const score=commandExampleScore(question,item);if(score>bestScore){bestScore=score;best=item;}}return{best,bestScore};}
 const STOP=new Set(["a","o","e","de","do","da","dos","das","em","no","na","nos","nas","um","uma","uns","umas","que","para","por","com","sem","sobre","como","qual","quais","quando","onde","quem","é","ser","ao","aos","às","as","os","se","ou","mais","menos","muito","muita","muitos","muitas","me","te","eu","voce","você","isso","isto","ele","ela","eles","elas","esse","essa","esses","essas","ai","aí","pra","pro","minha","meu","minhas","meus","dois","duas"]);
 const SYNONYMS={pesquisa:["pesquisa","pesquise","pesquisar","buscar","busque","procure","pesquisa ai","pesquisa aí","veja na internet","internet","web","fonte","fontes","noticia","notícia","notícias","atual","atualizado"],explicacao:["explica","explique","explicar","entender","entenda","significa","o que significa","defina","definição","definicao","me conta sobre","fala sobre"],comparacao:["compare","comparar","comparação","diferença","diferenca","melhor","melhor opção","versus","vs"],tempo:["clima","previsao","previsão","chuva","temperatura","tempo hoje"],lugar:["onde","local","fica","localizado","em que lugar"],pessoa:["quem"],data:["quando","data","ano","que dia"],causa:["por que","porque","motivo","razão","razao"],processo:["como","maneira","forma","fazer","funciona","funcionamento","passo a passo"]};
 export function normalize(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();}
@@ -34,13 +41,17 @@ function exampleScore(item,question){
 }
 export function decide(question,memory,conversation=[]){
  const analysis=analyzeQuestion(question,conversation),kind=classify(question,analysis),fact=extractFact(question);
+ const commandMatch=findCommandExample(question);
  let best=null,bestScore=0;
  for(const item of memory?.examples||[]){
   if(!item||!item.input)continue;
   const value=exampleScore(item,question);
   if(value>bestScore){bestScore=value;best=item;}
  }
- return{kind,fact,bestExample:best,bestScore,memoryContext:memoryText(memory),analysis};
+ const commandScore=commandMatch.bestScore;
+ const commandExample=commandMatch.best;
+ const commandConfidence=commandExample?Math.min(1,commandScore/1.30):0;
+ return{kind,fact,bestExample:best,bestScore,memoryContext:memoryText(memory),analysis,commandExample,commandScore,commandConfidence,commandIntent:commandExample?.intent||"",commandAction:commandExample?.action||""};
 }
 export function extractCorrection(q){
  const raw=String(q||"").trim();
