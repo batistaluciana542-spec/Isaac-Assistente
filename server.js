@@ -883,49 +883,85 @@ async function handleChat(b, progress=()=>{}){
 // sem copiar chaves para o cliente.
 // =====================================================
 async function primorisTTS(text){
- const apiKey=process.env.ELEVENLABS_API_KEY;
- if(!apiKey)throw Object.assign(new Error("ELEVENLABS_API_KEY não está configurada no servidor."),{status:503,code:"elevenlabs_not_configured"});
- const cleanText=String(text||"").replace(/\s+/g," ").trim();
+ const apiKeys=[
+  String(process.env.ELEVENLABS_API_KEY||"").trim(),
+  String(process.env.ELEVENLABS_API_KEY_2||"").trim()
+ ].filter(Boolean);
+ if(!apiKeys.length)throw Object.assign(new Error("Nenhuma ELEVENLABS_API_KEY está configurada no servidor."),{status:503,code:"elevenlabs_not_configured"});
+ const cleanText=String(text||"").replace(/\\s+/g," ").trim();
  if(!cleanText)throw Object.assign(new Error("Texto para voz vazio."),{status:400,code:"text_required"});
  if(cleanText.length>4000)throw Object.assign(new Error("Texto para voz muito longo."),{status:400,code:"text_too_long"});
 
- // Mesma configuração padrão de voz usada pelo PRIMORIS.
  const voiceId=process.env.ELEVENLABS_VOICE_ID||"JBFqnCBsd6RMkjVDRZzb";
  const modelId=process.env.ELEVENLABS_MODEL||"eleven_flash_v2_5";
- console.log("[TTS] iniciando | voz="+voiceId+" | modelo="+modelId+" | caracteres="+cleanText.length);
+ let lastError=null;
 
- const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),30000);
- try{
-  const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format=mp3_44100_128",{
-   method:"POST",
-   headers:{"xi-api-key":apiKey,"Content-Type":"application/json","Accept":"audio/mpeg"},
-   signal:controller.signal,
-   body:JSON.stringify({
-    text:cleanText,
-    model_id:modelId,
-    language_code:"pt",
-    voice_settings:{stability:0.5,similarity_boost:0.75,style:0.15,use_speaker_boost:true}
-   })
-  });
-  const raw=await response.arrayBuffer();
-  if(!response.ok){
+ for(let index=0;index<apiKeys.length;index++){
+  const apiKey=apiKeys[index];
+  const keyNumber=index+1;
+  console.log("[TTS] tentando ElevenLabs | chave="+keyNumber+" de "+apiKeys.length+" | voz="+voiceId+" | modelo="+modelId+" | caracteres="+cleanText.length);
+
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),30000);
+  try{
+   const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format=mp3_44100_128",{
+    method:"POST",
+    headers:{"xi-api-key":apiKey,"Content-Type":"application/json","Accept":"audio/mpeg"},
+    signal:controller.signal,
+    body:JSON.stringify({
+     text:cleanText,
+     model_id:modelId,
+     language_code:"pt",
+     voice_settings:{stability:0.5,similarity_boost:0.75,style:0.15,use_speaker_boost:true}
+    })
+   });
+   const raw=await response.arrayBuffer();
+
+   if(response.ok){
+    console.log("[TTS] ElevenLabs OK | chave="+keyNumber+" | bytes="+raw.byteLength);
+    return Buffer.from(raw);
+   }
+
    let detail="ElevenLabs respondeu com erro HTTP "+response.status+".";
    try{
     const j=JSON.parse(Buffer.from(raw).toString("utf8"));
     detail=j?.detail?.message||j?.detail?.status||j?.detail||j?.message||detail;
    }catch{}
-   console.error("[TTS] ElevenLabs HTTP "+response.status+" | "+detail);
-   throw Object.assign(new Error(detail),{status:response.status,code:"elevenlabs_error"});
+
+   lastError=Object.assign(new Error(detail),{status:response.status,code:"elevenlabs_error"});
+   const retryableKeyError=[401,402,429].includes(response.status);
+   const retryableServiceError=response.status>=500&&response.status<=599;
+
+   console.error("[TTS] ElevenLabs HTTP "+response.status+" | chave="+keyNumber+" | "+detail);
+
+   if((retryableKeyError||retryableServiceError)&&index<apiKeys.length-1){
+    console.log("[TTS] chave "+keyNumber+" indisponível; alternando para a próxima chave.");
+    continue;
+   }
+
+   throw lastError;
+  }catch(e){
+   if(e?.name==="AbortError"){
+    lastError=Object.assign(new Error("ElevenLabs demorou mais de 30 segundos para gerar a voz."),{status:504,code:"elevenlabs_timeout"});
+    if(index<apiKeys.length-1){
+     console.log("[TTS] timeout na chave "+keyNumber+"; alternando para a próxima chave.");
+     continue;
+    }
+   }else{
+    lastError=e;
+    const status=Number(e?.status)||0;
+    if(index<apiKeys.length-1&&(status===401||status===402||status===429||(status>=500&&status<=599))){
+     console.log("[TTS] erro recuperável na chave "+keyNumber+"; alternando para a próxima chave.");
+     continue;
+    }
+   }
+   throw lastError;
+  }finally{
+   clearTimeout(timeout);
   }
-  console.log("[TTS] ElevenLabs OK | bytes="+raw.byteLength);
-  return Buffer.from(raw);
- }catch(e){
-  if(e?.name==="AbortError")throw Object.assign(new Error("ElevenLabs demorou mais de 30 segundos para gerar a voz."),{status:504,code:"elevenlabs_timeout"});
-  throw e;
- }finally{
-  clearTimeout(timeout);
  }
+
+ throw lastError||Object.assign(new Error("Nenhuma chave ElevenLabs conseguiu gerar o áudio."),{status:502,code:"elevenlabs_error"});
 }
 
 http.createServer(async(req,res)=>{
