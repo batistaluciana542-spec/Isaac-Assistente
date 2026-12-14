@@ -987,7 +987,7 @@ async function handleChat(b, progress=()=>{}){
  // Frases declarativas comuns continuam sendo conversa. Já afirmações que descrevem
  // um problema concreto em um equipamento/serviço entram na pesquisa para que Isaac
  // possa descobrir o assunto antes de responder, sem exigir que o usuário formule uma pergunta perfeita.
- const researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||needsAnswer||parsedKind==="PESQUISAR_WEB"||analysis.needsResearch||statementNeedsResearch);
+ const researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||parsedKind==="PESQUISAR_WEB"||analysis.needsResearch||statementNeedsResearch);
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
  const interpreted=analysis.resolvedQuestion||contextualQuestion;
@@ -1006,8 +1006,8 @@ async function handleChat(b, progress=()=>{}){
   progress("raciocinando","Construindo a resposta com o conhecimento local");
  }
  let answer="";
- if(isConversationIntent){
-  progress("conversa","Conversando normalmente com o contexto recente");
+ if(isConversationIntent||(!researchMode&&semanticQuestion)){
+  progress("conversa","Construindo a resposta com o conhecimento local e o contexto recente");
   answer=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext);
   searched=false;
  }
