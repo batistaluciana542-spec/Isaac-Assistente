@@ -23,21 +23,53 @@ function score(query,content,meta=""){
  return hits/q.length;
 }
 
+async function readLocal(){
+ let db={conversations:[],learning:[]};
+ try{db=JSON.parse(await fs.readFile(LOCAL_FILE,"utf8"));}catch{}
+ return Array.isArray(db.learning)?db.learning:[];
+}
+
+function supabaseConfigured(){
+ return Boolean(String(process.env.SUPABASE_URL||"").trim()&&String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_KEY||"").trim());
+}
+
+async function readSupabase(){
+ if(!supabaseConfigured())return[];
+ try{
+  const base=String(process.env.SUPABASE_URL||"").trim().replace(/\/$/,"");
+  const key=String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_KEY||"").trim();
+  const url=base+"/rest/v1/isaac_learning?select=*&order=created_at.desc&limit=5000";
+  const response=await fetch(url,{headers:{apikey:key,Authorization:"Bearer "+key},signal:AbortSignal.timeout(5000)});
+  if(!response.ok)return[];
+  const rows=await response.json();
+  return Array.isArray(rows)?rows:[];
+ }catch{return[];}
+}
+
+function dedupeRows(rows){
+ const seen=new Set();
+ return rows.filter(row=>{
+  const key=String(row?.id||"")+"|"+String(row?.created_at||"")+"|"+String(row?.content||"")+"|"+String(row?.learning_type||row?.type||"");
+  if(seen.has(key))return false;
+  seen.add(key);
+  return true;
+ });
+}
+
 export async function searchPersistentLearning(query,{limit=8,minScore=0.2}={}){
  const q=String(query||"").trim();
  if(!q)return[];
- let db={conversations:[],learning:[]};
- try{db=JSON.parse(await fs.readFile(LOCAL_FILE,"utf8"));}catch{}
- const rows=Array.isArray(db.learning)?db.learning:[];
+ const [localRows,remoteRows]=await Promise.all([readLocal(),readSupabase()]);
+ const rows=dedupeRows([...localRows,...remoteRows]);
  return rows.map((row,index)=>{
   const metadata=typeof row?.metadata==="object"?JSON.stringify(row.metadata):String(row?.metadata||"");
   return {...row,_score:score(q,String(row?.content||""),metadata),_index:index};
  }).filter(x=>x._score>=Number(minScore)||Number(x.confidence||0)>=0.9&&score(q,String(x.content||""),JSON.stringify(x.metadata))>0)
- .sort((a,b)=>b._score-a._score||Number(b.confidence||0)-Number(a.confidence||0)||b._index-a._index)
+ .sort((a,b)=>b._score-a._score||Number(b.confidence||0)-Number(a.confidence||0)||String(b.created_at||"").localeCompare(String(a.created_at||""))||b._index-a._index)
  .slice(0,Math.max(1,Number(limit)||8))
  .map(({_score,_index,...row})=>({...row,score:Number(_score.toFixed(3))}));
 }
 
-export function formatLearningContext(rows, maxChars=6000){
+export function formatLearningContext(rows,maxChars=6000){
  return (Array.isArray(rows)?rows:[]).map((x,i)=>`[Aprendizado ${i+1}] tipo=${x.learning_type||x.type||"example"} confiança=${Number(x.confidence||0).toFixed(2)} fonte=${x.source||"isaac"}\n${String(x.content||"").slice(0,1200)}`).join("\n\n").slice(0,Math.max(1000,maxChars));
 }
