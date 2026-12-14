@@ -1048,6 +1048,12 @@ async function handleChat(b, progress=()=>{}){
   log("MEMORY","Fato pessoal salvo automaticamente",{key:personalFact.key,value:personalFact.value});
  }
  const contextual=resolveContextualQuestion(q,conversationContext);
+ const identityQuestion=/^\\s*(?:quem\\s+(?:e|é)\\s+voce|quem\\s+(?:e|é)\\s+você|qual\\s+(?:e|é)\\s+seu\\s+nome|como\\s+voce\\s+se\\s+chama|como\\s+você\\s+se\\s+chama)\\s*[?!.]*\\s*$/i.test(rawQuestion);
+ if(identityQuestion){
+  const answer="Eu sou o Isaac, desenvolvido por Anthony.";
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,identity:true}});
+  return {answer,speechText:buildSpeechText(answer),provider:"local-identity",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"IDENTIDADE",questionType:"identidade",subject:"Isaac",entities:[],tool:null,learning:{facts:Object.keys(memory.facts||{}).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
  const contextualQuestion=contextual.question;
  if(contextual.used)log("CONTEXT","Assunto anterior reaproveitado para interpretar continuação",{original:q,resolved:contextualQuestion,source:contextual.source.slice(0,500)});
  const rememberedFact=findPersonalFact(contextualQuestion,memory,conversationContext);
