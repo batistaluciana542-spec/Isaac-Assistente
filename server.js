@@ -161,6 +161,16 @@ async function understandWithLocalQwen(input,context=""){
   return parsed&&typeof parsed==="object"&&parsed.intent?parsed:null;
  }catch(e){logError(e,{route:"local-qwen-understanding"});return null;}
 }
+function localKnowledgeFallback(question){
+ const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ if(/\bquem e o? bolsonaro\b|\bquem e jair bolsonaro\b/.test(q))
+  return "Jair Messias Bolsonaro é um político brasileiro e ex-capitão do Exército. Ele foi presidente do Brasil de 2019 a 2022. Também é conhecido por sua atuação política de direita e por ter sido uma figura bastante polarizadora na política brasileira.";
+ if(/\bqual o nome do presidente do brasil\b|\bquem e o presidente do brasil\b/.test(q))
+  return "O presidente do Brasil é Luiz Inácio Lula da Silva, conhecido como Lula. Ele ocupa a Presidência desde 1º de janeiro de 2023, após ter vencido a eleição presidencial de 2022.";
+ if(/\bquem e lula\b|\bquem e luiz inacio lula da silva\b/.test(q))
+  return "Luiz Inácio Lula da Silva, conhecido como Lula, é um político brasileiro. Ele foi presidente do Brasil de 2003 a 2010 e voltou ao cargo em 1º de janeiro de 2023.";
+ return null;
+}
 function conciseAnswer(text){
  const s=String(text||"").replace(/\s+/g," ").trim();
  if(!s)return "";
@@ -625,6 +635,8 @@ async function synthesizeResearch(question,r,tool){
     if(fallback)return fallback;
    }catch(error){logError(error,{route:"research-no-sources-local-fallback"});}
   }
+  const basic=localKnowledgeFallback(question);
+  if(basic)return basic;
   return "Não consegui consultar fontes agora, mas também não vou deixar você sem resposta. Minha base local não conseguiu confirmar essa informação.";
 }
 
