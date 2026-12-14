@@ -22,6 +22,19 @@ function score(query,content,meta=""){
  for(const t of q)if(c.has(t))hits++;
  return hits/q.length;
 }
+function recencyBoost(createdAt){
+ const t=Date.parse(createdAt||"");
+ if(!Number.isFinite(t))return 0;
+ const days=Math.max(0,(Date.now()-t)/86400000);
+ return Math.max(0,0.12-Math.min(0.12,days/365*0.12));
+}
+function typeBoost(row){
+ const type=String(row?.learning_type||row?.type||"").toLowerCase();
+ if(type==="correction")return 0.12;
+ if(type==="rule")return 0.08;
+ if(type==="fact")return 0.04;
+ return 0;
+}
 
 async function readLocal(){
  let db={conversations:[],learning:[]};
@@ -61,13 +74,18 @@ export async function searchPersistentLearning(query,{limit=8,minScore=0.2}={}){
  if(!q)return[];
  const [localRows,remoteRows]=await Promise.all([readLocal(),readSupabase()]);
  const rows=dedupeRows([...localRows,...remoteRows]);
+ const seen=new Set();
  return rows.map((row,index)=>{
   const metadata=typeof row?.metadata==="object"?JSON.stringify(row.metadata):String(row?.metadata||"");
-  return {...row,_score:score(q,String(row?.content||""),metadata),_index:index};
- }).filter(x=>x._score>=Number(minScore)||Number(x.confidence||0)>=0.9&&score(q,String(x.content||""),JSON.stringify(x.metadata))>0)
+  const base=score(q,String(row?.content||""),metadata);
+  const finalScore=Math.min(1,base+recencyBoost(row?.created_at)+typeBoost(row));
+  const dedupe=normalize(String(row?.content||""));
+  return {...row,_score:finalScore,_baseScore:base,_dedupe:dedupe,_index:index};
+ }).filter(x=>x._baseScore>=Number(minScore)||Number(x.confidence||0)>=0.9&&x._baseScore>0)
  .sort((a,b)=>b._score-a._score||Number(b.confidence||0)-Number(a.confidence||0)||String(b.created_at||"").localeCompare(String(a.created_at||""))||b._index-a._index)
+ .filter(x=>{if(!x._dedupe||seen.has(x._dedupe))return false;seen.add(x._dedupe);return true;})
  .slice(0,Math.max(1,Number(limit)||8))
- .map(({_score,_index,...row})=>({...row,score:Number(_score.toFixed(3))}));
+ .map(({_score,_baseScore,_dedupe,_index,...row})=>({...row,score:Number(_score.toFixed(3))}));
 }
 
 export function formatLearningContext(rows,maxChars=6000){
