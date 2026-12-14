@@ -801,6 +801,24 @@ function inputQuality(text){
  score=Math.max(0,Math.min(1,score));
  return {ok:score>=0.25,score,reason:score<0.25?"low_quality":"ok"};
 }
+function validateLearningCandidate({type,content,confidence}={}){
+ const kind=String(type||"example").trim().toLowerCase();
+ const text=String(content||"").trim();
+ const score=Number(confidence);
+ if(!["rule","correction","fact","example"].includes(kind))return false;
+ if(text.length<4||text.length>2000)return false;
+ if(!Number.isFinite(score)||score<0.75)return false;
+ if(/\\b(talvez|provavelmente|possivelmente|nao tenho certeza|não tenho certeza|pode ser|acho que)\\b/i.test(text)&&score<0.9)return false;
+ if(kind==="fact"&&score<0.9)return false;
+ return true;
+}
+function validateFactCandidate({key,value,confidence}={}){
+ const k=String(key||"").trim(),v=String(value||"").trim(),score=Number(confidence);
+ if(!k||!v||k.length>300||v.length>1000)return false;
+ if(!Number.isFinite(score)||score<0.9)return false;
+ if(/\\b(talvez|provavelmente|possivelmente|nao tenho certeza|não tenho certeza|pode ser|acho que)\\b/i.test(v))return false;
+ return true;
+}
 async function consultGrokBeforeReply({sessionId,question,draft,intent="",context="",memory}={}){
  if(!grokConfigured())return{answer:draft,grok:null,learned:0};
  try{
@@ -818,15 +836,16 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
   let learned=0;
   const learning=Array.isArray(grok.learning)?grok.learning:[];
   for(const item of learning){
+   const type=String(item?.type||"example").trim().toLowerCase();
    const confidence=Math.max(0,Math.min(1,Number(item?.confidence)||0));
    const content=String(item?.content||"").trim();
-   if(!content)continue;
-   await persistLearning({sessionId,type:String(item?.type||"example"),content,source:"grok",confidence,metadata:{intent:grok.intent||intent}});
+   if(!validateLearningCandidate({type,content,confidence}))continue;
+   await persistLearning({sessionId,type,content,source:"grok",confidence,metadata:{intent:grok.intent||intent}});
    learned++;
    if(confidence>=0.85){
     memory.stats=memory.stats||{};
     memory.stats.learned=(memory.stats.learned||0)+1;
-    if(["rule","correction"].includes(String(item?.type||""))){
+    if(["rule","correction"].includes(type)){
      memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
      if(!memory.corrections.some(x=>String(x.text||x)===content))memory.corrections.push({text:content,source:"grok",confidence});
      memory.corrections=memory.corrections.slice(-100);
@@ -840,7 +859,7 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
   const facts=Array.isArray(grok.facts)?grok.facts:[];
   for(const fact of facts){
    const key=String(fact?.key||"").trim(),value=String(fact?.value||"").trim(),confidence=Math.max(0,Math.min(1,Number(fact?.confidence)||0));
-   if(!key||!value)continue;
+   if(!validateFactCandidate({key,value,confidence}))continue;
    await persistLearning({sessionId,type:"fact",content:key+" = "+value,source:"grok",confidence,metadata:{key,value}});
    learned++;
    if(confidence>=0.9){
@@ -907,6 +926,7 @@ async function handleChat(b, progress=()=>{}){
   memory.stats=memory.stats||{seen:0,positive:0,negative:0};
   memory.stats.seen=(memory.stats.seen||0)+1;
   memory.stats.positive=(memory.stats.positive||0)+1;
+  await persistLearning({sessionId,type:"correction",content:String(correction.text||"").trim(),source:"isaac",confidence:1,metadata:{kind:"explicit-correction"}});
   saveMemory(memory);
   log("LEARNING","Correção explícita aprendida",{correction:correction.text,source:"explicit-correction"});
   const answer="Entendi a correção. Vou considerar esta regra nas próximas interpretações: "+correction.text;
