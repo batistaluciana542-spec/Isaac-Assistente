@@ -45,6 +45,61 @@ export async function reviewGrokAnswer({question,answer="",context="",intent="",
  finally{clearTimeout(timeout);}
 }
 
+export async function reviewIsaacSecondAnswer({question,firstAnswer,secondAnswer,context="",intent=""}={}){
+ if(!enabled()||!String(secondAnswer||"").trim())return{correct:true,confidence:0,assessment:"",errors:[],hints:[]};
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||12000));
+ try{
+  const response=await fetch(baseUrl(),{
+   method:"POST",
+   headers:{"Content-Type":"application/json","Authorization":"Bearer "+String(process.env.GROQ_API_KEY).trim()},
+   signal:controller.signal,
+   body:JSON.stringify({
+    model:model(),temperature:0,max_tokens:450,
+    messages:[
+     {role:"system",content:"Você é o professor/revisor do Isaac. Avalie SOMENTE a segunda resposta que o Isaac escreveu depois de receber sua primeira orientação. Não escreva uma resposta completa para o usuário. Diga se está correta. Se estiver errada, aponte o erro e dê uma terceira correção curta para o Isaac. Retorne SOMENTE JSON válido no formato {correct:boolean,confidence:number,assessment:string,errors:string[],hints:string[]}. Não invente fatos. Preserve nomes, datas e números apoiados pelo contexto. Português do Brasil."},
+     {role:"user",content:"PERGUNTA:\n"+String(question||"").slice(0,5000)+"\n\nPRIMEIRA RESPOSTA DO ISAAC:\n"+String(firstAnswer||"").slice(0,5000)+"\n\nSEGUNDA RESPOSTA DO ISAAC:\n"+String(secondAnswer||"").slice(0,5000)+"\n\nCONTEXTO:\n"+String(context||"").slice(-6000)+"\n\nINTENÇÃO:"+String(intent||"")}
+    ]
+   })
+  });
+  if(!response.ok)return{correct:true,confidence:0,assessment:"",errors:[],hints:[]};
+  const data=await response.json(), parsed=cleanJson(extractText(data));
+  if(!parsed)return{correct:true,confidence:0,assessment:"",errors:[],hints:[]};
+  return{
+   correct:parsed.correct===true,
+   confidence:Math.max(0,Math.min(1,Number(parsed.confidence)||0)),
+   assessment:String(parsed.assessment||"").trim(),
+   errors:Array.isArray(parsed.errors)?parsed.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5):[],
+   hints:Array.isArray(parsed.hints)?parsed.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5):[]
+  };
+ }catch{return{correct:true,confidence:0,assessment:"",errors:[],hints:[]}}
+ finally{clearTimeout(timeout);}
+}
+
+export async function grokFinalCorrection({question,firstAnswer,secondAnswer,review,context=""}={}){
+ if(!enabled())return"";
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_FINAL_TIMEOUT_MS)||10000));
+ try{
+  const response=await fetch(baseUrl(),{
+   method:"POST",
+   headers:{"Content-Type":"application/json","Authorization":"Bearer "+String(process.env.GROQ_API_KEY).trim()},
+   signal:controller.signal,
+   body:JSON.stringify({
+    model:model(),temperature:0.15,max_tokens:450,
+    messages:[
+     {role:"system",content:"Você é o revisor final do Isaac. O Isaac tentou responder duas vezes e continuou errado. Agora você pode responder no lugar dele. Comece naturalmente com 'Não, espera... Errei aqui.' Explique em poucas frases onde a resposta do Isaac estava errada e dê a resposta correta. Você pode mencionar a primeira resposta do Isaac se isso ajudar. Não diga que é ChatGPT, OpenAI ou Groq. Diga que a correção veio da revisão, sem expor processos internos. Português do Brasil. Não use markdown excessivo."},
+     {role:"user",content:"PERGUNTA:\n"+String(question||"").slice(0,5000)+"\n\nPRIMEIRA RESPOSTA:\n"+String(firstAnswer||"").slice(0,5000)+"\n\nSEGUNDA RESPOSTA:\n"+String(secondAnswer||"").slice(0,5000)+"\n\nAVALIAÇÃO FINAL:\n"+JSON.stringify(review||{}).slice(0,5000)+"\n\nCONTEXTO:\n"+String(context||"").slice(-5000)}
+    ]
+   })
+  });
+  if(!response.ok)return"";
+  const data=await response.json();
+  return String(extractText(data)||"").trim();
+ }catch{return""}
+ finally{clearTimeout(timeout);}
+}
+
 export async function askGrokForIsaac({question,context="",draft="",intent="",learningRules=""}={}){
  if(!enabled())return null;
  const system=[
