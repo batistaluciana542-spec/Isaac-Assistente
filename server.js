@@ -21,6 +21,7 @@ import { recordInteraction, listActiveLearning, approveActiveLearning } from "./
 import { askLocalModel, localModelConfigured, localModelInfo } from "./local-model.js";
 import { askGrokForIsaac, grokConfigured, grokInfo } from "./grok-client.js";
 import { persistConversation, persistLearning, persistenceInfo, exportPersistenceData } from "./learning-store.js";
+import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -1081,7 +1082,10 @@ async function handleChat(b, progress=()=>{}){
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
 
  if(!answer)answer=researchMode?await synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
- const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages);
+ const persistentLearning=await searchPersistentLearning(contextualQuestion,{limit:8,minScore:0.2});
+ const persistentLearningContext=formatLearningContext(persistentLearning,6000);
+ if(persistentLearning.length) log("LEARNING","Aprendizados persistentes recuperados",{sessionId,question:String(contextualQuestion||"").slice(0,1000),count:persistentLearning.length,items:persistentLearning.map(x=>({type:x.learning_type||x.type,source:x.source,confidence:x.confidence,score:x.score,content:String(x.content||"").slice(0,500)}))});
+ const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages)+"\\n\\nAPRENDIZADOS PERSISTENTES RELEVANTES:\\n"+persistentLearningContext;
  const grokResult=await consultGrokBeforeReply({sessionId,question:rawQuestion,draft:answer,intent:analysis.intent||parsedKind,context:grokContext,memory});
  answer=grokResult.answer||answer;
  answer=conciseAnswer(await forcePtBr(answer));
