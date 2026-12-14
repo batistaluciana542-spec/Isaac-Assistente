@@ -989,14 +989,32 @@
    if(audioContext&&audioContext.state==='suspended')audioContext.resume().catch(()=>{});
  }catch(_){audioContext=null}
 
+ const browserFallback=(message)=>{
+   if(run!==voiceRunId)return;
+   if(window.isaacMonitorAdd)window.isaacMonitorAdd('TTS','ElevenLabs não reproduziu: '+message+' | usando voz do navegador.');
+   if(audioContext){try{audioContext.close()}catch(_){ }}
+   if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}
+   if(!('speechSynthesis'in window)){
+     voiceBusy=false;if(a)a.textContent='ERRO NA VOZ';return;
+   }
+   try{
+     speechSynthesis.cancel();
+     const u=new SpeechSynthesisUtterance(phrase);
+     u.lang='pt-BR';
+     u.rate=1;
+     u.pitch=1;
+     u.volume=1;
+     u.onstart=()=>{if(run===voiceRunId&&a)a.textContent='FALANDO'};
+     u.onend=()=>{if(run===voiceRunId){voiceBusy=false;if(a)a.textContent='PRONTO'}};
+     u.onerror=()=>{if(run===voiceRunId){voiceBusy=false;if(a)a.textContent='ERRO NA VOZ'}};
+     speechSynthesis.speak(u);
+   }catch(_){
+     voiceBusy=false;if(a)a.textContent='ERRO NA VOZ';
+   }
+ };
  const fail=(message)=>{
    if(run!==voiceRunId)return;
-   voiceBusy=false;
-   if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}
-   if(audioContext){try{audioContext.close()}catch(_){ }}
-   if(a)a.textContent='PRONTO';
-   if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',message);
-   console.error('ElevenLabs TTS:',message);
+   browserFallback(message||'falha desconhecida');
  };
  const playNext=()=>{
    if(run!==voiceRunId||!voiceBusy)return;
