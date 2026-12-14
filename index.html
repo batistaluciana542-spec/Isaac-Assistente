@@ -1105,7 +1105,7 @@
                     voiceBusy=true;
                     try{
                         voiceAbortController=new AbortController();
-                        const voiceTimeout=setTimeout(()=>{try{voiceAbortController?.abort()}catch(_){}},45000);
+                        const voiceTimeout=setTimeout(()=>{try{voiceAbortController?.abort()}catch(_){}},180000);
                         const response=await fetch('/api/chat/stream',{
                             method:'POST',
                             headers:{'Content-Type':'application/json'},
@@ -1151,7 +1151,7 @@
                         clearTimeout(voiceTimeout);
                         voiceAbortController=null;
                         voiceBusy=false;
-                        speakVoice(data.answer||'Não consegui gerar uma resposta.');
+                        speakVoice(data.speechText||data.answer||'Não consegui gerar uma resposta.');
                     }catch(err){
                         try{clearTimeout(voiceTimeout)}catch(_){}
                         voiceAbortController=null;
@@ -1201,7 +1201,7 @@
                 if(window.isaacMonitorAdd)window.isaacMonitorAdd('PERGUNTA',text);
                 try{
                     const controller=new AbortController();
-                    const textTimeout=setTimeout(()=>controller.abort(),45000);
+                    const textTimeout=setTimeout(()=>controller.abort(),180000);
                     const response=await fetch('/api/chat/stream',{
                         method:'POST',
                         headers:{'Content-Type':'application/json'},
