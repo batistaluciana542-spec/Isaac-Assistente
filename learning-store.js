@@ -34,6 +34,32 @@ async function supabaseInsert(table,row){
  }catch{return false;}
 }
 export function persistenceInfo(){return{local:localEnabled(),supabase:supabaseConfigured(),localFile:LOCAL_FILE};}
+export async function exportPersistenceData({limitConversations=10000,limitLearning=5000}={}){ 
+ const out={exportedAt:new Date().toISOString(),source:{local:localEnabled(),supabase:supabaseConfigured()},conversations:[],learning:[]};
+ try{
+  const raw=JSON.parse(await fs.readFile(LOCAL_FILE,"utf8"));
+  out.conversations=Array.isArray(raw?.conversations)?raw.conversations.slice(-Math.max(1,Number(limitConversations)||10000)):[]; 
+  out.learning=Array.isArray(raw?.learning)?raw.learning.slice(-Math.max(1,Number(limitLearning)||5000)):[];
+ }catch{}
+ if(supabaseConfigured()){
+  const fetchTable=async(table,limit)=>{
+   try{
+    const url=supabaseBase()+"/rest/v1/"+table+"?select=*&order=created_at.desc&limit="+encodeURIComponent(Math.max(1,Number(limit)||1000));
+    const response=await fetch(url,{headers:{apikey:supabaseKey(),Authorization:"Bearer "+supabaseKey()}});
+    if(!response.ok)return null;
+    const rows=await response.json();
+    return Array.isArray(rows)?rows:[];
+   }catch{return null;}
+  };
+  const remoteConversations=await fetchTable("isaac_conversations",limitConversations);
+  const remoteLearning=await fetchTable("isaac_learning",limitLearning);
+  if(remoteConversations)out.conversations=remoteConversations;
+  if(remoteLearning)out.learning=remoteLearning;
+ }
+ out.counts={conversations:out.conversations.length,learning:out.learning.length,total:out.conversations.length+out.learning.length};
+ return out;
+}
+
 export async function persistConversation({sessionId="default",role,source="isaac",content="",meta={}}={}){
  const row={session_id:String(sessionId),role:String(role||"system"),source:String(source||"isaac"),content:String(content||""),metadata:meta&&typeof meta==="object"?meta:{}};
  await localAppend("conversations",{...row,created_at:new Date().toISOString()});
