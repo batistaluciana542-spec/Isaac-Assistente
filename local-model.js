@@ -11,8 +11,8 @@ function reasoningEnabled(){
 function cleanReasoningOutput(text){
   const raw=String(text||"").trim();
   if(!raw)return "";
-  const withoutThink=raw.replace(/<think>[\\s\\S]*?<\\/think>/gi,"").trim();
-  return withoutThink.replace(/^<think>[\\s\\S]*?<\\/think>/i,"").trim();
+  const withoutThink=raw.replace(/<think>[\s\S]*?<\/think>/gi,"").trim();
+  return withoutThink.replace(/^<think>[\s\S]*?<\/think>/i,"").trim();
 }
 export function localModelConfigured(){
   return String(process.env.ISAAC_LOCAL_MODEL_ENABLED||"").toLowerCase()==="true" ||
