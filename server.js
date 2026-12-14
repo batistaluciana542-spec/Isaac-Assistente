@@ -148,6 +148,19 @@ async function forcePtBr(text){
   return String(j?.choices?.[0]?.message?.content||value).trim()||value;
  }catch{return value;}
 }
+async function understandWithLocalQwen(input,context=""){
+ if(!localModelConfigured())return null;
+ const system="Você é a camada de entendimento do Isaac. Interprete português brasileiro natural, informal, abreviado e com erros de transcrição. Use o contexto para entender referências. Não responda ao usuário. Retorne SOMENTE JSON válido com intent e, quando houver, title, amount, date, time, query. Intents: CRIAR_TAREFA, LISTAR_TAREFAS, CONCLUIR_TAREFA, EXCLUIR_TAREFA, CRIAR_EVENTO, LISTAR_EVENTOS, CANCELAR_EVENTO, CRIAR_LEMBRETE, LISTAR_LEMBRETES, CRIAR_ESTUDO, CRIAR_OPORTUNIDADE, CRIAR_NOTA, REGISTRAR_ENTRADA, REGISTRAR_GASTO, REGISTRAR_DIVIDA, CONSULTAR_SALDO, LISTAR_FINANCAS, PESQUISAR_WEB, CALCULO_IDADE, MATEMATICA, CONVERSA. Não invente informações ausentes.";
+ try{
+  const raw=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(context||"").slice(0,5000)+"\\n\\nMensagem atual: "+String(input||"")}],temperature:0.1,maxTokens:300,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
+  if(!raw)return null;
+  const cleaned=String(raw).replace(/^\\s*```(?:json)?\\s*/i,"").replace(/\\s*```\\s*$/,"").trim();
+  const match=cleaned.match(/\\{[\\s\\S]*\\}/);
+  if(!match)return null;
+  const parsed=JSON.parse(match[0]);
+  return parsed&&typeof parsed==="object"&&parsed.intent?parsed:null;
+ }catch(e){logError(e,{route:"local-qwen-understanding"});return null;}
+}
 function conciseAnswer(text){
  const s=String(text||"").replace(/\s+/g," ").trim();
  if(!s)return s;
@@ -595,6 +608,13 @@ async function synthesizeResearch(question,r,tool){
   return "[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+text;
  }).join("\\n\\n");
 
+ if(localModelConfigured()){
+  try{
+   const localEvidence=usable.slice(0,6).map((s,i)=>"[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+String(s.content||s.snippet||"").replace(/\\s+/g," ").trim().slice(0,2600)).join("\\n\\n");
+   const local=await askLocalModel({messages:[{role:"system",content:"Você é o sintetizador de pesquisa do Isaac. Responda somente em português do Brasil. Use apenas as evidências fornecidas. Ignore fontes de outro assunto. Não invente fatos, números, nomes ou datas. Resuma e explique com suas próprias palavras, sem copiar trechos longos. Ao final, escreva Fontes consultadas: e até 3 títulos usados."},{role:"user",content:"PERGUNTA DO USUÁRIO:\\n"+String(question||"")+"\\n\\nEVIDÊNCIAS:\\n"+localEvidence}],temperature:0.1,maxTokens:650,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||60000});
+   if(local)return local;
+  }catch(error){logError(error,{route:"local-qwen-research-synthesis"});}
+ }
  if(process.env.GROQ_API_KEY){
   try{
    const response=await withRetry(async()=>{
@@ -755,7 +775,14 @@ async function handleChat(b, progress=()=>{}){
  let primorisAction=null;
  let interpretedBy="local";
  let parsedIntent=null;
- if(process.env.GROQ_API_KEY){
+ if(localModelConfigured()){
+  const recent=await buildConversationHistory(sessionId);
+  const bounded=buildTokenBoundedHistory(recent,rawQuestion);
+  const ctx=historyPrompt(bounded.messages)+"\\n\\nREGRAS APRENDIDAS POR CORREÇÕES:\\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\\n");
+  parsedIntent=await understandWithLocalQwen(rawQuestion,ctx);
+  if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Qwen3 local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500)});
+ }
+ if(!parsedIntent && process.env.GROQ_API_KEY){
   const recentForLlama=await buildConversationHistory(sessionId);
   const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);
   const ctx=historyPrompt(boundedLlamaHistory.messages)+"\n\nREGRAS APRENDIDAS POR CORREÇÕES:\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
@@ -777,6 +804,15 @@ async function handleChat(b, progress=()=>{}){
     primorisAction=await runPrimorisAction(canonical);
     if(primorisAction)interpretedBy="llama";
    }catch(e){logError(e,{route:"primoris-llama-command",sessionId,canonical});}
+  }
+ }
+ if(!primorisAction && parsedIntent){
+  const canonical=llamaCanonicalCommand(parsedIntent,rawQuestion);
+  if(canonical && canonical!==rawQuestion){
+   try{
+    primorisAction=await runPrimorisAction(canonical);
+    if(primorisAction)interpretedBy=localModelConfigured()?"qwen3-local":"llama";
+   }catch(e){logError(e,{route:"primoris-model-command",sessionId,canonical});}
   }
  }
  // Fallback determinístico para frases que não precisaram do Llama ou quando ele não
