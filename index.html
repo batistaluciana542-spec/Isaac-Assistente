@@ -970,7 +970,7 @@
  if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}
  if('speechSynthesis'in window)speechSynthesis.cancel();
  voiceBusy=true;
- const a=document.getElementById('isaacActivity');if(a)a.textContent='FALANDO';
+ const a=document.getElementById('isaacActivity');
 
  const chunks=[];let rest=phrase;
  while(rest.length>3400){
@@ -982,16 +982,30 @@
  if(rest)chunks.push(rest);
 
  let index=0;
+ let audioContext=null;
+ try{
+   const AC=window.AudioContext||window.webkitAudioContext;
+   if(AC)audioContext=new AC();
+   if(audioContext&&audioContext.state==='suspended')audioContext.resume().catch(()=>{});
+ }catch(_){audioContext=null}
+
  const fail=(message)=>{
    if(run!==voiceRunId)return;
    voiceBusy=false;
+   if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}
+   if(audioContext){try{audioContext.close()}catch(_){ }}
    if(a)a.textContent='PRONTO';
    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',message);
    console.error('ElevenLabs TTS:',message);
  };
  const playNext=()=>{
    if(run!==voiceRunId||!voiceBusy)return;
-   if(index>=chunks.length){voiceBusy=false;if(a)a.textContent='PRONTO';return}
+   if(index>=chunks.length){
+     voiceBusy=false;
+     if(audioContext){try{audioContext.close()}catch(_){ }}
+     if(a)a.textContent='PRONTO';
+     return;
+   }
    const part=chunks[index++];
    fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:part})})
    .then(async r=>{
@@ -999,16 +1013,43 @@
        let e={};try{e=await r.json()}catch(_){}
        throw Error(e.details||('ElevenLabs indisponível (HTTP '+r.status+').'));
      }
-     return r.blob();
+     return r.arrayBuffer();
    })
-   .then(blob=>new Promise((resolve,reject)=>{
-     if(run!==voiceRunId||!voiceBusy){resolve();return}
+   .then(async buffer=>{
+     if(run!==voiceRunId||!voiceBusy)return;
+     if(audioContext){
+       try{
+         if(audioContext.state==='suspended')await audioContext.resume();
+         const decoded=await audioContext.decodeAudioData(buffer.slice(0));
+         if(run!==voiceRunId||!voiceBusy)return;
+         await new Promise((resolve,reject)=>{
+           const source=audioContext.createBufferSource();
+           source.buffer=decoded;
+           const gain=audioContext.createGain();
+           gain.gain.value=1;
+           source.connect(gain).connect(audioContext.destination);
+           currentAudio={pause:()=>{try{source.stop()}catch(_){ }},currentTime:0};
+           source.onended=()=>{
+             if(run!==voiceRunId){resolve();return}
+             if(currentAudio&&currentAudio.pause)currentAudio=null;
+             resolve();playNext();
+           };
+           if(a)a.textContent='FALANDO';
+           try{source.start(0)}catch(e){reject(e)}
+         });
+         return;
+       }catch(e){
+         console.warn('WebAudio TTS falhou, tentando áudio HTML:',e);
+       }
+     }
+     const blob=new Blob([buffer],{type:'audio/mpeg'});
      const url=URL.createObjectURL(blob),audio=new Audio();
      audio.preload='auto';audio.src=url;audio.setAttribute('playsinline','');currentAudio=audio;
-     audio.onended=()=>{URL.revokeObjectURL(url);if(run!==voiceRunId){resolve();return}if(currentAudio===audio)currentAudio=null;resolve();playNext()};
-     audio.onerror=()=>{URL.revokeObjectURL(url);if(currentAudio===audio)currentAudio=null;reject(Error('Falha ao reproduzir o áudio do ElevenLabs.'))};
-     audio.play().catch(()=>setTimeout(()=>audio.play().then(resolve).catch(reject),120));
-   }))
+     audio.onended=()=>{URL.revokeObjectURL(url);if(run!==voiceRunId){resolveFallback&&resolveFallback();return}if(currentAudio===audio)currentAudio=null;if(a)a.textContent=index<chunks.length?'FALANDO':'PRONTO';playNext()};
+     audio.onerror=()=>{URL.revokeObjectURL(url);if(currentAudio===audio)currentAudio=null;throw Error('Falha ao reproduzir o áudio do ElevenLabs.')};
+     if(a)a.textContent='FALANDO';
+     await audio.play();
+   })
    .catch(err=>fail(err?.message||'Falha no ElevenLabs.'));
  };
  playNext();
