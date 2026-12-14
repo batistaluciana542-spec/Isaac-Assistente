@@ -324,7 +324,7 @@ function resolveContextualQuestion(question,messages){
  if(!current||!Array.isArray(messages)||!messages.length)return {question:current,used:false,source:""};
  const n=current.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
  // Perguntas de continuação que dependem claramente do assunto da mensagem anterior.
- const vague=/^(e|entao|então|mas|ai|aí|isso|aquilo|o que se usa|o que usa|o que precisa|quais coisas|quais materiais|qual material|quanto custa|quanto sai|como faz|como fazer|como funciona|serve para que|serve pra que|pra que serve|por que|porque|e depois|e agora|e esse|e essa|e aquele|e aquela|isso usa|isso precisa|isso custa|tem como)\\b/i.test(n);
+ const vague=/^(e|entao|então|mas|ai|aí|isso|aquilo|qual|quais|quem|quando|onde|como|por que|porque|o que|oque|qual e|qual é|quem e|quem é|quando foi|onde fica|o que se usa|o que usa|o que precisa|quais coisas|quais materiais|qual material|quanto custa|quanto sai|como faz|como fazer|como funciona|serve para que|serve pra que|pra que serve|e depois|e agora|e esse|e essa|e aquele|e aquela|isso usa|isso precisa|isso custa|tem como)\\b/i.test(n);
  if(!vague)return {question:current,used:false,source:""};
  const previous=[...messages].reverse().find(m=>m?.role==="user"&&String(m.content||"").trim()&&String(m.content||"").trim()!==current);
  if(!previous)return {question:current,used:false,source:""};
@@ -935,16 +935,16 @@ async function handleChat(b, progress=()=>{}){
   saveMemory(memory);
   log("MEMORY","Fato pessoal salvo automaticamente",{key:personalFact.key,value:personalFact.value});
  }
- const rememberedFact=findPersonalFact(q,memory,conversationContext);
- if(rememberedFact&&(/\bqual\b|\bquem\b|\bnome\b|\blembra\b/i.test(q))){
+ const contextual=resolveContextualQuestion(q,conversationContext);
+ const contextualQuestion=contextual.question;
+ if(contextual.used)log("CONTEXT","Assunto anterior reaproveitado para interpretar continuação",{original:q,resolved:contextualQuestion,source:contextual.source.slice(0,500)});
+ const rememberedFact=findPersonalFact(contextualQuestion,memory,conversationContext);
+ if(rememberedFact&&(/\bqual\b|\bquem\b|\bnome\b|\blembra\b/i.test(contextualQuestion))){
   const answer="O nome é "+rememberedFact.value+".";
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,fact:rememberedFact.key}});
   return {answer,speechText:buildSpeechText(answer),provider:"local-memory",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"MEMORIA",questionType:"memoria",subject:rememberedFact.key,entities:[],tool:null,learning:{facts:Object.keys(memory.facts||{}).length},queries:[],sources:[],analysis:{totalSources:0}};
  }
- const contextual=resolveContextualQuestion(q,conversationContext);
- const contextualQuestion=contextual.question;
- if(contextual.used)log("CONTEXT","Assunto anterior reaproveitado para interpretar continuação",{original:q,resolved:contextualQuestion,source:contextual.source.slice(0,500)});
- const longTermItems=relevantLongTermMemory(memory,q,6);
+ const longTermItems=relevantLongTermMemory(memory,contextualQuestion,6);
  const longTermContext=formatLongTermMemory(longTermItems);
  const analysis=analyzeQuestion(contextualQuestion,conversationContext);
  const decision=decide(contextualQuestion,memory,conversationContext);
