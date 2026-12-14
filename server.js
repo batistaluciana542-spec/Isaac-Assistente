@@ -873,12 +873,20 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
   }
   saveMemory(memory);
   log("GROK","Consulta externa concluída e aprendizado registrado",{sessionId,intent:grok.intent||intent,confidence:Number(grok.confidence)||0,learned,model:grok.model||grokInfo().model});
-  const consultantAnswer=String(grok.finalAnswer||"").trim();
-  const consultantGuidance=consultantAnswer
-    ? "CONSULTA DO GROQ (APENAS COMO APOIO, NÃO É A RESPOSTA FINAL):\\n"+consultantAnswer.slice(0,12000)
-    : "";
-  log("GROK","Consulta externa concluída; resposta reservada para o Isaac",{sessionId,intent:grok.intent||intent,confidence:Number(grok.confidence)||0,learned,model:grok.model||grokInfo().model});
-  return{answer:draft,grok,learned,consultantGuidance,answerConfidence:0};
+  const assessment=String(grok.assessment||"").trim();
+  const errors=Array.isArray(grok.errors)?grok.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[];
+  const hints=Array.isArray(grok.hints)?grok.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[];
+  const correct=grok.correct===true;
+  const consultantGuidance=[
+   "AVALIAÇÃO DO GROQ SOBRE A RESPOSTA DO ISAAC:",
+   "Está correta: "+(correct?"SIM":"NÃO/INCOMPLETA"),
+   assessment?"Avaliação: "+assessment:"",
+   errors.length?"Erros a corrigir:\\n- "+errors.join("\\n- "):"",
+   hints.length?"Pistas para o Isaac:\\n- "+hints.join("\\n- "):"",
+   "REGRA: isto é uma cola de revisão, não uma resposta final. O Isaac deve entender a avaliação, corrigir o próprio erro e escrever a resposta com suas próprias palavras. Não copie uma resposta pronta do Groq."
+  ].filter(Boolean).join("\\n");
+  log("GROK","Avaliação concluída; Groq atuou como professor",{sessionId,intent:grok.intent||intent,correct,assessment:assessment.slice(0,3000),errors,hints,learned,model:grok.model||grokInfo().model});
+  return{answer:draft,grok,learned,consultantGuidance,answerConfidence:Number(grok.confidence)||0,correct,errors,hints};
  }catch(e){
   logError(e,{route:"grok-consultation",sessionId});
   return{answer:draft,grok:null,learned:0};
