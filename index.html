@@ -1430,13 +1430,8 @@
   const message=String(item.message||'').trim();
   if(!message)return;
   if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE',message);
-  // Assuntos proativos são falados, não exibidos como uma caixa na tela.
-  if(typeof window.isaacSpeakVoice==='function'){
-    try{
-      window.isaacSpeakVoice(message);
-      return;
-    }catch(_){}
-  }
+  // Palpites automáticos não usam ElevenLabs para não consumir créditos em segundo plano.
+  // A voz do navegador é suficiente para avisos proativos; respostas normais continuam usando ElevenLabs.
   if('speechSynthesis' in window){
     try{
       window.speechSynthesis.cancel();
