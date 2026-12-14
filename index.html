@@ -62,7 +62,7 @@
 #isaacWritingSend{width:48px;height:48px;border:1px solid rgba(95,220,255,.42);border-radius:50%;background:linear-gradient(135deg,rgba(55,190,255,.25),rgba(105,80,255,.22));color:#c9f7ff;font-size:20px;font-weight:700;box-shadow:0 0 18px rgba(40,180,255,.16)}
 #isaacWritingSend:disabled{opacity:.45}
 
-#isaacMonitorBottom{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}#isaacMonitorCopy{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}#isaacMonitorClear{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}
+#isaacMonitorExport{border:1px solid rgba(95,220,255,.32);background:linear-gradient(135deg,rgba(35,170,255,.16),rgba(120,65,255,.12));color:#dffbff;border-radius:8px;padding:7px 11px;margin-left:6px;font-weight:700;letter-spacing:.4px}#isaacMonitorBottom{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}#isaacMonitorCopy{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}#isaacMonitorClear{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}
 #isaacMonitorSummary{padding:12px 16px;font-size:12px;color:#9daeb8;border-bottom:1px solid rgba(255,255,255,.06)}
 #isaacMonitorLog{padding:10px 14px 30px}
 .isaac-log{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:12px;line-height:1.5}
@@ -77,7 +77,7 @@
 </style></head>
 <body><button id="isaacHiddenMonitorButton" aria-label="Abrir monitor">LOGS</button>
 <div id="isaacMonitorPanel">
- <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacWritingModeButton">CHAT</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
+ <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacWritingModeButton">CHAT</button><button id="isaacMonitorExport">BAIXAR DADOS</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
  <div id="isaacMonitorSummary">Monitor de atividade. Exibe ações, estados, pesquisas, fontes, respostas e erros registrados. O raciocínio interno privado da IA não é exibido.</div>
  <div id="isaacMonitorLog"></div>
 </div>
@@ -1411,7 +1411,25 @@
  openBtn.addEventListener('click',openMonitor);
  openBtn.addEventListener('touchstart',e=>{e.stopPropagation();openMonitor()},{passive:true});
  document.getElementById('isaacMonitorClose').addEventListener('click',()=>panel.classList.remove('open'));document.getElementById('isaacMonitorBottom').addEventListener('click',()=>{panel.scrollTo({top:panel.scrollHeight,behavior:'smooth'});});document.getElementById('isaacMonitorCopy').addEventListener('click',async()=>{const text=entries.map(x=>{const src=(x.sources||[]).map(s=>s.url||s.title||'').join(' | ');return '['+String(x.time||'')+'] ['+String(x.type||'INFO')+'] '+String(x.text||'')+(src?' | FONTES: '+src:'')}).join('\\n');try{await navigator.clipboard.writeText(text);add('SISTEMA','Todos os logs foram copiados para a área de transferência.');}catch(_){const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');add('SISTEMA','Todos os logs foram copiados para a área de transferência.');}catch(__){add('ERRO','Não foi possível copiar os logs.');}ta.remove();}});
- document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{try{await fetch('/api/logs/clear',{method:'POST',credentials:'same-origin'})}catch(_){} entries=[];localStorage.removeItem(KEY);render()});
+ document.getElementById('isaacMonitorExport').addEventListener('click',async()=>{
+  const btn=document.getElementById('isaacMonitorExport');
+  const old=btn.textContent; btn.disabled=true; btn.textContent='EXPORTANDO...';
+  try{
+    const r=await fetch('/api/export',{cache:'no-store',credentials:'same-origin'});
+    if(!r.ok)throw Error('Falha ao exportar (HTTP '+r.status+').');
+    const data=await r.json();
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+    a.href=url;a.download='isaac-backup-'+stamp+'.json';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    add('EXPORTAÇÃO','Backup baixado: '+String(data.counts?.total||0)+' registros.');
+  }catch(e){add('ERRO','Não foi possível exportar os dados: '+(e?.message||'erro desconhecido')+'.')}
+  finally{btn.disabled=false;btn.textContent=old;}
+});
+document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{try{await fetch('/api/logs/clear',{method:'POST',credentials:'same-origin'})}catch(_){} entries=[];localStorage.removeItem(KEY);render()});
  render();
  add('SISTEMA','Monitor iniciado.');
  setInterval(()=>{if(panel.classList.contains('open'))syncServerLogs()},5000);

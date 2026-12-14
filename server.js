@@ -20,7 +20,7 @@ import { startProactiveMonitor } from "./proactive-monitor.js";
 import { recordInteraction, listActiveLearning, approveActiveLearning } from "./active-learning.js";
 import { askLocalModel, localModelConfigured, localModelInfo } from "./local-model.js";
 import { askGrokForIsaac, grokConfigured, grokInfo } from "./grok-client.js";
-import { persistConversation, persistLearning, persistenceInfo } from "./learning-store.js";
+import { persistConversation, persistLearning, persistenceInfo, exportPersistenceData } from "./learning-store.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -1231,6 +1231,16 @@ http.createServer(async(req,res)=>{
    const valid=a.length===b.length&&timingSafeEqual(a,b);
    if(!valid)return json(res,401,{ok:false,error:"Chave administrativa inválida.",code:"invalid_admin_key"});
    return json(res,200,{ok:true,configured:true,key:SECURITY.apiKey,masked:SECURITY.apiKey.slice(0,4)+"••••••••"+SECURITY.apiKey.slice(-4),endpoint:"/api/isaac/chat",rateLimit:SECURITY.rateLimit,rateWindowMs:SECURITY.rateWindowMs});
+  }
+  if(u.pathname==="/api/export"&&req.method==="GET"){
+   try{
+    const data=await exportPersistenceData({limitConversations:10000,limitLearning:5000});
+    log("EXPORT","Backup de dados preparado",{conversations:data.counts.conversations,learning:data.counts.learning,total:data.counts.total});
+    return json(res,200,{ok:true,...data});
+   }catch(e){
+    logError(e,{route:"/api/export"});
+    return json(res,500,{ok:false,error:"Não foi possível preparar o backup."});
+   }
   }
   if(u.pathname==="/api/logs"&&req.method==="GET"){const limit=u.searchParams.get("limit")||"300";return json(res,200,{ok:true,logs:getLogs(limit)});}
   if(u.pathname==="/api/monitor"&&req.method==="GET"){
