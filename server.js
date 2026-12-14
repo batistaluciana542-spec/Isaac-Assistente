@@ -19,7 +19,8 @@ import { runAutonomousAgent, getAgentTelemetry, clearAgentTelemetry } from "./ag
 import { startProactiveMonitor } from "./proactive-monitor.js";
 import { recordInteraction, listActiveLearning, approveActiveLearning } from "./active-learning.js";
 import { askLocalModel, localModelConfigured, localModelInfo } from "./local-model.js";
-import { askGrokForIsaac, grokConfigured, grokInfo } from "./grok-client.js";
+import { askGrokForIsaac, reviewGrokAnswer, grokConfigured, grokInfo } from "./grok-client.js";
+import { validateLearning as validateLearningCore, validateFact as validateFactCore, scoreAnswer } from "./confidence.js";
 import { persistConversation, persistLearning, persistenceInfo, exportPersistenceData } from "./learning-store.js";
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
 
@@ -801,23 +802,11 @@ function inputQuality(text){
  score=Math.max(0,Math.min(1,score));
  return {ok:score>=0.25,score,reason:score<0.25?"low_quality":"ok"};
 }
-function validateLearningCandidate({type,content,confidence}={}){
- const kind=String(type||"example").trim().toLowerCase();
- const text=String(content||"").trim();
- const score=Number(confidence);
- if(!["rule","correction","fact","example"].includes(kind))return false;
- if(text.length<4||text.length>2000)return false;
- if(!Number.isFinite(score)||score<0.75)return false;
- if(/\\b(talvez|provavelmente|possivelmente|nao tenho certeza|não tenho certeza|pode ser|acho que)\\b/i.test(text)&&score<0.9)return false;
- if(kind==="fact"&&score<0.9)return false;
- return true;
+function validateLearningCandidate({type,content,confidence,source="grok"}={}){
+ return validateLearningCore({type,content,confidence,source}).ok;
 }
 function validateFactCandidate({key,value,confidence}={}){
- const k=String(key||"").trim(),v=String(value||"").trim(),score=Number(confidence);
- if(!k||!v||k.length>300||v.length>1000)return false;
- if(!Number.isFinite(score)||score<0.9)return false;
- if(/\\b(talvez|provavelmente|possivelmente|nao tenho certeza|não tenho certeza|pode ser|acho que)\\b/i.test(v))return false;
- return true;
+ return validateFactCore({key,value,confidence}).ok;
 }
 async function consultGrokBeforeReply({sessionId,question,draft,intent="",context="",memory}={}){
  if(!grokConfigured())return{answer:draft,grok:null,learned:0};
@@ -869,8 +858,27 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
   }
   saveMemory(memory);
   log("GROK","Consulta externa concluída e aprendizado registrado",{sessionId,intent:grok.intent||intent,confidence:Number(grok.confidence)||0,learned,model:grok.model||grokInfo().model});
-  const finalAnswer=String(grok.finalAnswer||"").trim();
-  return{answer:finalAnswer||draft,grok,learned};
+  let finalAnswer=String(grok.finalAnswer||"").trim()||draft;
+  let review={approved:true,confidence:Number(grok.confidence)||0};
+  if(String(process.env.ISAAC_GROK_REVIEW_ENABLED||"true").toLowerCase()!=="false"&&finalAnswer){
+   review=await reviewGrokAnswer({
+    question,
+    answer:finalAnswer,
+    context,
+    intent:grok.intent||intent,
+    sources:0
+   });
+   if(review?.answer&&review.approved!==false)finalAnswer=review.answer;
+   if(review?.confidence)grok.reviewConfidence=review.confidence;
+  }
+  const answerConfidence=scoreAnswer({
+   answer:finalAnswer,
+   question,
+   confidence:Number(review?.confidence||grok.confidence)||0,
+   sources:0
+  });
+  log("GROK","Revisão final concluída",{sessionId,approved:review?.approved!==false,reviewConfidence:Number(review?.confidence)||0,answerConfidence});
+  return{answer:finalAnswer||draft,grok,learned,review,answerConfidence};
  }catch(e){
   logError(e,{route:"grok-consultation",sessionId});
   return{answer:draft,grok:null,learned:0};
@@ -1108,6 +1116,8 @@ async function handleChat(b, progress=()=>{}){
  const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages)+"\\n\\nAPRENDIZADOS PERSISTENTES RELEVANTES:\\n"+persistentLearningContext;
  const grokResult=await consultGrokBeforeReply({sessionId,question:rawQuestion,draft:answer,intent:analysis.intent||parsedKind,context:grokContext,memory});
  answer=grokResult.answer||answer;
+ const finalConfidence=Number(grokResult.answerConfidence||0);
+ if(finalConfidence>0) log("CONFIDENCE","Confiança da resposta final",{sessionId,score:finalConfidence,reviewed:Boolean(grokResult.review)});
  answer=conciseAnswer(await forcePtBr(answer));
  if(memoryIntent&&conversationContext.length){
   const recalled=conversationContext.slice(0,8).map(x=>x.role+": "+x.content).join(" | ").slice(0,2200);
@@ -1265,6 +1275,17 @@ http.createServer(async(req,res)=>{
     logError(e,{route:"/api/export"});
     return json(res,500,{ok:false,error:"Não foi possível preparar o backup."});
    }
+  }
+  if(u.pathname==="/api/self-test"&&req.method==="GET"){
+   const tests=[];
+   const push=(name,ok,detail="")=>tests.push({name,ok,detail});
+   try{push("math 30 x 25",solveSimpleMath("trinta vezes vinte e cinco")?.value===750,"");}catch(e){push("math 30 x 25",false,e.message);}
+   try{push("input quality",inputQuality("compromisso amanhã às 15 horas com João").ok,"");}catch(e){push("input quality",false,e.message);}
+   try{push("learning validation",validateLearningCore({type:"correction",content:"O horário correto é 15 horas.",confidence:1,source:"isaac"}).ok,"");}catch(e){push("learning validation",false,e.message);}
+   try{push("fact validation",validateFactCore({key:"Einstein_Nobel_Year",value:"1921",confidence:.99}).ok,"");}catch(e){push("fact validation",false,e.message);}
+   try{push("local model configured",Boolean(localModelConfigured()),localModelInfo().model||"");}catch(e){push("local model configured",false,e.message);}
+   try{push("Groq configured",Boolean(grokConfigured()),grokInfo().model||"");}catch(e){push("Groq configured",false,e.message);}
+   return json(res,200,{ok:tests.every(x=>x.ok),tests});
   }
   if(u.pathname==="/api/logs"&&req.method==="GET"){const limit=u.searchParams.get("limit")||"300";return json(res,200,{ok:true,logs:getLogs(limit)});}
   if(u.pathname==="/api/monitor"&&req.method==="GET"){
