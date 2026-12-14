@@ -427,11 +427,16 @@ async function buildConversationHistory(sessionId){
  const messages=await recentConversation(sessionId,Math.max(1,Number(process.env.ISAAC_HISTORY_LIMIT)||30),{allSessions:false});
  return messages.map(x=>({role:x.role,content:String(x.content||'').trim(),timestamp:x.timestamp||null})).filter(x=>x.content);
 }
-function historyPrompt(messages){return messages.map(x=>x.role+": "+x.content).join("\n").slice(-20000);}
+function historyPrompt(messages){
+ const list=Array.isArray(messages)?messages:[];
+ const recent=list.slice(-4);
+ const older=list.slice(0,-4);
+ const summary=older.length?"ASSUNTO PRINCIPAL ANTERIOR: "+String(older.find(x=>x?.role==="user")?.content||"conversa anterior").replace(/\s+/g," ").trim().slice(0,220):"";
+ return [summary,...recent.map(x=>x.role+": "+x.content)].filter(Boolean).join("\n");
+}
 function buildTokenBoundedHistory(messages,question){
- const result=trimHistoryToTokenLimit(messages,question,Number(process.env.ISAAC_HISTORY_TOKEN_LIMIT)||600);
- log("CONTEXT","Histórico ajustado ao limite de tokens",{historyMessages:result.messages.length,removedMessages:result.removedMessages,estimatedTokens:result.estimatedTokens,limit:result.limit,withinLimit:result.withinLimit});
- return result;
+ const list=Array.isArray(messages)?messages:[];
+ return {messages:list.slice(-4),removedMessages:Math.max(0,list.length-4),estimatedTokens:list.slice(-4).reduce((n,x)=>n+Math.ceil(String(x?.content||"").length/4),0),limit:4,withinLimit:true};
 }
 async function locationName(location){
  if(!location||!Number.isFinite(Number(location.lat))||!Number.isFinite(Number(location.lon)))return "";
@@ -670,7 +675,7 @@ async function research(question){
 }
 async function synthesizeResearch(question,r,tool){
  if(tool)return formatToolResult(tool);
- const top=(r.sources||[]).slice(0,3);
+ const top=(r.sources||[]).slice(0,2);
  const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>40);
  if(!usable.length){
   if(localModelConfigured()){
@@ -691,14 +696,14 @@ async function synthesizeResearch(question,r,tool){
   return "Não consegui consultar fontes agora, mas também não vou deixar você sem resposta. Minha base local não conseguiu confirmar essa informação.";
 }
 
- const evidence=usable.slice(0,3).map((s,i)=>{
+ const evidence=usable.slice(0,2).map((s,i)=>{
   const text=String(s.content||s.snippet||"").replace(/\s+/g," ").trim().slice(0,1400);
   return "[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+text;
  }).join("\\n\\n");
 
  if(localModelConfigured()){
   try{
-   const localEvidence=usable.slice(0,6).map((s,i)=>"[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+String(s.content||s.snippet||"").replace(/\\s+/g," ").trim().slice(0,2600)).join("\\n\\n");
+   const localEvidence=usable.slice(0,2).map((s,i)=>"[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+String(s.content||s.snippet||"").replace(/\\s+/g," ").trim().slice(0,2600)).join("\\n\\n");
    const local=await askLocalModel({messages:[{role:"system",content:"Você é o redator final do Isaac. Gere a resposta DO ZERO, em português do Brasil, usando as fontes somente como apoio factual. Nunca copie frases, parágrafos ou a estrutura das fontes. Explique com suas próprias palavras, de forma clara, natural e útil. Responda exatamente ao que foi perguntado. Preserve nomes, números e datas somente quando estiverem apoiados pelas evidências. Se a pergunta pedir informação atual ou futura, não substitua por história antiga. Se as evidências forem insuficientes ou conflitantes, diga isso claramente em vez de inventar. Não mencione o contexto oculto, o processo de pesquisa ou que recebeu fontes. Limite a resposta a no máximo 500 tokens. Ao final, inclua uma única linha curta: Fontes consultadas: [até 3 títulos]."},{role:"user",content:"PERGUNTA DO USUÁRIO:\\n"+String(question||"")+"\\n\\nEVIDÊNCIAS:\\n"+localEvidence}],temperature:0.1,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000});
    if(local)return local;
   }catch(error){logError(error,{route:"local-qwen-research-synthesis"});}
@@ -1086,7 +1091,7 @@ async function handleChat(b, progress=()=>{}){
   searched=true;
   progress("pesquisando","Não encontrei uma resposta local suficiente. Pesquisando na web para tentar ajudar");
   log("WEB_FALLBACK","Pesquisa automática acionada por falta de conhecimento local",{question:q.slice(0,1000),reason:explicitResearch?"pesquisa_explicita":statementNeedsResearch?"problema_declarado":needsAnswer?"pergunta_sem_resposta":"resposta_local_indisponivel"});
-  try{ r=await withRetry(()=>research(researchQuestion),{retries:1,timeout:30000,baseDelay:800}); }catch{ r={queries:[researchQuestion],searchQuery:researchQuestion,sources:[],analysis:{totalSources:0},conflicts:[],followups:[],researchQuality:{failed:true}}; }
+  try{ r=await withRetry(()=>research(researchQuestion,conversationContext),{retries:1,timeout:30000,baseDelay:800}); }catch{ r={queries:[researchQuestion],searchQuery:researchQuestion,sources:[],analysis:{totalSources:0},conflicts:[],followups:[],researchQuality:{failed:true}}; }
   progress("sintetizando","Organizando as informações encontradas");
  } else {
   progress("raciocinando","Construindo a resposta com o conhecimento local");

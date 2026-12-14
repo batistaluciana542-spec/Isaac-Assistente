@@ -1,3 +1,4 @@
+import { askLocalModel, localModelConfigured } from "./local-model.js";
 const STOP=new Set(["a","o","e","de","do","da","dos","das","em","no","na","nos","nas","um","uma","uns","umas","que","para","por","com","sem","sobre","como","qual","quais","quando","onde","quem","é","ser","ao","aos","às","as","os","se","ou","mais","menos","muito","hoje","agora","me","te","eu","voce","você","por","favor","pode","poderia"]);
 export function normalize(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();}
 export function words(s){return[...new Set(normalize(s).match(/[a-z0-9]{3,}/g)||[])].filter(x=>!STOP.has(x));}
@@ -17,6 +18,24 @@ export function extractMainTerms(question){
  return [...new Set([...main,...numbers,...qualifiers])].slice(0,22);
 }
 export function buildSearchQuery(question){return extractMainTerms(question).join(" ").trim();}
+function compactSearchFallback(question,conversationContext=""){
+ const recent=Array.isArray(conversationContext)?conversationContext.slice(-4).map(x=>String(x?.content||"")).join(" "):String(conversationContext||"");
+ const terms=[...new Set([...words(question),...words(recent)])];
+ return terms.slice(0,3).join(" ").trim();
+}
+export async function rewriteSearchQuery(question,conversationContext=[]){
+ const fallback=compactSearchFallback(question,conversationContext);
+ if(!localModelConfigured())return fallback;
+ try{
+  const context=Array.isArray(conversationContext)?conversationContext.slice(-4).map(x=>x.role+": "+String(x.content||"")).join("\n"):String(conversationContext||"");
+  const response=await askLocalModel({messages:[
+   {role:"system",content:"Transforme a pergunta em uma consulta objetiva para pesquisa web. Use o contexto da conversa. Retorne somente 2 ou 3 palavras-chave ou uma expressão curta de 2 ou 3 termos. Preserve nomes, pessoas, lugares e assuntos importantes. Não responda à pergunta."},
+   {role:"user",content:"CONTEXTO:\n"+context+"\nPERGUNTA:\n"+String(question||"")}
+  ],temperature:0,maxTokens:30,timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000,20000)});
+  const cleaned=String(response||"").replace(/[\r\n]+/g," ").replace(/^["'`]+|["'`]+$/g,"").replace(/\s+/g," ").trim();
+  return cleaned?cleaned.split(/\s+/).slice(0,3).join(" "):fallback;
+ }catch{return fallback;}
+}
 export function buildQueries(question){
  const raw=String(question||"").trim(),base=buildSearchQuery(raw)||raw,n=normalize(raw),qs=[];
  const subject=extractMainTerms(raw).filter(x=>!["causa","definição","como funciona","quem","data","localização","preço","atual","comparação"].includes(x)).slice(0,10).join(" ");
