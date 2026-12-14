@@ -934,6 +934,149 @@ async function handleChat(b, progress=()=>{}){
  }
  progress("recebendo","Recebendo sua solicitação");
  const sessionId=String(b.sessionId||"default");
+ const candidates=Array.isArray(b.candidates)?b.candidates.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5):[];
+ const q=candidates[0]||rawQuestion;
+ const quality=inputQuality(q);
+ progress("analisando","Analisando a solicitação");
+ await addMessage({sessionId,role:"user",content:rawQuestion});
+ // A qualidade da transcrição não deve bloquear a compreensão semântica.
+ // Com Groq disponível, até frases curtas, incompletas ou transcritas com erros
+ // passam primeiro pelo interpretador. Sem Groq, mantemos o fallback local.
+ if(!quality.ok&&(!isGroqEnabled()||!process.env.GROQ_API_KEY)){
+  const answer="Não consegui entender bem o que foi dito. Tente falar novamente um pouco mais devagar.";
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,ignored:true}});
+  return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"unknown",questionType:"open",subject:"",entities:[],tool:null,learning:{},queries:[],sources:[],analysis:{totalSources:0}};
+ }
+ const memory=await memoryPromise;
+ ensureLongTermMemory(memory);
+
+ // Correção explícita: transforma frases como
+ // "você interpretou errado... aprenda essa correção..." em memória persistente.
+ const correction=extractCorrection(rawQuestion);
+ if(correction){
+  memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
+  memory.corrections.push(correction);
+  memory.corrections=memory.corrections.slice(-100);
+  memory.stats=memory.stats||{seen:0,positive:0,negative:0};
+  memory.stats.seen=(memory.stats.seen||0)+1;
+  memory.stats.positive=(memory.stats.positive||0)+1;
+  await persistLearning({sessionId,type:"correction",content:String(correction.text||"").trim(),source:"isaac",confidence:1,metadata:{kind:"explicit-correction"}});
+  saveMemory(memory);
+  log("LEARNING","Correção explícita aprendida",{correction:correction.text,source:"explicit-correction"});
+  const answer="Entendi a correção. Vou considerar esta regra nas próximas interpretações: "+correction.text;
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,learning:"explicit-correction"}});
+  return {answer,provider:"Isaac Core",engine:"memória local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"learning",questionType:"learning",subject:"",entities:[],tool:null,learning:{correction:true,corrections:memory.corrections.length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
+ progress("entendimento","Interpretando o que você quis dizer");
+ let primorisAction=null;
+ let interpretedBy="local";
+ let parsedIntent=null;
+ if(localModelConfigured()){
+  const recent=await buildConversationHistory(sessionId);
+  const bounded=buildTokenBoundedHistory(recent,rawQuestion);
+  const ctx=historyPrompt(bounded.messages)+"\\n\\nREGRAS APRENDIDAS POR CORREÇÕES:\\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\\n");
+  parsedIntent=await understandWithLocalQwen(rawQuestion,ctx);
+  if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Qwen3 local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500),timeScope:String(parsedIntent.timeScope||"")});
+ }
+ if(!parsedIntent && isGroqEnabled() && process.env.GROQ_API_KEY){
+  const recentForLlama=await buildConversationHistory(sessionId);
+  const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);
+  const ctx=historyPrompt(boundedLlamaHistory.messages)+"\n\nREGRAS APRENDIDAS POR CORREÇÕES:\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
+  try{
+   parsedIntent=await understandWithLlama(rawQuestion,ctx);
+   if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Llama",{
+    question:rawQuestion.slice(0,1000),
+    intent:String(parsedIntent.intent),
+    title:String(parsedIntent.title||"").slice(0,300),
+    date:String(parsedIntent.date||""),
+    time:String(parsedIntent.time||""),
+    amount:parsedIntent.amount??null,
+    query:String(parsedIntent.query||"").slice(0,500)
+   });
+  }catch(e){logError(e,{route:"llama-understanding",sessionId});}
+  const canonical=llamaCanonicalCommand(parsedIntent,rawQuestion);
+  if(canonical && canonical!==rawQuestion){
+   try{
+    primorisAction=await runPrimorisAction(canonical);
+    if(primorisAction)interpretedBy="llama";
+   }catch(e){logError(e,{route:"primoris-llama-command",sessionId,canonical});}
+  }
+ }
+ if(!primorisAction && parsedIntent){
+  const canonical=llamaCanonicalCommand(parsedIntent,rawQuestion);
+  if(canonical && canonical!==rawQuestion){
+   try{
+    primorisAction=await runPrimorisAction(canonical);
+    if(primorisAction)interpretedBy=localModelConfigured()?"qwen3-local":"llama";
+   }catch(e){logError(e,{route:"primoris-model-command",sessionId,canonical});}
+  }
+ }
+ // Fallback determinístico para frases que não precisaram do Llama ou quando ele não
+ // conseguiu identificar uma ação.
+ if(!primorisAction){
+  progress("primoris","Verificando capacidades PRIMORIS");
+  try{primorisAction=await runPrimorisAction(rawQuestion);}catch(e){logError(e,{route:"primoris-direct",sessionId});}
+ }
+ if(primorisAction){
+  progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
+  const answer=conciseAnswer(await forcePtBr(primorisAction.answer||""));
+  const updated=learnFromExchange(memory,rawQuestion,answer,1,{intent:parsedIntent?.intent||"ACAO",tool:primorisAction.type,kind:"action"});
+  memoryPromise=Promise.resolve(updated);saveMemory(updated);
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:"primoris:"+primorisAction.type,interpretedBy}});
+  return {answer,provider:interpretedBy==="llama"?"Groq + Isaac Core":"Isaac Core",engine:"IA própria + PRIMORIS local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"action",questionType:"action",subject:String(parsedIntent?.title||""),entities:[],tool:primorisAction,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0,interpretedBy}};
+ }
+ if(isGroqEnabled() && process.env.GROQ_API_KEY && parsedIntent?.intent && !["CONVERSA","CALCULO_IDADE","MATEMATICA"].includes(String(parsedIntent.intent).toUpperCase())){
+  const recentForAgent=await buildConversationHistory(sessionId);
+  const boundedAgentHistory=buildTokenBoundedHistory(recentForAgent,rawQuestion);
+  const agentContext=historyPrompt(boundedAgentHistory.messages);
+  try{
+   const autonomous=await runAutonomousAgent({question:rawQuestion,context:agentContext,progress});
+   if(autonomous?.answer){
+    progress("finalizando","Agente concluiu o objetivo");
+    const updated=learnFromExchange(memory,rawQuestion,autonomous.answer,1,{intent:parsedIntent?.intent||"AGENTE",tool:"agent",kind:"action"});
+    memoryPromise=Promise.resolve(updated);saveMemory(updated);
+    scheduleLongTermMemory(updated,sessionId);
+    const agentAnswer=conciseAnswer(await forcePtBr(autonomous.answer));
+    await addMessage({sessionId,role:"assistant",content:agentAnswer,meta:{searched:autonomous.agent?.trace?.some(x=>x.tool==="web")||false,tool:"agent",agentSteps:autonomous.agent?.steps||0}});
+    return {answer:agentAnswer,provider:autonomous.provider,engine:autonomous.engine,searched:autonomous.agent?.trace?.some(x=>x.tool==="web")||false,sessionId,conversation:{recalled:recentForAgent.length,historySearch:false},intent:"agent",questionType:"complex",subject:"",entities:[],tool:null,agent:autonomous.agent,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
+   }
+  }catch(e){logError(e,{route:"agent-autonomy",sessionId});}
+ }
+ progress("memoria","Consultando memória local");
+ let tool=null;
+ progress("ferramentas","Verificando ferramentas e cálculos");
+ for(const candidate of candidates.length?candidates:[q]){tool=runTools(candidate);if(tool)break;}
+
+ if(tool){
+  progress("executando","Executando ferramenta: "+tool.type);
+  const answer=await forcePtBr(formatToolResult(tool));
+  const updated=learnFromExchange(memory,rawQuestion,answer,1,{intent:tool.type,tool:tool.type,kind:"tool"});
+  memoryPromise=Promise.resolve(updated);saveMemory(updated);
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,tool:tool.type}});
+  return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"math",questionType:"calculation",subject:"",entities:[],tool:{type:tool.type,result:tool.result},learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
+
+
+
+ const asksHistory=/\b(lembra|lembrar|hist[oó]rico|conversa|conversamos|falei|disse|te falei|o que eu disse|o que eu falei|que eu te contei|que eu te conte|voce sabe sobre mim|você sabe sobre mim)\b/i.test(q);
+ progress("contexto","Recuperando contexto da conversa");
+ const conversationContext=await retrieveContext(q,{sessionId,limit:12,allSessions:asksHistory});
+ const personalFact=extractPersonalFact(rawQuestion);
+ if(personalFact){
+  memory.facts=memory.facts||{};
+  memory.facts[personalFact.key]=personalFact.value;
+  memory.stats=memory.stats||{seen:0,positive:0,negative:0,learned:0,reinforced:0,corrections:0,feedback:0};
+  memory.stats.learned=(memory.stats.learned||0)+1;
+  saveMemory(memory);
+  log("MEMORY","Fato pessoal salvo automaticamente",{key:personalFact.key,value:personalFact.value});
+ }
+ const contextual=resolveContextualQuestion(q,conversationContext);
+ const identityQuestion=/^\\s*(?:quem\\s+(?:e|é)\\s+voce|quem\\s+(?:e|é)\\s+você|qual\\s+(?:e|é)\\s+seu\\s+nome|como\\s+voce\\s+se\\s+chama|como\\s+você\\s+se\\s+chama)\\s*[?!.]*\\s*$/i.test(rawQuestion);
+ if(identityQuestion||/^(?:quem\\s+te\\s+criou|quem\\s+desenvolveu\\s+voce|quem\\s+desenvolveu\\s+você|quem\\s+montou\\s+voce|quem\\s+montou\\s+você)\\s*[?!.]*$/i.test(rawQuestion)){
+  const answer="Eu sou o Isaac, desenvolvido por Anthony.";
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,identity:true}});
+  return {answer,speechText:buildSpeechText(answer),provider:"local-identity",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"IDENTIDADE",questionType:"identidade",subject:"Isaac",entities:[],tool:null,learning:{facts:Object.keys(memory.facts||{}).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
  const contextualQuestion=contextual.question;
  if(contextual.used)log("CONTEXT","Assunto anterior reaproveitado para interpretar continuação",{original:q,resolved:contextualQuestion,source:contextual.source.slice(0,500)});
  const rememberedFact=findPersonalFact(contextualQuestion,memory,conversationContext);
