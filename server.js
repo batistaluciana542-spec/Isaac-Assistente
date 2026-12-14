@@ -788,8 +788,8 @@ async function handleChat(b, progress=()=>{}){
  // Antes de aceitar essa classificação, fazemos uma segunda checagem determinística.
  // Assim "crie um compromisso", "tem eventos hoje?" ou "pesquise..." nunca
  // são engolidos pelo modo de conversa só porque o classificador respondeu CONVERSA.
- const deterministicAction=/\\b(cria|crie|criar|adiciona|adicione|adicionar|marca|marque|marcar|cancela|cancele|cancelar|remove|remova|remover|exclui|exclua|excluir|conclui|conclua|concluir|anota|anote|anotar|salva|salve|salvar|registra|registre|registrar|lembra|lembre|lembrar|guarda|guarde|guarda|coloca|coloque|colocar|faz|faca|faça|mostra|mostrar|lista|listar|consulta|consultar)\\b/i.test(q);
- const semanticQuestion=analysis.isQuestion||/^[\\s]*(quanto|qual|quais|quem|quando|onde|como|por que|porque|o que|oque|me explica|me diga|me fala)\\b/i.test(q);
+ const deterministicAction=/\b(cria|crie|criar|adiciona|adicione|adicionar|marca|marque|marcar|cancela|cancele|cancelar|remove|remova|remover|exclui|exclua|excluir|conclui|conclua|concluir|anota|anote|anotar|salva|salve|salvar|registra|registre|registrar|lembra|lembre|lembrar|guarda|guarde|guarda|coloca|coloque|colocar|faz|faca|faça|mostra|mostrar|lista|listar|consulta|consultar)\b/i.test(q);
+ const semanticQuestion=analysis.isQuestion||/^\s*(quanto|qual|quais|quem|quando|onde|como|por que|porque|o que|oque|me explica|me diga|me fala)\b/i.test(q);
  const deterministicResearch=explicitResearch||analysis.needsResearch||parsedKind==="PESQUISAR_WEB";
  const forcedNonConversation=deterministicAction||semanticQuestion||deterministicResearch||decision.kind==="research"||decision.kind==="math"||decision.kind==="memory"||decision.kind==="learning";
  const isConversationIntent=!forcedNonConversation&&(parsedKind==="CONVERSA"||decision.kind==="conversation"||decision.kind==="greeting");
