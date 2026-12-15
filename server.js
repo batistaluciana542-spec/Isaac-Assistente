@@ -144,26 +144,56 @@ function looksEnglish(text){
 async function forcePtBr(text){
  const value=String(text||"").trim();
  if(!value)return value;
- if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return value;
- try{
-  const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
-   method:"POST",
-   headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
-   signal:AbortSignal.timeout(8000),
-   body:JSON.stringify({
-    model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
-    temperature:0,
-    max_tokens:700,
+ if(!looksEnglish(value))return value;
+
+ // Última barreira de idioma: se qualquer camada do Isaac devolver inglês,
+ // corrige antes da resposta e da voz. Primeiro tenta o Groq; se ele estiver
+ // indisponível, usa o modelo local. O usuário sempre recebe pt-BR.
+ const prompt="Você é o revisor final de idioma do Isaac. Reescreva o texto abaixo EXCLUSIVAMENTE em PORTUGUÊS DO BRASIL (pt-BR). NUNCA responda em inglês ou em outro idioma. Preserve exatamente nomes próprios, números, datas, códigos e URLs. Não acrescente informações, não explique a tradução e não mencione este processo. Retorne somente a resposta final em português.";
+ if(isGroqEnabled()&&process.env.GROQ_API_KEY){
+  try{
+   const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+    method:"POST",
+    headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
+    signal:AbortSignal.timeout(8000),
+    body:JSON.stringify({
+     model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+     temperature:0,
+     max_tokens:700,
+     messages:[
+      {role:"system",content:prompt},
+      {role:"user",content:value}
+     ]
+    })
+   });
+   if(r.ok){
+    const j=await r.json();
+    const translated=String(j?.choices?.[0]?.message?.content||"").trim();
+    if(translated&&!looksEnglish(translated))return translated;
+   }
+  }catch(e){
+   log("LANGUAGE","Groq não conseguiu corrigir o idioma; tentando núcleo local",{error:String(e?.message||e).slice(0,300)});
+  }
+ }
+ if(localModelConfigured()){
+  try{
+   const translated=String(await askLocalModel({
     messages:[
-     {role:"system",content:"Você é o revisor final de idioma do Isaac. Sua única função é devolver a resposta final em PORTUGUÊS DO BRASIL (pt-BR). NUNCA responda em inglês ou em outro idioma. Se o texto já estiver em português, mantenha-o em português e apenas corrija pequenas construções se necessário. Preserve números, nomes próprios, códigos, URLs e fatos. Não acrescente informações. Não explique que fez tradução. Retorne SOMENTE a resposta final ao usuário."},
+     {role:"system",content:prompt},
      {role:"user",content:value}
-    ]
-   })
-  });
-  if(!r.ok)return value;
-  const j=await r.json();
-  return String(j?.choices?.[0]?.message?.content||value).trim()||value;
- }catch{return value;}
+    ],
+    temperature:0,
+    maxTokens:700,
+    timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||12000,12000)
+   })||"").trim();
+   if(translated&&!looksEnglish(translated))return translated;
+  }catch(e){
+   log("LANGUAGE","Núcleo local não conseguiu corrigir o idioma",{error:String(e?.message||e).slice(0,300)});
+  }
+ }
+ // Se nenhuma camada conseguiu corrigir, não devolve texto em inglês como se
+ // estivesse tudo certo. Mantém uma resposta curta e inequívoca em pt-BR.
+ return "Não consegui concluir a resposta em português agora.";
 }
 async function understandWithLocalQwen(input,context=""){
  if(!localModelConfigured())return null;
