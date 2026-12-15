@@ -111,6 +111,7 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
   "Quando correct=false, NÃO responda ao usuário no lugar do Isaac. Ensine o Isaac: aponte exatamente o erro e dê pistas objetivas para ele reconstruir a resposta correta com suas próprias palavras.",
   "Quando correct=true, confirme brevemente por que a resposta está correta.",
   "Avalie fatos, nomes, datas, números, cálculos, identidade e aderência à pergunta. Erros pequenos de estilo não devem bloquear uma resposta factual correta.",
+  "REGRA ANTI-RESPOSTA-GENÉRICA: se a resposta do Isaac for apenas acompanhamento social, como \"Entendi. Tô acompanhando você\", \"continue de onde parou\", \"ok\", \"certo\", \"não consegui concluir\", ou outra frase que não responda de fato à pergunta, marque correct=false e severity=critical. Isso NÃO é uma resposta válida, mesmo que o texto esteja gramaticalmente correto.",
   "Nunca invente fatos. Diferencie fato, inferência e sugestão.",
   "O Isaac verá sua avaliação e, se for reprovado, terá de escrever uma nova resposta. Você não publica a resposta final.",
   "Responda SOMENTE com JSON válido, sem markdown.",
