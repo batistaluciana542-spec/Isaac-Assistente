@@ -27,7 +27,11 @@ export function extractMainTerms(question){
  const main=words(raw).slice(0,18),numbers=(n.match(/\b\d+(?:[.,]\d+)?(?:%|kg|g|km|m|cm|h|horas?|anos?|reais?)?\b/g)||[]);
  return [...new Set([...main,...numbers,...qualifiers])].slice(0,22);
 }
-export function buildSearchQuery(question){return extractMainTerms(resolveRelativeTime(question)).join(" ").trim();}
+export function buildSearchQuery(question){
+ const raw=resolveRelativeTime(question).trim();
+ // A primeira consulta preserva a pergunta inteira para não perder contexto.
+ return raw;
+}
 function compactSearchFallback(question,conversationContext=""){
  const recent=Array.isArray(conversationContext)?conversationContext.slice(-4).map(x=>String(x?.content||"")).join(" "):String(conversationContext||"");
  const terms=[...new Set([...words(question),...words(recent)])];
