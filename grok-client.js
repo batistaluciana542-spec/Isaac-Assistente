@@ -109,8 +109,6 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
    return{ok:false,...last};
   }
   return{ok:false,...last};
- }finally{
-  clearTimeout(timeoutId);
  }
 }
 
