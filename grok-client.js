@@ -33,49 +33,59 @@ function headerInfo(headers){
  };
 }
 async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=15000}={}){
- const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(timeoutMs)||15000));
- try{
-  const response=await fetch(baseUrl(),{
-   method:"POST",
-   headers:{
-    "Content-Type":"application/json",
-    "Authorization":"Bearer "+String(process.env.GROQ_API_KEY||""),
-    "Groq-Beta":"inference-metrics"
-   },
-   signal:controller.signal,
-   body:JSON.stringify({
+ const run=async(useResponseFormat=true)=>{
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(timeoutMs)||15000));
+  try{
+   const payload={
     model:model(),
     messages,
     temperature,
-    max_tokens:maxTokens,
-    response_format:{type:"json_object"}
-   })
-  });
-  const raw=await response.text();
-  const limits=headerInfo(response.headers);
-  let errorMessage="";
-  if(!response.ok){
+    max_tokens:maxTokens
+   };
+   if(useResponseFormat)payload.response_format={type:"json_object"};
+   const response=await fetch(baseUrl(),{
+    method:"POST",
+    headers:{
+     "Content-Type":"application/json",
+     "Authorization":"Bearer "+String(process.env.GROQ_API_KEY||""),
+     "Accept":"application/json"
+    },
+    signal:controller.signal,
+    body:JSON.stringify(payload)
+   });
+   const raw=await response.text();
+   const limits=headerInfo(response.headers);
+   let errorMessage="";
    try{
     const parsed=JSON.parse(raw);
     errorMessage=String(parsed?.error?.message||parsed?.message||"").slice(0,1000);
    }catch{}
-  }
-  safeLog("RESULTADO HTTP DO GROQ",{
-   status:response.status,
-   ok:response.ok,
-   model:model(),
-   endpoint:baseUrl(),
-   ...limits,
-   error:errorMessage,
-   rawPreview:response.ok?"":String(raw||"").slice(0,1200)
-  });
-  return{ok:response.ok,status:response.status,raw,limits,error:errorMessage};
- }catch(e){
-  const error=String(e?.name==="AbortError"?"timeout":e?.message||e).slice(0,500);
-  safeLog("ERRO DE REDE DO GROQ",{status:0,ok:false,model:model(),endpoint:baseUrl(),error});
-  return{ok:false,status:0,raw:"",error};
- }finally{clearTimeout(timeout);}
+   safeLog("RESULTADO HTTP DO GROQ",{
+    status:response.status,
+    ok:response.ok,
+    model:model(),
+    endpoint:baseUrl(),
+    responseFormat:useResponseFormat,
+    ...limits,
+    error:errorMessage,
+    rawPreview:String(raw||"").slice(0,1200)
+   });
+   return{ok:response.ok,status:response.status,raw,limits,error:errorMessage};
+  }catch(e){
+   const error=String(e?.name==="AbortError"?"timeout":e?.message||e).slice(0,500);
+   safeLog("ERRO DE REDE DO GROQ",{status:0,ok:false,model:model(),endpoint:baseUrl(),responseFormat:useResponseFormat,error});
+   return{ok:false,status:0,raw:"",error};
+  }finally{clearTimeout(timeout);}
+ };
+ let result=await run(true);
+ // Alguns modelos/contas rejeitam response_format=json_object. Nesse caso,
+ // repete a mesma solicitação sem response_format e mantém o parser JSON do Isaac.
+ if(!result.ok&&result.status===400){
+  safeLog("RETRY DO GROQ SEM response_format",{status:400,model:model(),reason:result.error||"HTTP 400"});
+  result=await run(false);
+ }
+ return result;
 }
 export function grokConfigured(){return enabled();}
 export function grokInfo(){return{configured:enabled(),model:model(),baseUrl:baseUrl(),provider:"groq"};}
