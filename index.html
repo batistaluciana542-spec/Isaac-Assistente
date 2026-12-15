@@ -1356,96 +1356,72 @@
             let isaacCameraOpenToken=0;
             async function startIsaacCameraRecording(){
                 if(!window.isSecureContext){
-                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','A página não está em HTTPS.');
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','HTTPS necessário para acessar a câmera.');
                     return false;
                 }
-                if(!navigator.mediaDevices?.getUserMedia){
-                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','A câmera não está disponível neste navegador.');
+                if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','Este navegador não disponibilizou acesso à câmera.');
                     return false;
                 }
-                if(isaacCameraRecorder&&isaacCameraRecorder.state!=='inactive')return true;
-                if(isaacCameraOpeningPromise)return await isaacCameraOpeningPromise;
+                if(window.isaacCameraBusy)return false;
+                window.isaacCameraBusy=true;
+                const button=document.getElementById('isaacCameraCallButton');
+                const indicator=document.getElementById('isaacCameraRecording');
+                try{
+                    if(button){button.disabled=true;button.classList.add('recording');button.textContent='PERMITINDO...';}
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Solicitando permissão diretamente ao Chrome.');
+                    const stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
+                    isaacCameraStream=stream;
+                    isaacCameraChunks=[];
+                    isaacCameraRecordingBlob=null;
 
-                const token=++isaacCameraOpenToken;
-                isaacCameraOpeningPromise=(async()=>{
-                    let stream=null;
-                    try{
-                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Toque recebido. Abrindo a câmera do Chrome...');
-                        // Chamada direta, sem consultar Permissions API antes.
-                        // No Android/Chrome, isso evita deixar o fluxo preso antes do prompt.
-                        stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
+                    let options={};
+                    if(MediaRecorder.isTypeSupported('video/webm;codecs=vp9'))options={mimeType:'video/webm;codecs=vp9'};
+                    else if(MediaRecorder.isTypeSupported('video/webm'))options={mimeType:'video/webm'};
 
-                        if(token!==isaacCameraOpenToken){
-                            stream.getTracks().forEach(t=>{try{t.stop()}catch(_){}});
-                            return false;
+                    if(!window.MediaRecorder)throw new Error('MediaRecorder não está disponível neste navegador.');
+                    const recorder=new MediaRecorder(stream,options);
+                    isaacCameraRecorder=recorder;
+
+                    recorder.ondataavailable=function(event){
+                        if(event.data&&event.data.size)isaacCameraChunks.push(event.data);
+                    };
+                    recorder.onerror=function(event){
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','MediaRecorder: '+(event?.error?.name||event?.error?.message||'falha na gravação'));
+                    };
+                    recorder.onstop=function(){
+                        if(isaacCameraChunks.length){
+                            const type=recorder.mimeType||'video/webm';
+                            isaacCameraRecordingBlob=new Blob(isaacCameraChunks,{type:type});
+                            window.isaacCameraRecordingBlob=isaacCameraRecordingBlob;
                         }
+                    };
 
-                        isaacCameraStream=stream;
-                        isaacCameraChunks=[];
-                        isaacCameraRecordingBlob=null;
+                    recorder.start(1000);
+                    if(indicator)indicator.classList.add('open');
+                    if(button){button.disabled=false;button.classList.add('recording');button.textContent='GRAVANDO';}
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Permissão concedida. Gravação iniciada. Microfone desligado.');
 
-                        let options={};
-                        if(MediaRecorder.isTypeSupported('video/webm;codecs=vp9')){
-                            options={mimeType:'video/webm;codecs=vp9'};
-                        }else if(MediaRecorder.isTypeSupported('video/webm')){
-                            options={mimeType:'video/webm'};
-                        }else if(MediaRecorder.isTypeSupported('video/mp4')){
-                            options={mimeType:'video/mp4'};
-                        }
-
-                        isaacCameraRecorder=new MediaRecorder(stream,options);
-                        const recorder=isaacCameraRecorder;
-                        recorder.ondataavailable=e=>{
-                            if(e.data&&e.data.size)isaacCameraChunks.push(e.data);
-                        };
-                        recorder.onerror=e=>{
-                            if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','MediaRecorder: '+(e?.error?.name||e?.error?.message||'falha na gravação'));
-                        };
-                        isaacCameraStopPromise=new Promise(resolve=>{
-                            recorder.onstop=()=>{
-                                if(isaacCameraChunks.length){
-                                    const type=recorder.mimeType||'video/webm';
-                                    isaacCameraRecordingBlob=new Blob(isaacCameraChunks,{type});
-                                    window.isaacCameraRecordingBlob=isaacCameraRecordingBlob;
-                                }
-                                resolve(isaacCameraRecordingBlob||null);
-                            };
-                        });
-
-                        recorder.start(5000);
-
-                        const indicator=document.getElementById('isaacCameraRecording');
-                        if(indicator)indicator.classList.add('open');
-                        const button=document.getElementById('isaacCameraCallButton');
-                        if(button){
-                            button.disabled=false;
-                            button.classList.add('recording');
-                            button.textContent='GRAVANDO';
-                        }
-                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Câmera aberta e gravação iniciada. Microfone desligado.');
-
-                        isaacCameraTimer=setTimeout(()=>{
-                            isaacCameraTimer=null;
-                            showIsaacCameraQuestion();
-                        },5000);
-                        return true;
-                    }catch(err){
-                        isaacCameraRecorder=null;
-                        if(stream)stream.getTracks().forEach(t=>{try{t.stop()}catch(_){}});
+                    clearTimeout(isaacCameraTimer);
+                    isaacCameraTimer=setTimeout(function(){
+                        isaacCameraTimer=null;
+                        showIsaacCameraQuestion();
+                    },5000);
+                    return true;
+                }catch(error){
+                    if(isaacCameraStream){
+                        isaacCameraStream.getTracks().forEach(function(track){try{track.stop()}catch(_){}});
                         isaacCameraStream=null;
-                        const button=document.getElementById('isaacCameraCallButton');
-                        if(button){
-                            button.disabled=false;
-                            button.classList.remove('recording');
-                            button.textContent='CÂMERA';
-                        }
-                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','Não foi possível abrir a câmera: '+(err?.name||'erro')+' - '+(err?.message||'sem detalhes'));
-                        return false;
-                    }finally{
-                        isaacCameraOpeningPromise=null;
                     }
-                })();
-                return await isaacCameraOpeningPromise;
+                    isaacCameraRecorder=null;
+                    if(button){button.disabled=false;button.classList.remove('recording');button.textContent='CÂMERA';}
+                    const name=error?.name||'Error';
+                    const message=error?.message||'sem detalhes';
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA',name+' - '+message);
+                    return false;
+                }finally{
+                    window.isaacCameraBusy=false;
+                }
             }
 
             const isaacCameraYes=document.getElementById('isaacCameraQuestionYes');
@@ -1992,28 +1968,19 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
  sendButton.addEventListener('click',send);
  composer.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
  window.isaacWritingModeActive=false;
-            // A câmera fica em fluxo separado da esfera central.
-            // No Android/Chrome, a primeira solicitação é disparada por um toque real.\n            const isaacCameraCallButton=document.getElementById('isaacCameraCallButton');
+            // CÂMERA ISAAC: módulo único. Nenhuma solicitação automática.
+            window.isaacCameraBusy=false;
+            const isaacCameraCallButton=document.getElementById('isaacCameraCallButton');
             if(isaacCameraCallButton){
-                isaacCameraCallButton.textContent='PERMITIR CÂMERA';
-                isaacCameraCallButton.addEventListener('click',async()=>{
-                    if(window.isaacCameraRecorder&&window.isaacCameraRecorder.state!=='inactive')return;
-                    window.isaacCameraUserGesture=true;
-                    isaacCameraCallButton.disabled=true;
-                    // A solicitação de permissão nasce diretamente desta ação do usuário.
-                    isaacCameraCallButton.classList.add('recording');
-                    isaacCameraCallButton.classList.add('recording');
-                    isaacCameraCallButton.textContent='PERMITIR CÂMERA';
-                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Ação do usuário detectada. Solicitando permissão da câmera ao Chrome agora.');
-                    const ok=await startIsaacCameraRecording();
-                    isaacCameraCallButton.disabled=false;
-                    if(ok){
-                        isaacCameraCallButton.textContent='GRAVANDO';
-                    }else{
-                        isaacCameraCallButton.classList.remove('recording');
-                        isaacCameraCallButton.textContent='CÂMERA';
-                    }
-                });
+                isaacCameraCallButton.disabled=false;
+                isaacCameraCallButton.classList.remove('recording');
+                isaacCameraCallButton.textContent='CÂMERA';
+                isaacCameraCallButton.onclick=async function(event){
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if(isaacCameraRecorder&&isaacCameraRecorder.state!=='inactive')return;
+                    await startIsaacCameraRecording();
+                };
             }
 })();
 </script>
