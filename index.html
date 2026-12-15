@@ -1818,20 +1818,7 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
  sendButton.addEventListener('click',send);
  composer.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
  window.isaacWritingModeActive=false;
-            // CÂMERA ISAAC: módulo único. Nenhuma solicitação automática.
-            window.isaacCameraBusy=false;
-            const isaacCameraCallButton=document.getElementById('isaacCameraCallButton');
-            if(isaacCameraCallButton){
-                isaacCameraCallButton.disabled=false;
-                isaacCameraCallButton.classList.remove('recording');
-                isaacCameraCallButton.textContent='CÂMERA';
-                isaacCameraCallButton.onclick=async function(event){
-                    event.preventDefault();
-                    event.stopPropagation();
-                    if(isaacCameraRecorder&&isaacCameraRecorder.state!=='inactive')return;
-                    await startIsaacCameraRecording();
-                };
-            }
+            // O módulo isaacCameraModule abaixo é o único dono do botão da câmera.
 })();
 </script>
 <script id="isaacCameraModule">
