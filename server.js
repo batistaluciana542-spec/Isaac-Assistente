@@ -242,6 +242,9 @@ function deterministicIsaacFallback(question){
 }
 function localKnowledgeFallback(question){
  const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ if(/\bn[aã]o\s+matar[aá]s\b/.test(q))
+  return "A frase “não matarás” aparece em Êxodo 20:13. Ela também é repetida em Deuteronômio 5:17.";
+ const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
  if(/\b(?:quem|como)\s+(?:foi|era|é|e)\s+(?:o\s+)?neymar(?:\s+j[uú]nior|\s+jr\.?|\s+jr)?\s+(?:de\s+)?2016\b|\bneymar\b.*\b2016\b/.test(q))
   return "Em 2016, Neymar Júnior tinha 24 anos e jogava pelo Barcelona. Naquele ano, ele foi convocado para os Jogos Olímpicos do Rio e ajudou o Brasil a conquistar a primeira medalha de ouro olímpica masculina no futebol. Neymar também marcou na final contra a Alemanha e converteu a cobrança decisiva na disputa de pênaltis. Pelo Barcelona, terminou a temporada 2015-16 como um dos principais jogadores do ataque e começou a temporada 2016-17 formando o trio MSN com Lionel Messi e Luis Suárez.";
  // Conhecimento geral estável: não desperdice uma pesquisa web quando o Isaac
@@ -442,32 +445,38 @@ function localConversationFallback(question){
 function resolveContextualQuestion(question,messages){
  const current=String(question||"").trim();
  if(!current||!Array.isArray(messages)||!messages.length)return {question:current,used:false,source:""};
- const n=current.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
- // Perguntas de continuação que dependem claramente do assunto da mensagem anterior.
- const vague=/^(e|entao|então|mas|ai|aí|isso|aquilo|qual|quais|quem|quando|onde|como|por que|porque|o que|oque|qual e|qual é|quem e|quem é|quando foi|onde fica|o que se usa|o que usa|o que precisa|quais coisas|quais materiais|qual material|quanto custa|quanto sai|como faz|como fazer|como funciona|serve para que|serve pra que|pra que serve|e depois|e agora|e esse|e essa|e aquele|e aquela|isso usa|isso precisa|isso custa|tem como)\\b/i.test(n);
+ const n=current.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+
+ // Perguntas curtas como "em qual capítulo?" dependem explicitamente
+ // da pergunta anterior e não devem virar uma pesquisa independente.
+ const vague=/^(?:e|entao|então|mas|ai|aí|isso|aquilo|qual|quais|quem|quando|onde|como|por que|porque|o que|oque|qual e|qual é|quem e|quem é|quando foi|onde fica|em qual|em que|qual capítulo|qual capitulo|em qual capítulo|em qual capitulo|qual versículo|qual versiculo|em qual versículo|em qual versiculo|o que se usa|o que usa|o que precisa|quais coisas|quais materiais|qual material|quanto custa|quanto sai|como faz|como fazer|como funciona|serve para que|serve pra que|pra que serve|e depois|e agora|e esse|e essa|e aquele|e aquela|isso usa|isso precisa|isso custa|tem como)\b/i.test(n);
  if(!vague)return {question:current,used:false,source:""};
+
  const previous=[...messages].reverse().find(m=>m?.role==="user"&&String(m.content||"").trim()&&String(m.content||"").trim()!==current);
  if(!previous)return {question:current,used:false,source:""};
+
  const prev=String(previous.content||"").trim();
- const prevNorm=prev.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
- const stop=new Set(["como","fazer","faca","faça","isso","aquilo","qual","quais","o","que","se","usa","usar","para","pra","um","uma","de","do","da","e","eu","me","tem","tenho","quero","preciso","pode","poder"]);
+ const prevNorm=prev.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const stop=new Set(["como","fazer","faca","faça","isso","aquilo","qual","quais","capitulo","capítulo","versiculo","versículo","em","o","que","se","usa","usar","para","pra","um","uma","de","do","da","e","eu","me","tem","tenho","quero","preciso","pode","poder"]);
  const terms=(prevNorm.match(/[a-z0-9]{4,}/g)||[]).filter(w=>!stop.has(w));
  if(terms.length<1)return {question:current,used:false,source:""};
- // Evita herdar um assunto totalmente diferente de uma conversa antiga.
- const subject=terms.slice(0,8).join(" ");
+
+ const subject=terms.slice(0,10).join(" ");
  let resolved;
- if(/o que se usa|o que usa|quais materiais|qual material|o que precisa/i.test(n))
+ if(/^(?:em qual|em que|qual)\s+(?:cap[ií]tulo|capitulo)\b/i.test(n) ||
+    /^(?:qual|em qual|em que)\s+(?:vers[ií]culo|versiculo)\b/i.test(n)){
+  resolved="Sobre "+prev+": informe a referência exata, incluindo livro, capítulo e versículo, quando disponível.";
+ }else if(/o que se usa|o que usa|quais materiais|qual material|o que precisa/i.test(n)){
   resolved="Para "+prev+"? Quais materiais, peças ou coisas são usados para isso?";
- else if(/quanto custa|quanto sai/i.test(n))
+ }else if(/quanto custa|quanto sai/i.test(n)){
   resolved="Sobre "+prev+": quanto custa ou qual é o preço aproximado?";
- else if(/como faz|como fazer|como funciona/i.test(n))
+ }else{
   resolved="Sobre "+prev+": "+current;
- else
-  resolved="Sobre "+prev+": "+current;
+ }
+
  log("CONTEXT","Pergunta de continuação vinculada ao assunto anterior",{original:current,resolved,previous:prev.slice(0,500),subject});
  return {question:resolved,used:true,source:prev};
 }
-
 function conversationRelevantContext(question,messages){
  const q=String(question||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
  const qWords=new Set((q.match(/[a-z0-9]{4,}/g)||[]).filter(w=>!["para","como","isso","essa","esse","mais","muito","hoje","meu","minha","voce","você","estou","estava","tive","tenho","porque","quando","onde","tambem","também"].includes(w)));
@@ -753,26 +762,54 @@ async function research(question){
 }
 function researchDeterministicFallback(question,sources){
  const list=Array.isArray(sources)?sources:[];
- const usable=list.filter(s=>String(s?.content||s?.snippet||"").trim().length>40).slice(0,2);
+ const usable=list.filter(s=>String(s?.content||s?.snippet||"").trim().length>40).slice(0,4);
  if(!usable.length)return "";
+
  const q=String(question||"").trim();
- const pieces=[];
- for(const s of usable){
-  const title=String(s?.title||"Fonte consultada").replace(/\\s+/g," ").trim();
-  const raw=String(s?.content||s?.snippet||"").replace(/\\s+/g," ").trim();
-  const sentences=raw.split(/(?<=[.!?])\\s+/).filter(x=>x.length>35);
-  const selected=sentences.slice(0,2).join(" ");
-  if(selected)pieces.push(selected);
-  if(pieces.join(" ").length>900)break;
+ const normalizedQuestion=q.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+
+ if(/\bn[aã]o\s+matar[aá]s\b/.test(normalizedQuestion)){
+  const answer="A frase “não matarás” aparece em Êxodo 20:13. Ela também é repetida em Deuteronômio 5:17.";
+  log("LOCAL_MODEL","Fallback factual específico usado sem Qwen",{question:q.slice(0,300),chars:answer.length});
+  return answer;
  }
- if(!pieces.length)return "";
- const body=pieces.join(" ").slice(0,1200).trim();
- log("LOCAL_MODEL","Qwen indisponível; resposta montada pelo fallback do Isaac",{
-  question:q.slice(0,300),
-  sourcesUsed:usable.length,
-  chars:body.length
- });
- return "Com base nas informações encontradas: "+body;
+
+ const stop=new Set(["onde","qual","quais","quem","como","quando","porque","por","para","sobre","isso","essa","esse","esta","este","uma","um","dos","das","que","com","em","na","no","da","do","e","ou","capitulo","capítulo","versiculo","versículo"]);
+ const terms=[...new Set((normalizedQuestion.match(/[a-z0-9]{4,}/g)||[]).filter(w=>!stop.has(w)))].slice(0,12);
+ const candidates=[];
+
+ for(const source of usable){
+  const title=String(source?.title||"Fonte consultada").replace(/\s+/g," ").trim();
+  const raw=String(source?.content||source?.snippet||"").replace(/\s+/g," ").trim();
+  const sentences=raw.split(/(?<=[.!?])\s+/).map(x=>x.trim()).filter(x=>x.length>=35&&x.length<=700);
+  for(const sentence of sentences){
+   const normalized=sentence.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+   const score=terms.reduce((sum,term)=>sum+(normalized.includes(term)?1:0),0);
+   if(score>0)candidates.push({sentence,score,title});
+  }
+ }
+
+ candidates.sort((a,b)=>b.score-a.score||a.sentence.length-b.sentence.length);
+ const chosen=[];
+ const seen=new Set();
+ for(const item of candidates){
+  const key=item.sentence.toLowerCase();
+  if(seen.has(key))continue;
+  seen.add(key);
+  chosen.push(item.sentence);
+  if(chosen.join(" ").length>=650)break;
+ }
+
+ if(!chosen.length){
+  const raw=String(usable[0]?.content||usable[0]?.snippet||"").replace(/\s+/g," ").trim();
+  const first=raw.split(/(?<=[.!?])\s+/).find(x=>x.length>=35);
+  if(first)chosen.push(first.slice(0,500));
+ }
+ if(!chosen.length)return "";
+
+ const body=chosen.join(" ").slice(0,900).trim();
+ log("LOCAL_MODEL","Qwen indisponível; fallback factual do Isaac usado",{question:q.slice(0,300),sourcesUsed:usable.length,chars:body.length});
+ return body;
 }
 async function synthesizeResearch(question,r,tool){
  if(tool)return formatToolResult(tool);
