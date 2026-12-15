@@ -104,7 +104,7 @@ export async function testGrokConnection(){
   maxTokens:120,
   temperature:0,
   messages:[
-   {role:"system",content:"Responda SOMENTE JSON válido: {"ok":true,"message":"teste"}."},
+   {role:"system",content:'Responda SOMENTE JSON válido: {"ok":true,"message":"teste"}.'},
    {role:"user",content:"Teste de conexão do Isaac."}
   ]
  });
