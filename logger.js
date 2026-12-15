@@ -1,4 +1,4 @@
-const MAX_LOGS=1000;
+const MAX_LOGS=300;
 const logs=[];
 const errorListeners=new Set();
 const SUPABASE_URL=String(process.env.SUPABASE_URL||"").replace(/\/$/,"");
@@ -98,7 +98,7 @@ export function attachRequestLogging(req,res){
 }
 
 export function logError(error,meta={}){
-  const entry=log("ERROR",error?.message||String(error),{
+  log("ERROR",error?.message||String(error),{
     ...meta,
     stack:error?.stack?.slice(0,4000),
     code:error?.code,
