@@ -256,7 +256,7 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
   temperature:0.2,
   // O gate usa JSON Object Mode para máxima compatibilidade com o GPT-OSS 120B.
   // O Isaac valida e normaliza o objeto recebido antes de usar qualquer decisão.
-  responseSchema:null,
+  responseSchema:gateSchema,
   messages:[{role:"system",content:system},{role:"user",content:user}]
  });
  if(!result.ok){safeLog("GATE DO GROQ SEM RESPOSTA",{status:result.status,error:result.error||"",model:model()});return null;}
