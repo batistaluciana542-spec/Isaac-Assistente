@@ -848,8 +848,12 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
    const confidence=Math.max(0,Math.min(1,Number(item?.confidence)||0));
    const content=String(item?.content||"").trim();
    if(!validateLearningCandidate({type,content,confidence}))continue;
-   await persistLearning({sessionId,type,content,source:"grok",confidence,metadata:{intent:grok.intent||intent}});
-   learned++;
+   try{
+    await persistLearning({sessionId,type,content,source:"grok",confidence,metadata:{intent:grok.intent||intent}});
+    learned++;
+   }catch(e){
+    log("GROK","Falha ao salvar um aprendizado, mas a autorização continua válida",{sessionId,error:String(e?.message||e).slice(0,500)});
+   }
    if(confidence>=0.85){
     memory.stats=memory.stats||{};
     memory.stats.learned=(memory.stats.learned||0)+1;
@@ -868,8 +872,12 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
   for(const fact of facts){
    const key=String(fact?.key||"").trim(),value=String(fact?.value||"").trim(),confidence=Math.max(0,Math.min(1,Number(fact?.confidence)||0));
    if(!validateFactCandidate({key,value,confidence}))continue;
-   await persistLearning({sessionId,type:"fact",content:key+" = "+value,source:"grok",confidence,metadata:{key,value}});
-   learned++;
+   try{
+    await persistLearning({sessionId,type:"fact",content:key+" = "+value,source:"grok",confidence,metadata:{key,value}});
+    learned++;
+   }catch(e){
+    log("GROK","Falha ao salvar um fato aprendido, mas a autorização continua válida",{sessionId,error:String(e?.message||e).slice(0,500)});
+   }
    if(confidence>=0.9){
     memory.facts=memory.facts||{};
     memory.facts[key]=value;
@@ -885,8 +893,12 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
    if(errorList.length||hintList.length){
     const validCorrection=validateLearningCandidate({type:"correction",content:correctionContent,confidence:grokConfidence});
     if(validCorrection){
-     await persistLearning({sessionId,type:"correction",content:correctionContent,source:"grok",confidence:grokConfidence,metadata:{intent:grok.intent||intent,kind:"teacher_feedback"}});
-     learned++;
+     try{
+      await persistLearning({sessionId,type:"correction",content:correctionContent,source:"grok",confidence:grokConfidence,metadata:{intent:grok.intent||intent,kind:"teacher_feedback"}});
+      learned++;
+     }catch(e){
+      log("GROK","Falha ao salvar correção do professor, mas a autorização continua válida",{sessionId,error:String(e?.message||e).slice(0,500)});
+     }
      memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
      if(!memory.corrections.some(x=>String(x.text||x)===correctionContent))memory.corrections.push({text:correctionContent,source:"grok",confidence:grokConfidence});
      memory.corrections=memory.corrections.slice(-100);
