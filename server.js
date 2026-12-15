@@ -252,6 +252,8 @@ function localKnowledgeFallback(question){
   return "A frase “não matarás” aparece em Êxodo 20:13. Ela também é repetida em Deuteronômio 5:17.";
  if(/\bn[aã]o\s+far[aá]s\s+mal\s+ao\s+teu\s+pr[oó]ximo\b|\bn[aã]o\s+fazer\s+mal\s+ao\s+pr[oó]ximo\b/.test(q))
   return "A ideia de que o amor não faz mal ao próximo aparece em Romanos 13:10. O mandamento de amar o próximo como a si mesmo está em Levítico 19:18.";
+ if(/\b(?:quem|qual)\s+(?:foi|é|e)\s+(?:o\s+)?pel[eé]\b|\bquem\s+e\s+pele\b/.test(q))
+  return "Pelé foi Edson Arantes do Nascimento, um dos maiores jogadores de futebol da história. Nasceu em 23 de outubro de 1940, em Três Corações, Minas Gerais, e morreu em 29 de dezembro de 2022. Ele conquistou três Copas do Mundo com o Brasil, em 1958, 1962 e 1970, e é reconhecido como um dos maiores jogadores da história do futebol.";
  if(/\b(?:quem|como)\s+(?:foi|era|é|e)\s+(?:o\s+)?neymar(?:\s+j[uú]nior|\s+jr\.?|\s+jr)?\s+(?:de\s+)?2016\b|\bneymar\b.*\b2016\b/.test(q))
   return "Em 2016, Neymar Júnior tinha 24 anos e jogava pelo Barcelona. Naquele ano, ele foi convocado para os Jogos Olímpicos do Rio e ajudou o Brasil a conquistar a primeira medalha de ouro olímpica masculina no futebol. Neymar também marcou na final contra a Alemanha e converteu a cobrança decisiva na disputa de pênaltis. Pelo Barcelona, terminou a temporada 2015-16 como um dos principais jogadores do ataque e começou a temporada 2016-17 formando o trio MSN com Lionel Messi e Luis Suárez.";
  // Conhecimento geral estável: não desperdice uma pesquisa web quando o Isaac
