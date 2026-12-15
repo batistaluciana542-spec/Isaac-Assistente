@@ -2038,16 +2038,9 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
   }
 
   function createPreview(){
-    if(videoPreview)return;
-    videoPreview=document.createElement('video');
-    videoPreview.id='isaacCameraPreview';
-    videoPreview.autoplay=true;
-    videoPreview.muted=true;
-    videoPreview.playsInline=true;
-    videoPreview.style.cssText='position:fixed;left:10px;bottom:10px;width:min(42vw,240px);height:auto;max-height:28vh;object-fit:cover;border:1px solid rgba(95,220,255,.38);border-radius:14px;background:#000;box-shadow:0 0 22px rgba(40,180,255,.18);z-index:99996;pointer-events:none;';
-    document.body.appendChild(videoPreview);
-    videoPreview.srcObject=stream;
-    videoPreview.play().catch(()=>{});
+    // A câmera grava normalmente, mas não exibe a prévia na tela.
+    // Isso deixa a esfera/interface completamente livre de elementos sobrepostos.
+    return;
   }
 
   function showQuestion(){
@@ -2084,7 +2077,8 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
     closeQuestion();
     chunks=[];
     setButton('recording');
-    recording.classList.add('open');
+    // A gravação é silenciosa na interface. Nenhum indicador ocupa a tela.
+    recording.classList.remove('open');
     log('CÂMERA','Solicitando permissão da câmera...');
     try{
       if(!window.isSecureContext)throw new Error('A câmera só pode ser usada em conexão segura (HTTPS).');
@@ -2110,6 +2104,8 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
       recordingStartedAt=Date.now();
       log('CÂMERA','Câmera autorizada e gravação iniciada. Microfone desativado.');
       clearTimeout(questionTimer);
+      // Os 5 segundos servem apenas para exibir a pergunta.
+      // A gravação continua até o usuário escolher SIM/NÃO ou parar manualmente.
       questionTimer=setTimeout(showQuestion,5000);
     }catch(e){
       log('ERRO CÂMERA','Não foi possível abrir a câmera: '+String(e?.name||'Erro')+' - '+String(e?.message||e));
