@@ -58,7 +58,9 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
   temperature:Number.isFinite(Number(temperature))?Number(temperature):0.2,
   max_completion_tokens:Math.max(1,Number(maxTokens)||900),
   reasoning_effort:"low",
-  reasoning_format:"hidden",
+  // GPT-OSS 20B/120B uses include_reasoning, not reasoning_format.
+  // reasoning_format on GPT-OSS can produce HTTP 400.
+  include_reasoning:false,
   response_format:responseSchema
    ? {type:"json_schema",json_schema:{name:"isaac_gate",strict:true,schema:responseSchema}}
    : {type:"json_object"}
