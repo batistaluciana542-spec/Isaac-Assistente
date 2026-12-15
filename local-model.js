@@ -19,7 +19,7 @@ export function localModelConfigured(){
     !!process.env.ISAAC_LOCAL_MODEL_URL ||
     !!process.env.OLLAMA_HOST;
 }
-export async function askLocalModel({messages,temperature=0.45,maxTokens=700,timeoutMs=45000}={}){
+export async function askLocalModel({messages,temperature=0.45,maxTokens=700,timeoutMs=45000,think}={}){
   if(!localModelConfigured()) return null;
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),Math.max(1000,Number(timeoutMs)||45000));
@@ -35,6 +35,7 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
           ...(Array.isArray(messages)?messages:[])
         ],
         stream:false,
+        ...(typeof think === "boolean" ? {think} : {}),
         options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}
       })
     });
