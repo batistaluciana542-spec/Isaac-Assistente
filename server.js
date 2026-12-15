@@ -605,7 +605,7 @@ async function generateHydeDocument(question){
 function researchProfile(question){
  const n=String(question||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
  const currentFuture=/\\b(planeja|planejamento|pretende|plano|planos|futuro|futuros|proxim|proximos|proximas|a seguir|daqui pra frente|atualmente|atual|agora|hoje|recente|noticia|noticias)\\b/.test(n);
- const historical=/\\b(passado|historia|historico|apollo|1969|1970|antigamente|na epoca)\\b/.test(n);
+ const historical=/\\b(passado|historia|historico|apollo|1969|1970|antigamente|na epoca)\\b/.test(n)||/\\b(?:\\d{1,2}\\s+anos?\\s+atras|ha\\s+\\d{1,2}\\s+anos?|ano\\s+passado)\\b/.test(n);
  const entities=[];
  if(/\\bnasa\\b/.test(n))entities.push("nasa.gov");
  if(/\\bspacex\\b/.test(n))entities.push("spacex.com");
@@ -620,7 +620,8 @@ async function research(question){
  // As consultas são variadas para aumentar a chance de encontrar fontes relevantes.
  // Depois os resultados são deduplicados, ranqueados por relevância/qualidade
  // e distribuídos entre sites diferentes antes da síntese.
- const profile=researchProfile(question);
+ const normalizedResearchQuestion=String(question||"").replace(/\\b(\\d{1,2})\\s+anos?\\s+atras\\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n))).replace(/\\bha\\s+(\\d{1,2})\\s+anos?\\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n))).replace(/\\bano\\s+passado\\b/gi,String(new Date().getFullYear()-1));
+ const profile=researchProfile(normalizedResearchQuestion);
  const keywordQuery=buildSearchQuery(question)||String(question||"").trim();
  const n=String(question||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
  const subject=extractMainTerms(String(question||""))
@@ -996,7 +997,13 @@ async function handleChat(b, progress=()=>{}){
   const bounded=buildTokenBoundedHistory(recent,rawQuestion);
   const ctx=historyPrompt(bounded.messages)+"\\n\\nREGRAS APRENDIDAS POR CORREÇÕES:\\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\\n");
   parsedIntent=await understandWithLocalQwen(rawQuestion,ctx);
-  if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Qwen3 local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500),timeScope:String(parsedIntent.timeScope||"")});
+  if(parsedIntent?.intent){
+  const nq=rawQuestion.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+  const looksExplanatory=/\\b(?:por que|porque|o que e|o que|como funciona|quem foi|quem e|explique|explique em uma frase)\\b/.test(nq);
+  const hasMath=/\\b(?:quanto e|calcule|calcular|soma|subtracao|multiplicacao|divisao|vezes|multiplicado|dividido|por cento)\\b|[+*/=]/.test(nq);
+  if(String(parsedIntent.intent).toUpperCase()==="MATEMATICA"&&looksExplanatory&&!hasMath)parsedIntent.intent="CONVERSA";
+  log("UNDERSTANDING","Intenção interpretada pelo Qwen3 local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500),timeScope:String(parsedIntent.timeScope||"")});
+ }
  }
  if(!parsedIntent && isGroqEnabled() && process.env.GROQ_API_KEY){
   const recentForLlama=await buildConversationHistory(sessionId);
