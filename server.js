@@ -211,6 +211,12 @@ function localKnowledgeFallback(question){
   return "Adolf Hitler foi um político alemão e líder do Partido Nazista. Ele governou a Alemanha como ditador de 1933 a 1945 e foi uma das principais figuras responsáveis pela Segunda Guerra Mundial e pelo Holocausto.";
  return null;
 }
+function isNonAnswerResponse(text){
+ const s=String(text||"").replace(/\\s+/g," ").trim().toLowerCase();
+ if(!s)return true;
+ return /^(?:entendi(?:[.!]?\\s*(?:to|tô|estou) acompanhando você)?[.!]?|ok[.!]?|certo[.!]?|beleza[.!]?|tô acompanhando você[.!]?|estou acompanhando você[.!]?|continue de onde parou[.!]?|não consegui concluir(?: a resposta)?(?: agora)?[.!]?|nao consegui concluir(?: a resposta)?(?: agora)?[.!]?|não consegui processar sua mensagem(?: no momento)?[.!]?|nao consegui processar sua mensagem(?: no momento)?[.!]?|não posso responder[.!]?|nao posso responder[.!]?)$/i.test(s);
+}
+
 function conciseAnswer(text){
  const s=String(text||"").replace(/\s+/g," ").trim();
  if(!s)return "";
@@ -1261,7 +1267,7 @@ async function handleChat(b, progress=()=>{}){
   });
  
   const gateReceived=Boolean(grokResult?.grok);
-  const approved=gateReceived&&grokResult.correct===true;
+  const approved=gateReceived&&grokResult.correct===true&&!isNonAnswerResponse(firstIsaacAnswer);
   log("GROK","GATE DE PERMISSÃO concluído",{
    sessionId,
    approved,
@@ -1372,7 +1378,7 @@ async function handleChat(b, progress=()=>{}){
       hints:Array.isArray(secondReview.hints)?secondReview.hints.slice(0,12):[]
      });
     }
-    const secondApproved=Boolean(secondReview?.correct===true);
+    const secondApproved=Boolean(secondReview?.correct===true&&!isNonAnswerResponse(secondIsaacAnswer));
     log("GROK","SEGUNDO GATE DE PERMISSÃO concluído",{
      sessionId,
      approved:secondApproved,
