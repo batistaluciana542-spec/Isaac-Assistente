@@ -253,7 +253,9 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
   timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||30000,
   maxTokens:900,
   temperature:0.2,
-  responseSchema:gateSchema,
+  // O gate usa JSON Object Mode para máxima compatibilidade com o GPT-OSS 120B.
+  // O Isaac valida e normaliza o objeto recebido antes de usar qualquer decisão.
+  responseSchema:null,
   messages:[{role:"system",content:system},{role:"user",content:user}]
  });
  if(!result.ok){safeLog("GATE DO GROQ SEM RESPOSTA",{status:result.status,error:result.error||"",model:model()});return null;}
