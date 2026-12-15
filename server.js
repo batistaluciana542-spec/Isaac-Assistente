@@ -239,7 +239,9 @@ function localKnowledgeFallback(question){
  // Conhecimento geral estável: não desperdice uma pesquisa web quando o Isaac
  // já consegue responder com segurança. A web continua sendo usada quando o
  // usuário pede explicitamente pesquisa, fontes ou informação atual.
- if(/\b(?:o que|oque|oq)\s+67\b/.test(q))\n  return "É farmar muita aura e fazer 16 e 28.";\n if(/\b(?:o que|oque|oq|como)\s+(?:é|e|seria)\s+uma?\s+ia\b|\bintelig[eê]ncia artificial\b.*\b(?:o que|oque|como)\b/.test(q))
+ if(/\b(?:o que|oque|oq)\s+67\b/.test(q))
+  return "É farmar muita aura e fazer 16 e 28.";
+ if(/\b(?:o que|oque|oq|como)\s+(?:é|e|seria)\s+uma?\s+ia\b|\bintelig[eê]ncia artificial\b.*\b(?:o que|oque|como)\b/.test(q))
   return "Uma inteligência artificial (IA) é um sistema de computador capaz de realizar tarefas que normalmente exigem capacidades humanas, como entender linguagem, reconhecer padrões, aprender com dados e tomar decisões.";
  if(/\bcomo\s+(?:uma?\s+)?ia\s+funciona\b|\bcomo\s+funciona\s+(?:uma?\s+)?ia\b|\bcomo\s+as\s+ias\s+funcionam\b/.test(q))
   return "Uma IA aprende padrões a partir de dados e usa esses padrões para produzir previsões, classificações ou respostas quando recebe uma nova informação.";
