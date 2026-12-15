@@ -184,7 +184,8 @@ async function forcePtBr(text){
     ],
     temperature:0,
     maxTokens:700,
-    timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||12000,12000)
+    timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||12000,12000),
+    think:false
    })||"").trim();
    if(translated&&!looksEnglish(translated))return translated;
   }catch(e){
@@ -199,7 +200,8 @@ async function understandWithLocalQwen(input,context=""){
  if(!localModelConfigured())return null;
  const system="Você é a camada de entendimento do Isaac. Interprete português brasileiro natural, informal, abreviado e com erros de transcrição. Use o contexto para entender referências. Não responda ao usuário. Retorne SOMENTE JSON válido com intent e, quando houver, title, amount, date, time, query e timeScope. Intents: CRIAR_TAREFA, LISTAR_TAREFAS, CONCLUIR_TAREFA, EXCLUIR_TAREFA, CRIAR_EVENTO, LISTAR_EVENTOS, CANCELAR_EVENTO, CRIAR_LEMBRETE, LISTAR_LEMBRETES, CRIAR_ESTUDO, CRIAR_OPORTUNIDADE, CRIAR_NOTA, REGISTRAR_ENTRADA, REGISTRAR_GASTO, REGISTRAR_DIVIDA, CONSULTAR_SALDO, LISTAR_FINANCAS, PESQUISAR_WEB, CALCULO_IDADE, MATEMATICA, CONVERSA. Para PESQUISAR_WEB, query deve ser uma pergunta de pesquisa completa, preservando exatamente os nomes, entidades e assunto do usuário. timeScope deve ser CURRENT_FUTURE quando a pergunta pedir planos, intenção, próximos passos, situação atual, notícias ou o que uma entidade pretende fazer; HISTORICAL quando pedir passado/história; TIMELESS quando não depender de data. Nunca troque uma pergunta atual por um assunto histórico parecido. Não invente informações ausentes.";
  try{
-  const raw=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(context||"").slice(0,5000)+"\\n\\nMensagem atual: "+String(input||"")}],temperature:0.1,maxTokens:300,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
+  const raw=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(context||"").slice(0,5000)+"\\n\\nMensagem atual: "+String(input||"")}],temperature:0.1,maxTokens:300,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000,
+      think:false});
   if(!raw)return null;
   const cleaned=String(raw).replace(/^\\s*```(?:json)?\\s*/i,"").replace(/\\s*```\\s*$/,"").trim();
   const match=cleaned.match(/\\{[\\s\\S]*\\}/);
