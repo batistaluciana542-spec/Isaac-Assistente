@@ -21,60 +21,55 @@ export function localModelConfigured(){
 }
 export async function askLocalModel({messages,temperature=0.45,maxTokens=700,timeoutMs=45000,think}={}){
   if(!localModelConfigured()) return null;
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),Math.max(1000,Number(timeoutMs)||45000));
-  try{
-    const list=Array.isArray(messages)?messages:[];
-    // Para chamadas sem raciocínio, use /api/generate diretamente. Isso evita
-    // proxies que colocam a resposta final em campos de thinking e deixam
-    // message.content vazio no endpoint /api/chat.
-    if(think===false){
-      const prompt=list.map(m=>{
-        const role=String(m?.role||"user").toUpperCase();
-        const content=String(m?.content||"").trim();
-        return content?role+":\\n"+content:"";
-      }).filter(Boolean).join("\\n\\n");
-      if(!prompt)return null;
-      const response=await fetch(baseUrl()+"/api/generate",{
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
-        signal:controller.signal,
-        body:JSON.stringify({
-          model:modelName(),
-          prompt,
-          stream:false,
-          think:false,
-          options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}
-        })
-      });
-      if(!response.ok)return null;
-      const data=await response.json();
-      const generated=cleanReasoningOutput(data?.response ?? data?.message?.content ?? data?.output_text); if(generated)return generated; try{ const chatResponse=await fetch(baseUrl()+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({model:modelName(),messages:list,stream:false,think:false,options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}})}); if(chatResponse.ok){ const chatData=await chatResponse.json(); const chatText=cleanReasoningOutput(chatData?.message?.content ?? chatData?.response ?? chatData?.output_text); if(chatText)return chatText; } }catch{} return null;
-    }
-
-    const response=await fetch(baseUrl()+"/api/chat",{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      signal:controller.signal,
-      body:JSON.stringify({
-        model:modelName(),
-        messages:[
-          ...(reasoningEnabled() ? [{role:"system",content:"Use reasoning internally before answering. Do not expose chain-of-thought, hidden analysis or <think> blocks. Return only the final answer in Portuguese do Brasil."}] : []),
-          ...list
-        ],
-        stream:false,
-        ...(typeof think === "boolean" ? {think} : {}),
-        options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}
-      })
-    });
-    if(!response.ok)return null;
-    const data=await response.json();
-    return cleanReasoningOutput(data?.message?.content ?? data?.response ?? data?.output_text) || null;
-  }catch{
-    return null;
-  }finally{
-    clearTimeout(timer);
+  const list=Array.isArray(messages)?messages:[];
+  if(!list.length)return null;
+  const prompt=list.map(m=>{
+    const role=String(m?.role||"user").toUpperCase();
+    const content=String(m?.content||"").trim();
+    return content?role+":\\n"+content:"";
+  }).filter(Boolean).join("\\n\\n");
+  if(!prompt)return null;
+  const maxWait=Math.max(3000,Number(timeoutMs)||45000);
+  const requests=[];
+  if(think===false){
+    requests.push({endpoint:"/api/generate",body:{model:modelName(),prompt,stream:false,think:false,options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}}});
+    requests.push({endpoint:"/api/chat",body:{model:modelName(),messages:list,stream:false,think:false,options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}}});
+  }else{
+    requests.push({endpoint:"/api/chat",body:{model:modelName(),messages:[...(reasoningEnabled()?[{role:"system",content:"Use reasoning internally before answering. Do not expose chain-of-thought, hidden analysis or <think> blocks. Return only the final answer in Portuguese do Brasil."}]:[]),...list],stream:false,...(typeof think==="boolean"?{think}:{}),options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}}});
   }
+  let lastStatus=0;
+  let lastError="";
+  for(let round=0;round<3;round++){
+    for(const req of requests){
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),maxWait);
+      try{
+        const url=baseUrl()+req.endpoint;
+        const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify(req.body)});
+        lastStatus=response.status;
+        if(!response.ok){
+          lastError="HTTP "+response.status;
+          try{const errText=await response.text();lastError+=": "+String(errText||"").slice(0,300);}catch{}
+          continue;
+        }
+        const data=await response.json();
+        const generated=cleanReasoningOutput(data?.response ?? data?.message?.content ?? data?.output_text);
+        if(generated)return generated;
+        lastError="HTTP "+response.status+" sem texto final";
+      }catch(e){
+        lastError=e?.name==="AbortError"?"timeout":String(e?.message||e).slice(0,300);
+      }finally{clearTimeout(timer);}
+    }
+    try{
+      const wait=Math.min(1200,250*(round+1));
+      await new Promise(resolve=>setTimeout(resolve,wait));
+    }catch{}
+  }
+  try{
+    const logger=globalThis?.console;
+    logger?.warn?.("[LOCAL_MODEL] Qwen indisponível", {model:modelName(),baseUrl:baseUrl(),status:lastStatus,error:lastError});
+  }catch{}
+  return null;
 }
 export function localModelInfo(){
   return {configured:localModelConfigured(),baseUrl:baseUrl(),model:modelName()};
