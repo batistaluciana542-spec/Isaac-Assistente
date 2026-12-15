@@ -33,6 +33,9 @@ function safeLog(message,data={}){
   if(logger?.info) logger.info(message,data);
   else if(logger?.log) logger.log(message,data);
  }catch{}
+ try{
+  if(typeof console?.log==="function") console.log("[GROQ] "+String(message),data);
+ }catch{}
 }
 
 async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=15000,responseSchema=null}={}){
@@ -58,9 +61,10 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
   temperature:Number.isFinite(Number(temperature))?Number(temperature):0.2,
   max_completion_tokens:Math.max(1,Number(maxTokens)||900),
   reasoning_effort:"low",
-  // GPT-OSS 20B/120B uses include_reasoning, not reasoning_format.
-  // reasoning_format on GPT-OSS can produce HTTP 400.
-  include_reasoning:false,
+  // Groq documenta reasoning_format e include_reasoning como alternativas.
+  // hidden evita que tokens de raciocínio apareçam no conteúdo e não é enviado junto
+  // com include_reasoning para evitar conflito de parâmetros.
+  reasoning_format:"hidden",
   response_format:responseSchema
    ? {type:"json_schema",json_schema:{name:"isaac_gate",strict:true,schema:responseSchema}}
    : {type:"json_object"}
@@ -95,8 +99,20 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
     safeLog("RESPOSTA BRUTA DO GROQ RECEBIDA",{status:response.status,bytes:raw.length});
     return{ok:true,status:response.status,raw,limits};
    }
+   let errorMessage=raw.slice(0,2000);
+   try{
+    const parsedError=JSON.parse(raw);
+    errorMessage=String(parsedError?.error?.message||parsedError?.message||errorMessage);
+   }catch{}
+   safeLog("GROQ ERRO HTTP",{
+    status:response.status,
+    message:errorMessage,
+    model:model(),
+    limits
+   });
    if(response.status===400 && payload.response_format){
     delete payload.response_format;
+    delete payload.reasoning_format;
     safeLog("GROQ 400: repetindo sem response_format",{model:model()});
     attempt--;
     continue;
