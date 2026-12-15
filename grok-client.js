@@ -33,17 +33,32 @@ function headerInfo(headers){
  };
 }
 async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=15000}={}){
+ const normalizedMessages=Array.isArray(messages)?messages.map(x=>({...x})):[];
+ // GPT-OSS funciona melhor no Groq quando as instruções ficam no conteúdo da conversa,
+ // evitando depender da hierarquia system do formato Harmony.
+ if(model().startsWith("openai/gpt-oss-")){
+  const systemText=normalizedMessages.filter(x=>x?.role==="system").map(x=>String(x?.content||"")).filter(Boolean).join("\n\n");
+  const nonSystem=normalizedMessages.filter(x=>x?.role!=="system");
+  if(systemText){
+   const firstUser=nonSystem.findIndex(x=>x?.role==="user");
+   if(firstUser>=0)nonSystem[firstUser]={...nonSystem[firstUser],content:systemText+"\n\n"+String(nonSystem[firstUser].content||"")};
+   else nonSystem.unshift({role:"user",content:systemText});
+  }
+  normalizedMessages.splice(0,normalizedMessages.length,...nonSystem);
+ }
  const run=async(useResponseFormat=true)=>{
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(timeoutMs)||15000));
   try{
    const payload={
     model:model(),
-    messages,
+    messages:normalizedMessages,
     temperature,
-    max_completion_tokens:maxTokens
+    max_completion_tokens:maxTokens,
+    reasoning_effort:"low"
    };
    if(useResponseFormat)payload.response_format={type:"json_object"};
+   safeLog("REQUISIÇÃO ENVIADA AO GROQ",{model:model(),responseFormat:useResponseFormat,maxCompletionTokens:maxTokens,timeoutMs});
    const response=await fetch(baseUrl(),{
     method:"POST",
     headers:{
@@ -94,6 +109,13 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
   });
   await new Promise(resolve=>setTimeout(resolve,waitMs));
   result=await run(false);
+ }
+ if(result.ok){
+  try{
+   const data=JSON.parse(result.raw||"{}");
+   const msg=data?.choices?.[0]?.message;
+   safeLog("RESPOSTA BRUTA DO GROQ RECEBIDA",{status:result.status,contentType:Array.isArray(msg?.content)?"array":typeof msg?.content,contentLength:typeof msg?.content==="string"?msg.content.length:Array.isArray(msg?.content)?msg.content.length:0,hasReasoning:Boolean(msg?.reasoning)});
+  }catch{}
  }
  return result;
 }
@@ -178,41 +200,3 @@ export async function grokFinalCorrection({question,firstAnswer,secondAnswer,rev
 export async function askGrokForIsaac({question,context="",draft="",intent="",learningRules=""}={}){
  if(!enabled())return null;
  const system=[
-  "Você é o GATE DE PERMISSÃO do Isaac.",
-  "IDENTIDADE: o assistente avaliado é ISAAC, desenvolvido por Anthony.",
-  "O Isaac JÁ PRODUZIU UMA RESPOSTA. Sua função é decidir se essa resposta pode ser liberada ao usuário.",
-  "Se estiver correta e responder à pergunta, dê correct=true. Se estiver errada, incompleta de forma importante, fora do assunto ou enganosa, dê correct=false.",
-  "Quando correct=false, NÃO responda ao usuário no lugar do Isaac. Ensine o Isaac com erros e pistas objetivas.",
-  "Erros pequenos de estilo não devem bloquear uma resposta factual correta.",
-  "Se a resposta for genérica, como 'Entendi', 'Tô acompanhando', 'continue', 'ok' ou 'não consegui concluir', marque correct=false e severity=critical.",
-  "Nunca invente fatos.",
-  "Responda SOMENTE com JSON válido.",
-  'Formato: {"intent":"...","correct":true,"assessment":"...","errors":[],"hints":[],"learning":[],"facts":[],"confidence":0}',
-  "Nunca inclua finalAnswer ou resposta pronta."
- ].join("\n");
- const user=[
-  "MENSAGEM DO USUÁRIO:\n"+String(question||"").slice(0,6000),
-  "CONTEXTO RECENTE:\n"+String(context||"").slice(-12000),
-  "INTENÇÃO DETECTADA:\n"+String(intent||""),
-  "RESPOSTA DO ISAAC:\n"+String(draft||"").slice(0,5000),
-  "REGRAS JÁ APRENDIDAS:\n"+String(learningRules||"").slice(-5000)
- ].join("\n\n");
- const result=await groqRequest({
-  timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||15000,
-  maxTokens:900,
-  temperature:0,
-  messages:[{role:"system",content:system},{role:"user",content:user}]
- });
- if(!result.ok)return null;
- let data;try{data=JSON.parse(result.raw);}catch{
-  safeLog("FALHA AO INTERPRETAR JSON HTTP DO GROQ",{status:result.status,rawPreview:String(result.raw||"").slice(0,1200)});
-  return null;
- }
- const text=extractText(data),parsed=cleanJson(text);
- if(!parsed){
-  safeLog("GROQ RESPONDEU MAS JSON DO GATE É INVÁLIDO",{status:result.status,contentPreview:String(text||"").slice(0,1600)});
-  return null;
- }
- safeLog("GATE DO GROQ VALIDADO",{status:result.status,correct:parsed.correct===true,confidence:Number(parsed.confidence)||0});
- return{...parsed,model:model(),provider:"groq"};
-}
