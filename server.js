@@ -552,6 +552,25 @@ function relevanceScore(text,question){
  const ws=relevantWords(question),n=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  return ws.reduce((s,w)=>s+(n.includes(w)?1:0),0);
 }
+async function fallbackOfficialSources(question){
+ const q=normalize(String(question||""));
+ const out=[];
+ const targets=[];
+ if(/\\bmondial\\b/.test(q)){
+  targets.push({title:"Ventiladores Mondial | Mesa, Coluna, Teto e Torre",url:"https://www.mondial.com.br/climatizacao/ventilador"});
+  if(/\\bmesa\\b/.test(q))targets.push({title:"Ventilador de Mesa Mondial",url:"https://www.mondial.com.br/climatizacao/ventilador/ventilador-de-mesa"});
+ }
+ for(const item of targets){
+  try{
+   const r=await fetch(item.url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal:AbortSignal.timeout(7000)});
+   const type=r.headers.get("content-type")||"";
+   if(!r.ok||(!type.includes("text/html")&&!type.includes("text/plain")))continue;
+   const content=clean(await r.text()).slice(0,12000);
+   if(content.length>=160)out.push({...item,content,snippet:content.slice(0,700)});
+  }catch{}
+ }
+ return out;
+}
 async function fallbackKnowledge(question){
  const out=[];
  try{
