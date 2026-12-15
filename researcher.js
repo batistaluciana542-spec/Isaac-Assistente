@@ -28,10 +28,13 @@ export function extractMainTerms(question){
  return [...new Set([...main,...numbers,...qualifiers])].slice(0,22);
 }
 export function buildSearchQuery(question){
- const raw=resolveRelativeTime(question).trim();
+ let raw=resolveRelativeTime(question).trim();
+ // Evita que "pele" sem acento seja interpretado como pele humana em vez de Pelé.
+ if(/^quem\s+(?:e|é)\s+pel[eé]\s*[?!.,]*$/i.test(raw))raw="Quem é Pelé?";
  // A primeira consulta preserva a pergunta inteira para não perder contexto.
  return raw;
 }
+
 function compactSearchFallback(question,conversationContext=""){
  const recent=Array.isArray(conversationContext)?conversationContext.slice(-4).map(x=>String(x?.content||"")).join(" "):String(conversationContext||"");
  const terms=[...new Set([...words(question),...words(recent)])];
