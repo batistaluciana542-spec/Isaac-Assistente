@@ -125,7 +125,7 @@ async function readRawBody(req,maxBytes=25*1024*1024){
  }
  return Buffer.concat(chunks);
 }
-function readBody(req){
+async function readBody(req){
  let raw="",size=0;
  for await(const c of req){
   size+=Buffer.byteLength(c);
