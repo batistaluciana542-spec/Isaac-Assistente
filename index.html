@@ -1984,6 +1984,198 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
             }
 })();
 </script>
+<script id="isaacCameraModule">
+(function(){
+  const button=document.getElementById('isaacCameraCallButton');
+  const recording=document.getElementById('isaacCameraRecording');
+  const question=document.getElementById('isaacCameraQuestion');
+  const yes=document.getElementById('isaacCameraQuestionYes');
+  const no=document.getElementById('isaacCameraQuestionNo');
+  if(!button||!recording||!question||!yes||!no)return;
+
+  let stream=null;
+  let recorder=null;
+  let chunks=[];
+  let questionTimer=null;
+  let recordingStartedAt=0;
+  let videoPreview=null;
+
+  window.isaacCameraBusy=false;
+  window.isaacCameraRecorder=null;
+
+  function log(type,msg){
+    if(window.isaacMonitorAdd)window.isaacMonitorAdd(type,msg);
+  }
+
+  function setButton(state){
+    button.disabled=false;
+    button.classList.toggle('recording',state==='recording');
+    button.textContent=state==='recording'?'PARAR':'CÂMERA';
+  }
+
+  function closeQuestion(){
+    question.classList.remove('open');
+    question.setAttribute('aria-hidden','true');
+  }
+
+  function stopStream(){
+    if(stream){
+      stream.getTracks().forEach(t=>{try{t.stop()}catch(_){}});
+      stream=null;
+    }
+    if(videoPreview){
+      try{videoPreview.pause()}catch(_){}
+      videoPreview.srcObject=null;
+      videoPreview.remove();
+      videoPreview=null;
+    }
+  }
+
+  function stopRecorder(){
+    if(recorder && recorder.state!=='inactive'){
+      try{recorder.stop()}catch(_){}
+    }
+  }
+
+  function createPreview(){
+    if(videoPreview)return;
+    videoPreview=document.createElement('video');
+    videoPreview.id='isaacCameraPreview';
+    videoPreview.autoplay=true;
+    videoPreview.muted=true;
+    videoPreview.playsInline=true;
+    videoPreview.style.cssText='position:fixed;left:10px;bottom:10px;width:min(42vw,240px);height:auto;max-height:28vh;object-fit:cover;border:1px solid rgba(95,220,255,.38);border-radius:14px;background:#000;box-shadow:0 0 22px rgba(40,180,255,.18);z-index:99996;pointer-events:none;';
+    document.body.appendChild(videoPreview);
+    videoPreview.srcObject=stream;
+    videoPreview.play().catch(()=>{});
+  }
+
+  function showQuestion(){
+    if(!window.isaacCameraBusy)return;
+    question.classList.add('open');
+    question.setAttribute('aria-hidden','false');
+    log('CÂMERA','5 segundos concluídos. Aguardando decisão: Enviar Perguntas?');
+  }
+
+  async function uploadRecording(blob){
+    if(!blob||!blob.size){
+      log('ERRO CÂMERA','Nenhum vídeo foi gravado.');
+      return;
+    }
+    log('CÂMERA','Enviando vídeo ao Supabase...');
+    try{
+      const response=await fetch('/api/camera/upload',{
+        method:'POST',
+        headers:{'Content-Type':blob.type||'video/webm'},
+        credentials:'same-origin',
+        body:blob
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||!data.ok)throw new Error(data.error||('HTTP '+response.status));
+      log('CÂMERA','Vídeo enviado com sucesso ao Supabase. Caminho: '+String(data.path||''));
+    }catch(e){
+      log('ERRO CÂMERA','Falha ao enviar vídeo: '+String(e&&e.message||e));
+    }
+  }
+
+  async function startCamera(){
+    if(window.isaacCameraBusy)return;
+    window.isaacCameraBusy=true;
+    closeQuestion();
+    chunks=[];
+    setButton('recording');
+    recording.classList.add('open');
+    log('CÂMERA','Solicitando permissão da câmera...');
+    try{
+      if(!window.isSecureContext)throw new Error('A câmera só pode ser usada em conexão segura (HTTPS).');
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Este navegador não disponibilizou acesso à câmera.');
+      stream=await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:{ideal:'user'},width:{ideal:1280},height:{ideal:720}},
+        audio:false
+      });
+      if(!stream.getVideoTracks().length)throw new Error('A câmera não forneceu uma faixa de vídeo.');
+      createPreview();
+      const mimeCandidates=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+      const mimeType=mimeCandidates.find(x=>MediaRecorder.isTypeSupported(x))||'';
+      recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);
+      window.isaacCameraRecorder=recorder;
+      recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+      recorder.onerror=e=>log('ERRO CÂMERA','Erro do gravador: '+String(e?.error?.message||'não foi possível gravar.'));
+      recorder.onstop=async()=>{
+        const blob=new Blob(chunks,{type:recorder?.mimeType||'video/webm'});
+        if(!window.isaacCameraKeepRecording)await uploadRecording(blob);
+        chunks=[];
+      };
+      recorder.start(1000);
+      recordingStartedAt=Date.now();
+      log('CÂMERA','Câmera autorizada e gravação iniciada. Microfone desativado.');
+      clearTimeout(questionTimer);
+      questionTimer=setTimeout(showQuestion,5000);
+    }catch(e){
+      log('ERRO CÂMERA','Não foi possível abrir a câmera: '+String(e?.name||'Erro')+' - '+String(e?.message||e));
+      stopStream();
+      recorder=null;
+      window.isaacCameraRecorder=null;
+      window.isaacCameraBusy=false;
+      recording.classList.remove('open');
+      setButton('idle');
+    }
+  }
+
+  async function finish(keep){
+    clearTimeout(questionTimer);
+    closeQuestion();
+    window.isaacCameraKeepRecording=!!keep;
+    if(recorder&&recorder.state!=='inactive')stopRecorder();
+    else if(!keep)chunks=[];
+    if(!keep){
+      chunks=[];
+      log('CÂMERA','Gravação descartada.');
+    }
+    setTimeout(()=>{
+      stopStream();
+      recorder=null;
+      window.isaacCameraRecorder=null;
+      window.isaacCameraKeepRecording=false;
+      window.isaacCameraBusy=false;
+      recording.classList.remove('open');
+      setButton('idle');
+    },keep?300:100);
+  }
+
+  button.addEventListener('click',async e=>{
+    e.preventDefault();
+    e.stopPropagation();
+    if(window.isaacCameraBusy){
+      await finish(false);
+      return;
+    }
+    await startCamera();
+  });
+
+  yes.addEventListener('click',async e=>{
+    e.preventDefault();
+    e.stopPropagation();
+    log('CÂMERA','Usuário escolheu SIM. O vídeo será enviado.');
+    await finish(true);
+  });
+
+  no.addEventListener('click',async e=>{
+    e.preventDefault();
+    e.stopPropagation();
+    log('CÂMERA','Usuário escolheu NÃO. O vídeo não será enviado.');
+    await finish(false);
+  });
+
+  question.addEventListener('click',e=>{
+    if(e.target===question)closeQuestion();
+  });
+
+  window.startIsaacCameraRecording=startCamera;
+  window.stopIsaacCameraRecording=()=>finish(false);
+  window.uploadIsaacCameraRecording=uploadRecording;
+})();
+</script>
 <script id="isaacProactiveClient">
 (function(){
  const seen=new Set();
