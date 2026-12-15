@@ -1555,9 +1555,19 @@ http.createServer(async(req,res)=>{
      const bodyForFallback=body&&typeof body==="object"?body:{};
      const fallbackQuestion=String(bodyForFallback.question||"").trim();
      let fallbackAnswer="";
+     // Para perguntas factuais conhecidas, tente primeiro o núcleo determinístico.
+     // Assim uma falha transitória do Qwen/Groq nunca vira HTTP 502.
      if(fallbackQuestion){
+      const deterministicKnowledge=localKnowledgeFallback(fallbackQuestion);
+      if(deterministicKnowledge)fallbackAnswer=deterministicKnowledge;
+     }
+     if(!fallbackAnswer&&fallbackQuestion){
       const fallbackSession=String(bodyForFallback.sessionId||"fallback");
-      fallbackAnswer=await answerAsConversation(fallbackQuestion,fallbackSession,await memoryPromise,[], "");
+      try{
+       fallbackAnswer=await answerAsConversation(fallbackQuestion,fallbackSession,await memoryPromise,[], "");
+      }catch(fallbackConversationError){
+       logError(fallbackConversationError,{requestId:req.isaacRequestId,route:"/api/chat-conversation-fallback"});
+      }
      }
      if(!fallbackAnswer){
       fallbackAnswer=localConversationFallback(String(bodyForFallback.question||""));
