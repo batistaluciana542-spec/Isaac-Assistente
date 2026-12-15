@@ -1371,7 +1371,7 @@ async function handleChat(b, progress=()=>{}){
    if(clean&&clean.trim()&&!looksLikeReviewLeak(clean)&&(!groqMustApprove||secondReview?.correct===true||grokResult?.correct===true))answer=clean.trim();
   }catch(e){log("LOCAL_MODEL","Falha ao limpar resposta meta",{sessionId,error:String(e?.message||e)});}
  }
- const finalConfidence=Number(grokResult?.answerConfidence||0);
+ const finalConfidence=Number(grokResult?.answerConfidence||grokResult?.confidence||0);
  if(finalConfidence>0) log("CONFIDENCE","Confiança da resposta final",{sessionId,score:finalConfidence,reviewed:Boolean(grokResult.review)});
  answer=conciseAnswer(await forcePtBr(answer));
  if(memoryIntent&&conversationContext.length){
