@@ -61,7 +61,7 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
   include_reasoning:false,
   response_format:responseSchema
    ? {type:"json_schema",json_schema:{name:"isaac_gate",strict:true,schema:responseSchema}}
-   : {type:"json_object}
+   : {type:"json_object"}
  };
  const headers={
   "Content-Type":"application/json",
@@ -134,7 +134,7 @@ export function grokInfo(){return{configured:enabled(),model:model(),baseUrl:bas
 export async function reviewGrokAnswer({question,answer="",context="",intent="",sources=0}={}){
  if(!enabled()||!String(answer||"").trim())return{approved:true,answer:String(answer||""),confidence:0};
  const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||15000));
+ const timeoutId=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||15000));
  try{
   const response=await fetch(baseUrl(),{
    method:"POST",
@@ -159,7 +159,7 @@ export async function reviewGrokAnswer({question,answer="",context="",intent="",
 export async function reviewIsaacSecondAnswer({question,firstAnswer,secondAnswer,context="",intent=""}={}){
  if(!enabled()||!String(secondAnswer||"").trim())return{correct:true,confidence:0,assessment:"",errors:[],hints:[]};
  const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||12000));
+ const timeoutId=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||12000));
  try{
   const response=await fetch(baseUrl(),{
    method:"POST",
@@ -191,7 +191,7 @@ export async function reviewIsaacSecondAnswer({question,firstAnswer,secondAnswer
 export async function grokFinalCorrection({question,firstAnswer,secondAnswer,review,context=""}={}){
  if(!enabled())return"";
  const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_FINAL_TIMEOUT_MS)||10000));
+ const timeoutId=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_FINAL_TIMEOUT_MS)||10000));
  try{
   const response=await fetch(baseUrl(),{
    method:"POST",
