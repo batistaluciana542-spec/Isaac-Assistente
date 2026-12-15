@@ -209,6 +209,8 @@ function localKnowledgeFallback(question){
   return "Jesus de Nazaré foi um mestre religioso judeu do século I, figura central do cristianismo. Os relatos sobre sua vida e ensinamentos aparecem principalmente nos Evangelhos do Novo Testamento, e ele é reconhecido pelos cristãos como o Messias e Filho de Deus.";
  if(/\bquem (?:foi|e|é) hitl(?:er|ller)\b|\bhitl(?:er|ller)\b/.test(q))
   return "Adolf Hitler foi um político alemão e líder do Partido Nazista. Ele governou a Alemanha como ditador de 1933 a 1945 e foi uma das principais figuras responsáveis pela Segunda Guerra Mundial e pelo Holocausto.";
+ if(/\bquem (?:foi|e|é) maradona\b|\bmaradona\b/.test(q))
+  return "Diego Armando Maradona foi um futebolista argentino, amplamente considerado um dos grandes jogadores da história. Atuava principalmente como meia-atacante e ficou marcado por sua carreira na seleção da Argentina e por ter liderado a equipe argentina ao título da Copa do Mundo de 1986.";
  return null;
 }
 function looksLikeReviewLeak(text){
@@ -677,37 +679,6 @@ async function synthesizeResearch(question,r,tool){
    if(local)return local;
   }catch(error){logError(error,{route:"local-qwen-research-synthesis"});}
  }
- if(isGroqEnabled()&&process.env.GROQ_API_KEY){
-  try{
-   const response=await withRetry(async()=>{
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),12000);
-    try{
-     const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{
-      method:"POST",
-      headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
-      signal:controller.signal,
-      body:JSON.stringify({
-       model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
-       temperature:0.1,
-       max_tokens:500,
-       messages:[
-        {role:"system",content:"Você é o redator final do Isaac. Gere a resposta DO ZERO, em português do Brasil, usando as fontes somente como apoio factual. Nunca copie frases, parágrafos ou a estrutura das fontes. Use apenas os fatos sustentados pelas evidências. Antes de responder, confira se cada afirmação realmente corresponde ao assunto e aos termos da PERGUNTA DO USUÁRIO. Ignore completamente qualquer fonte que fale de outro assunto, mesmo que tenha palavras parecidas ou um nome semelhante. Não transforme um nome de pessoa, lugar ou entidade encontrado por acaso em resposta se a pergunta estiver falando de outra coisa. Não invente fatos, números, nomes, datas ou causas. Se as fontes discordarem, explique a divergência. Se não houver evidência suficiente para uma parte da pergunta, diga claramente que não foi possível confirmar. Priorize fontes oficiais e fontes diretamente relacionadas ao assunto. Responda de forma natural e útil, explicando o que foi encontrado e como isso responde à pergunta. Não despeje trechos das fontes. Não diga que você é uma IA. Não invente uma fonte. Ao final, inclua uma linha curta começando por 'Fontes consultadas:' com até 3 títulos das fontes realmente usadas."},
-        {role:"user",content:"PERGUNTA DO USUÁRIO:\n"+String(question||"")+"\n\nESCOPO TEMPORAL:\n"+String(r.timeScope||"TIMELESS")+"\n\nEVIDÊNCIAS DA PESQUISA:\n"+evidence}
-       ]
-      })
-     });
-     if(!res.ok)throw httpError("Falha na síntese da pesquisa",res.status,await res.text().catch(()=>""));
-     return res.json();
-    }finally{clearTimeout(timer);}
-   },{retries:1,timeout:14000,baseDelay:500});
-   const generated=String(response?.choices?.[0]?.message?.content||"").trim();
-   if(generated)return generated;
-  }catch(error){
-   logError(error,{route:"research-synthesis"});
-  }
- }
-
  // Se nenhum redator estiver disponível, não copie a web. Informe a limitação.
  if(localModelConfigured()){
   try{
@@ -717,7 +688,7 @@ async function synthesizeResearch(question,r,tool){
      {role:"user",content:String(question||"")}
     ],
     temperature:0.25,maxTokens:300,
-    timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000
+    timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||25000,25000)
    });
    if(fallback)return fallback;
   }catch(error){logError(error,{route:"research-synthesis-local-fallback"});}
