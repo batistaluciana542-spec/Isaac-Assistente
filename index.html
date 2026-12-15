@@ -231,11 +231,15 @@
 </style></head>
 <body><button id="isaacHiddenMonitorButton" aria-label="Abrir monitor">LOGS</button>
 <div id="isaacMonitorPanel">
- <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacGroqToggle" class="isaac-groq-toggle" type="button">GROQ: ...</button><button id="isaacMonitorExport">BAIXAR DADOS</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
+ <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacWritingModeButton">CHAT</button><button id="isaacGroqToggle" class="isaac-groq-toggle" type="button">GROQ: ...</button><button id="isaacMonitorExport">BAIXAR DADOS</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
  <div id="isaacMonitorSummary">Monitor de atividade. Exibe ações, estados, pesquisas, fontes, respostas e erros registrados. O raciocínio interno privado da IA não é exibido.</div>
  <div id="isaacMonitorLog"></div>
 </div>
-
+<div id="isaacWritingModePanel" aria-hidden="true">
+ <div id="isaacWritingHead"><div id="isaacWritingModeTitle">ISAAC // CONVERSA POR ESCRITA</div><button id="isaacWritingModeClose">FECHAR</button></div>
+ <div id="isaacWritingConversation"></div>
+ <div id="isaacWritingComposerBar"><input id="isaacWritingComposer" type="text" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" placeholder="Escreva para o Isaac..."><button id="isaacWritingSend" aria-label="Enviar mensagem">➤</button></div>
+</div>
     <canvas id="energyCanvas"></canvas>
     <div id="isaacActivity" style="position:fixed;left:50%;top:calc(50% + 150px);transform:translateX(-50%);width:min(88vw,520px);text-align:center;color:#8feaff;font:600 13px Arial,sans-serif;letter-spacing:1.8px;text-shadow:0 0 10px rgba(70,210,255,.65);pointer-events:none;z-index:10;opacity:.9;">PRONTO</div>
     <button id="isaacHiddenKeyboardButton" aria-label="Abrir teclado para escrever"></button>
