@@ -207,6 +207,8 @@ function localKnowledgeFallback(question){
   return "Luiz Inácio Lula da Silva, conhecido como Lula, é um político brasileiro. Ele foi presidente do Brasil de 2003 a 2010 e voltou ao cargo em 1º de janeiro de 2023.";
  if(/\bquem e jesus\b|\bquem foi jesus\b|\bquem foi jesus de nazare\b/.test(q))
   return "Jesus de Nazaré foi um mestre religioso judeu do século I, figura central do cristianismo. Os relatos sobre sua vida e ensinamentos aparecem principalmente nos Evangelhos do Novo Testamento, e ele é reconhecido pelos cristãos como o Messias e Filho de Deus.";
+ if(/\bquem (?:foi|e|é) hitl(?:er|ller)\b|\bhitl(?:er|ller)\b/.test(q))
+  return "Adolf Hitler foi um político alemão e líder do Partido Nazista. Ele governou a Alemanha como ditador de 1933 a 1945 e foi uma das principais figuras responsáveis pela Segunda Guerra Mundial e pelo Holocausto.";
  return null;
 }
 function conciseAnswer(text){
@@ -1162,7 +1164,13 @@ async function handleChat(b, progress=()=>{}){
  // Frases declarativas comuns continuam sendo conversa. Já afirmações que descrevem
  // um problema concreto em um equipamento/serviço entram na pesquisa para que Isaac
  // possa descobrir o assunto antes de responder, sem exigir que o usuário formule uma pergunta perfeita.
- const researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||parsedKind==="PESQUISAR_WEB"||analysis.needsResearch||statementNeedsResearch||knowledgeQuestion);
+ let researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||parsedKind==="PESQUISAR_WEB"||analysis.needsResearch||statementNeedsResearch||knowledgeQuestion);
+ const stableKnowledge=knowledgeQuestion&&!/\b(atual|atualmente|hoje|agora|presidente atual|últim[oa]|recentemente)\b/i.test(contextualQuestion)
+  ?localKnowledgeFallback(contextualQuestion):null;
+ if(stableKnowledge){
+  researchMode=false;
+  progress("conhecimento","Resposta encontrada no conhecimento local");
+ }
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
  const interpreted=analysis.resolvedQuestion||contextualQuestion;
@@ -1181,7 +1189,14 @@ async function handleChat(b, progress=()=>{}){
   progress("raciocinando","Construindo a resposta com o conhecimento local");
  }
  let answer="";
- if(isConversationIntent||(!researchMode&&semanticQuestion)){
+ const greetingAnswer=/^(?:oi|ola|olá|bom dia|boa tarde|boa noite|hey|e ai|e aí|fala ai|fala aí)(?:\s+isaac)?[!?.,\s]*$/i.test(String(rawQuestion||"").trim())
+  ?"Olá! Sou o Isaac. Como posso ajudar?"
+  :"";
+ if(greetingAnswer){
+  answer=greetingAnswer;
+ }else if(stableKnowledge){
+  answer=stableKnowledge;
+ }else if(isConversationIntent||(!researchMode&&semanticQuestion)){
   progress("conversa","Construindo a resposta com o conhecimento local e o contexto recente");
   answer=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext);
   // Perguntas factuais não podem terminar em uma resposta genérica só porque
