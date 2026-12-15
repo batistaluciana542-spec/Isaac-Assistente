@@ -1514,7 +1514,30 @@ http.createServer(async(req,res)=>{
     const result=await handleChat(body);
     log("CHAT","Resposta concluída",{requestId:req.isaacRequestId,durationMs:Math.round((performance.now()-started)*100)/100,provider:result.provider,searched:result.searched});
     return json(res,200,result);
-   }catch(e){logError(e,{requestId:req.isaacRequestId,route:"/api/chat",durationMs:Math.round((performance.now()-started)*100)/100});throw e;}
+   }catch(e){
+    const durationMs=Math.round((performance.now()-started)*100)/100;
+    logError(e,{requestId:req.isaacRequestId,route:"/api/chat",durationMs});
+    // Uma falha de memória/persistência/revisão não pode transformar uma pergunta
+    // válida em HTTP 500. Tenta entregar uma resposta independente e registra o erro.
+    try{
+     const bodyForFallback=typeof body==="object"&&body?body:{};
+     const fallbackQuestion=String(bodyForFallback.question||"").trim();
+     let fallbackAnswer="";
+     if(fallbackQuestion){
+      const fallbackSession=String(bodyForFallback.sessionId||"fallback");
+      fallbackAnswer=await answerAsConversation(fallbackQuestion,fallbackSession,await memoryPromise,[], "");
+     }
+     if(!fallbackAnswer){
+      fallbackAnswer=localConversationFallback(String(bodyForFallback.question||""));
+     }
+     const safeAnswer=conciseAnswer(await forcePtBr(fallbackAnswer||"Não consegui concluir a resposta agora, mas o Isaac continua disponível."));
+     log("CHAT","Fallback de segurança acionado após falha interna",{requestId:req.isaacRequestId,durationMs,error:String(e?.message||e)});
+     return json(res,200,{ok:true,answer:safeAnswer,speechText:buildSpeechText(safeAnswer),provider:"Isaac Core fallback",engine:"Isaac Core",searched:false,sessionId:String(bodyForFallback.sessionId||"default"),conversation:{recalled:0,historySearch:false},intent:"fallback",questionType:"open",queries:[],sources:[],analysis:{totalSources:0,fallback:true}});
+    }catch(fallbackError){
+     logError(fallbackError,{requestId:req.isaacRequestId,route:"/api/chat-fallback"});
+     return json(res,200,{ok:true,answer:"O Isaac teve uma falha interna, mas a solicitação foi recebida. Tente novamente.",provider:"Isaac Core fallback",engine:"Isaac Core",searched:false,sessionId:String(body?.sessionId||"default"),conversation:{recalled:0,historySearch:false},intent:"fallback",questionType:"open",queries:[],sources:[],analysis:{totalSources:0,fallback:true}});
+    }
+   }
   }
   if(u.pathname==="/api/chat/stream"&&req.method==="POST"){
    const streamStarted=performance.now();
