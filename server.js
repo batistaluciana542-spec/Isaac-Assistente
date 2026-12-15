@@ -1337,6 +1337,28 @@ async function handleChat(b, progress=()=>{}){
      secondReview=null;
     }
  
+    // Registra a segunda resposta inteira antes da segunda autorização.
+    // Isso permite auditar exatamente o que o Isaac escreveu após o ensinamento.
+    log("GROK","RESPOSTA CORRIGIDA DO ISAAC ENVIADA AO GROQ",{
+     sessionId,
+     question:String(rawQuestion||"").slice(0,6000),
+     answer:String(secondIsaacAnswer||"").slice(0,16000),
+     intent:String(analysis.intent||parsedKind||"").slice(0,300)
+    });
+    // Registra exatamente o JSON devolvido pela segunda revisão.
+    if(secondReview){
+     log("GROK","RESPOSTA EXATA DA SEGUNDA REVISÃO DO GROQ",{
+      sessionId,
+      question:String(rawQuestion||"").slice(0,6000),
+      response:JSON.stringify(secondReview).slice(0,20000),
+      correct:secondReview.correct===true,
+      severity:secondReview.severity||"unknown",
+      confidence:Number(secondReview.confidence||0),
+      assessment:String(secondReview.assessment||"").slice(0,6000),
+      errors:Array.isArray(secondReview.errors)?secondReview.errors.slice(0,12):[],
+      hints:Array.isArray(secondReview.hints)?secondReview.hints.slice(0,12):[]
+     });
+    }
     const secondApproved=Boolean(secondReview?.correct===true);
     log("GROK","SEGUNDO GATE DE PERMISSÃO concluído",{
      sessionId,
