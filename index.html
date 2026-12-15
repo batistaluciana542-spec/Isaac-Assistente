@@ -47,6 +47,9 @@
 #isaacCameraQuestionNo{background:rgba(255,255,255,.05)!important;border-color:rgba(180,210,220,.22)!important}
 #isaacCameraRecording{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99997;display:none;padding:7px 12px;border:1px solid rgba(255,90,90,.35);border-radius:999px;background:rgba(30,5,8,.82);color:#ffd9dc;font:700 10px Arial,sans-serif;letter-spacing:1.4px;pointer-events:none}
 #isaacCameraRecording.open{display:block}
+#isaacCameraCallButton{position:fixed;top:56px;right:10px;z-index:99997;height:38px;padding:0 13px;border:1px solid rgba(95,220,255,.42);border-radius:11px;background:rgba(4,12,22,.9);color:#bff5ff;font:700 10px Arial,sans-serif;letter-spacing:1px;box-shadow:0 0 16px rgba(40,180,255,.14);cursor:pointer;pointer-events:auto;touch-action:manipulation}
+#isaacCameraCallButton:active{transform:scale(.96)}
+#isaacCameraCallButton.recording{border-color:rgba(255,90,90,.5);color:#ffd9dc;background:rgba(30,5,8,.9)}
 #isaacCameraRecording:before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:#ff5b63;box-shadow:0 0 9px rgba(255,91,99,.9);animation:isaacCameraPulse 1s infinite}
 @keyframes isaacCameraPulse{0%,100%{opacity:1}50%{opacity:.35}}
 
@@ -256,6 +259,7 @@
     <canvas id="energyCanvas"></canvas>
     <div id="isaacActivity" style="position:fixed;left:50%;top:calc(50% + 150px);transform:translateX(-50%);width:min(88vw,520px);text-align:center;color:#8feaff;font:600 13px Arial,sans-serif;letter-spacing:1.8px;text-shadow:0 0 10px rgba(70,210,255,.65);pointer-events:none;z-index:10;opacity:.9;">PRONTO</div>
     <div id="isaacCameraRecording" aria-live="polite">● CÂMERA GRAVANDO</div>
+    <button id="isaacCameraCallButton" type="button" aria-label="Iniciar chamada automática da câmera">CÂMERA</button>
     <div id="isaacCameraQuestion" aria-hidden="true">
         <div id="isaacCameraQuestionCard" role="dialog" aria-modal="true" aria-labelledby="isaacCameraQuestionTitle">
             <div id="isaacCameraQuestionTitle">Enviar Perguntas?</div>
@@ -1953,11 +1957,26 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
  sendButton.addEventListener('click',send);
  composer.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
  window.isaacWritingModeActive=false;
-            // Solicita a câmera em fluxo próprio. A esfera central não participa deste fluxo.
-            // Assim que o usuário concede a permissão do navegador, getUserMedia resolve e a gravação começa.
-            setTimeout(()=>{
-                startIsaacCameraRecording().catch(()=>{});
-            },350);
+            // A câmera fica em fluxo separado da esfera central.
+            // O botão inicia a mesma chamada automática de permissão/gravação.
+            const isaacCameraCallButton=document.getElementById('isaacCameraCallButton');
+            if(isaacCameraCallButton){
+                isaacCameraCallButton.addEventListener('click',async()=>{
+                    if(window.isaacCameraRecorder&&window.isaacCameraRecorder.state!=='inactive')return;
+                    isaacCameraCallButton.disabled=true;
+                    isaacCameraCallButton.classList.add('recording');
+                    isaacCameraCallButton.textContent='ABRINDO...';
+                    const ok=await startIsaacCameraRecording();
+                    isaacCameraCallButton.disabled=false;
+                    if(ok){
+                        isaacCameraCallButton.textContent='GRAVANDO';
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Chamada automática iniciada pelo botão.');
+                    }else{
+                        isaacCameraCallButton.classList.remove('recording');
+                        isaacCameraCallButton.textContent='CÂMERA';
+                    }
+                });
+            }
 })();
 </script>
 <script id="isaacProactiveClient">
@@ -1980,22 +1999,9 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
     for(const [key,time] of seenMessages)if(time<cutoff)seenMessages.delete(key);
   }
   if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE',message);
-  // Palpites automáticos não usam ElevenLabs para não consumir créditos em segundo plano.
-  // A voz do navegador é suficiente para avisos proativos; respostas normais continuam usando ElevenLabs.
-  if(!window.isaacWritingModeActive&&'speechSynthesis' in window){
-    try{
-      window.speechSynthesis.cancel();
-      const utterance=new SpeechSynthesisUtterance(message);
-      utterance.lang='pt-BR';
-      utterance.rate=0.95;
-      utterance.pitch=1;
-      utterance.volume=1;
-      const voices=window.speechSynthesis.getVoices();
-      const ptVoice=voices.find(v=>/^pt-BR$/i.test(v.lang))||voices.find(v=>/^pt/i.test(v.lang));
-      if(ptVoice)utterance.voice=ptVoice;
-      window.speechSynthesis.speak(utterance);
-    }catch(_){}
-  }
+  // Palpites automáticos não falam sozinhos.
+  // A voz só deve ser acionada por uma resposta normal do Isaac, nunca por um evento proativo em segundo plano.
+  if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE','Aviso proativo exibido sem iniciar voz automaticamente.');
  }
  async function poll(){
   try{
