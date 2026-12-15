@@ -241,6 +241,8 @@ function localKnowledgeFallback(question){
  // usuário pede explicitamente pesquisa, fontes ou informação atual.
  if(/\b(?:o que|oque|oq)\s+67\b/.test(q))
   return "É farmar muita aura e fazer 16 e 28.";
+ if(/\b(?:o\s+)?av[oô]\s+do\s+meu\s+av[oô]\b/.test(q))
+  return "O avô do seu avô é o seu bisavô, ou seja, o pai do seu avô.";
  if(/\b(?:o que|oque|oq|como)\s+(?:é|e|seria)\s+uma?\s+ia\b|\bintelig[eê]ncia artificial\b.*\b(?:o que|oque|como)\b/.test(q))
   return "Uma inteligência artificial (IA) é um sistema de computador capaz de realizar tarefas que normalmente exigem capacidades humanas, como entender linguagem, reconhecer padrões, aprender com dados e tomar decisões.";
  if(/\bcomo\s+(?:uma?\s+)?ia\s+funciona\b|\bcomo\s+funciona\s+(?:uma?\s+)?ia\b|\bcomo\s+as\s+ias\s+funcionam\b/.test(q))
