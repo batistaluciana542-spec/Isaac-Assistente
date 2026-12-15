@@ -8,7 +8,7 @@ import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText, 
 import { runTools, formatToolResult } from "./tools.js";
 import { runPrimorisAction, primorisStats, recentProactiveNotifications } from "./primoris-capabilities.js";
 import { loadMemory, saveMemory } from "./memory.js";
-import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer, extractCorrection, applyFeedback } from "./brain.js";
+import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer, extractCorrection, extractFact, applyFeedback } from "./brain.js";
 import { addMessage, searchConversation, recentConversation, conversationStats, trimHistoryToTokenLimit } from "./conversation.js";
 import { retrieveContext, formatContext } from "./memory-search.js";
 import { understandWithLlama } from "./llama-understanding.js";
@@ -1070,8 +1070,21 @@ async function handleChat(b, progress=()=>{}){
   saveMemory(memory);
   log("MEMORY","Fato pessoal salvo automaticamente",{key:personalFact.key,value:personalFact.value});
  }
+ const explicitFact=extractFact(rawQuestion);
+ if(explicitFact){
+  memory.facts=memory.facts||{};
+  memory.facts[explicitFact.key]=explicitFact.value;
+  memory.stats=memory.stats||{seen:0,positive:0,negative:0,learned:0,reinforced:0,corrections:0,feedback:0};
+  memory.stats.learned=(memory.stats.learned||0)+1;
+  saveMemory(memory);
+  await persistLearning({sessionId,type:"fact",content:explicitFact.key+" = "+explicitFact.value,source:"isaac",confidence:1,metadata:{kind:"explicit-fact"}});
+  log("MEMORY","Fato explícito salvo automaticamente",{key:explicitFact.key,value:explicitFact.value});
+  const answer="Entendi. Aprendi que "+explicitFact.key+" é "+explicitFact.value+".";
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,learning:"explicit-fact"}});
+  return {answer,speechText:buildSpeechText(answer),provider:"local-memory",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"learning",questionType:"learning",subject:explicitFact.key,entities:[],tool:null,learning:{fact:true},queries:[],sources:[],analysis:{totalSources:0}};
+ }
  const contextual=resolveContextualQuestion(q,conversationContext);
- const identityQuestion=/^\\s*(?:quem\\s+(?:e|é)\\s+voce|quem\\s+(?:e|é)\\s+você|qual\\s+(?:e|é)\\s+seu\\s+nome|como\\s+voce\\s+se\\s+chama|como\\s+você\\s+se\\s+chama)\\s*[?!.]*\\s*$/i.test(rawQuestion);
+ const identityQuestion=/^\s*(?:quem\s+(?:e|é)\s+voce|quem\s+(?:e|é)\s+você|qual\s+(?:e|é)\s+seu\s+nome|como\s+voce\s+se\s+chama|como\s+você\s+se\s+chama)\s*[?!.]*\s*$/i.test(rawQuestion);
  if(identityQuestion||/^(?:quem\\s+te\\s+criou|quem\\s+desenvolveu\\s+voce|quem\\s+desenvolveu\\s+você|quem\\s+montou\\s+voce|quem\\s+montou\\s+você)\\s*[?!.]*$/i.test(rawQuestion)){
   const answer="Eu sou o Isaac, desenvolvido por Anthony.";
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,identity:true}});
@@ -1408,7 +1421,18 @@ http.createServer(async(req,res)=>{
   if(u.pathname==="/api/logs/clear"&&req.method==="POST"){clearLogs();log("SYSTEM","Logs limpos pelo monitor",{requestId:req.isaacRequestId});return json(res,200,{ok:true});}
   if(u.pathname==="/api/primoris/status"&&req.method==="GET")return json(res,200,{ok:true,layer:"PRIMORIS local",stats:await primorisStats()});
   if(u.pathname==="/api/proactive"&&req.method==="GET"){const stats=await primorisStats();const items=await recentProactiveNotifications(10);return json(res,200,{ok:true,unread:stats.notifications,items,source:"PRIMORIS"});}
-  if(u.pathname==="/api/search"&&req.method==="GET"){const q=u.searchParams.get("q")?.trim();if(!q)return json(res,400,{error:"Informe uma pesquisa."});const r=await research(q);return json(res,200,{query:q,searchQuery:r.searchQuery||"",queries:r.queries,analysis:r.analysis,results:r.sources.map(s=>({title:s.title,url:s.url,score:s._score}))});}
+  if(u.pathname==="/api/search"&&req.method==="GET"){
+   const q=u.searchParams.get("q")?.trim();
+   if(!q)return json(res,400,{error:"Informe uma pesquisa."});
+   try{
+    const r=await research(q);
+    return json(res,200,{ok:true,query:q,searchQuery:r.searchQuery||"",queries:r.queries||[],analysis:r.analysis||{},results:Array.isArray(r.sources)?r.sources.map(s=>({title:s.title,url:s.url,score:s._score})):[]});
+   }catch(e){
+    logError(e,{route:"api-search",query:q});
+    const fallback=await fallbackKnowledge(q);
+    return json(res,200,{ok:true,query:q,searchQuery:q,queries:[q],analysis:{totalSources:fallback.length,fallback:true},results:fallback.map(s=>({title:s.title,url:s.url,score:s._score||0}))});
+   }
+  }
   if(u.pathname==="/api/tts"&&req.method==="POST"){
    try{
     const b=await readBody(req);
