@@ -807,7 +807,7 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
   }
   const grokText=JSON.stringify(grok);
   log("GROK","Resposta recebida do Grok",{sessionId,question:String(question||"").slice(0,6000),response:grokText.slice(0,12000),intent:grok.intent||intent,finalAnswer:String(grok.finalAnswer||"").slice(0,6000),confidence:Number(grok.confidence)||0,learningCount:Array.isArray(grok.learning)?grok.learning.length:0,factsCount:Array.isArray(grok.facts)?grok.facts.length:0,model:grok.model||grokInfo().model});
-  await persistConversation({sessionId,role:"assistant",source:"grok",content:grokText,meta:{kind:"consultation",intent:grok.intent||intent,model:grok.model||grokInfo().model}});
+  try{await persistConversation({sessionId,role:"assistant",source:"grok",content:grokText,meta:{kind:"consultation",intent:grok.intent||intent,model:grok.model||grokInfo().model}});}catch(e){log("GROK","Falha ao persistir consulta, mas a autorização continua válida",{sessionId,error:String(e?.message||e).slice(0,500)});}
   let learned=0;
   const learning=Array.isArray(grok.learning)?grok.learning:[];
   for(const item of learning){
@@ -842,7 +842,7 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
     memory.facts[key]=value;
    }
   }
-  await saveMemory(memory);
+  try{await saveMemory(memory);}catch(e){log("GROK","Falha ao salvar aprendizado do Groq, mas a avaliação continua válida",{sessionId,error:String(e?.message||e).slice(0,500)});}
   log("GROK","Consulta externa concluída e aprendizado registrado",{sessionId,intent:grok.intent||intent,confidence:Number(grok.confidence)||0,learned,model:grok.model||grokInfo().model});
   const grokConfidence=Math.max(0,Math.min(1,Number(grok.confidence)||0));
   if(grok.correct===false && grokConfidence>=0.85 && (Array.isArray(grok.errors)||Array.isArray(grok.hints))){
@@ -877,8 +877,9 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
   log("GROK","Avaliação concluída; Groq atuou como professor",{sessionId,intent:grok.intent||intent,correct,assessment:assessment.slice(0,3000),errors,hints,learned,model:grok.model||grokInfo().model});
   return{answer:draft,grok,learned,consultantGuidance:needsIsaacCorrection?consultantGuidance:"",answerConfidence:grokConfidence,correct,severity,errors,hints};
  }catch(e){
-  logError(e,{route:"grok-consultation",sessionId});
-  return{answer:draft,grok:null,learned:0};
+  logError(e,{route:"grok-consultation",sessionId,error:String(e?.message||e).slice(0,1000)});
+  log("GROK","ERRO NO GATE: falha durante a consulta/revisão",{sessionId,error:String(e?.message||e).slice(0,1000)});
+  return{answer:draft,grok:null,learned:0,error:String(e?.message||e).slice(0,1000)};
  }
 }
 function progressGrok(){return;}
