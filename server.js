@@ -1192,8 +1192,9 @@ async function handleChat(b, progress=()=>{}){
  // Frases declarativas comuns continuam sendo conversa. Já afirmações que descrevem
  // um problema concreto em um equipamento/serviço entram na pesquisa para que Isaac
  // possa descobrir o assunto antes de responder, sem exigir que o usuário formule uma pergunta perfeita.
- const stableKnowledge=knowledgeQuestion&&!/\b(atual|atualmente|hoje|agora|presidente atual|últim[oa]|recentemente)\b/i.test(contextualQuestion)
-  ?localKnowledgeFallback(contextualQuestion):null;
+ const deterministicKnowledgeFallback=localKnowledgeFallback(contextualQuestion);
+ const stableKnowledge=!explicitResearch&&!/\b(atual|atualmente|hoje|agora|presidente atual|últim[oa]|recentemente|not[ií]cia|not[ií]cias|recente)\b/i.test(contextualQuestion)
+  ?deterministicKnowledgeFallback:null;
  // Se já existe conhecimento local estável, não faça WEB_FALLBACK. Isso elimina
  // a espera de 20+ segundos observada em perguntas básicas como "o que é uma IA?"
  // e "por que o céu parece azul?". Pesquisa explícita ou informação temporal
