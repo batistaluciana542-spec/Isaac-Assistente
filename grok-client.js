@@ -61,10 +61,9 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
   temperature:Number.isFinite(Number(temperature))?Number(temperature):0.2,
   max_completion_tokens:Math.max(1,Number(maxTokens)||900),
   reasoning_effort:"low",
-  // Groq documenta reasoning_format e include_reasoning como alternativas.
-  // hidden evita que tokens de raciocínio apareçam no conteúdo e não é enviado junto
-  // com include_reasoning para evitar conflito de parâmetros.
-  reasoning_format:"hidden",
+  // GPT-OSS 20B/120B não aceita reasoning_format.
+  // Nesses modelos, include_reasoning controla se o raciocínio é devolvido.
+  include_reasoning:false,
   response_format:responseSchema
    ? {type:"json_schema",json_schema:{name:"isaac_gate",strict:true,schema:responseSchema}}
    : {type:"json_object"}
@@ -112,7 +111,6 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
    });
    if(response.status===400 && payload.response_format){
     delete payload.response_format;
-    delete payload.reasoning_format;
     safeLog("GROQ 400: repetindo sem response_format",{model:model()});
     attempt--;
     continue;
