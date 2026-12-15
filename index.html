@@ -2036,14 +2036,17 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
  composer.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
  window.isaacWritingModeActive=false;
             // A câmera fica em fluxo separado da esfera central.
-            // O botão inicia a mesma chamada automática de permissão/gravação.
+            // No Android/Chrome, a primeira solicitação é disparada por um toque real.
+            window.isaacCameraUserGesture=false;
             const isaacCameraCallButton=document.getElementById('isaacCameraCallButton');
             if(isaacCameraCallButton){
+                isaacCameraCallButton.textContent='PERMITIR CÂMERA';
                 isaacCameraCallButton.addEventListener('click',async()=>{
                     if(window.isaacCameraRecorder&&window.isaacCameraRecorder.state!=='inactive')return;
-                    // A solicitação de permissão precisa nascer de uma ação real do usuário.
-                    // Isso evita que o Chrome deixe o prompt pendente por uma chamada automática.
+                    window.isaacCameraUserGesture=true;
                     isaacCameraCallButton.disabled=true;
+                    // A solicitação de permissão nasce diretamente desta ação do usuário.
+                    isaacCameraCallButton.classList.add('recording');
                     isaacCameraCallButton.classList.add('recording');
                     isaacCameraCallButton.textContent='PERMITIR CÂMERA';
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Ação do usuário detectada. Solicitando permissão da câmera ao Chrome agora.');
