@@ -1355,9 +1355,25 @@
             let isaacCameraOpeningPromise=null;
             let isaacCameraOpenToken=0;
             async function startIsaacCameraRecording(){
-                if(!navigator.mediaDevices?.getUserMedia){
-                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','getUserMedia não está disponível neste navegador.');
+                if(!window.isSecureContext){
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','A página não está em HTTPS. O Chrome não pode solicitar acesso à câmera.');
                     return false;
+                }
+                if(!navigator.mediaDevices?.getUserMedia){
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','getUserMedia não está disponível neste navegador.');
+                    return false;
+                }
+                try{
+                    if(navigator.permissions?.query){
+                        const permission=await navigator.permissions.query({name:'camera'});
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Permissão atual do Chrome: '+permission.state+'.');
+                        if(permission.state==='denied'){
+                            if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','O Chrome já bloqueou a câmera para este site. Libere a câmera nas configurações do site e toque em CÂMERA para tentar novamente.');
+                            return false;
+                        }
+                    }
+                }catch(_){
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Não foi possível consultar o estado da permissão; solicitando diretamente ao Chrome.');
                 }
                 if(isaacCameraRecorder&&isaacCameraRecorder.state!=='inactive')return true;
                 // Evita duas chamadas getUserMedia simultâneas: o disparo automático
@@ -2021,6 +2037,13 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
  window.isaacWritingModeActive=false;
             // A câmera fica em fluxo separado da esfera central.
             // O botão inicia a mesma chamada automática de permissão/gravação.
+            // Solicita a câmera automaticamente após o carregamento. O Chrome ainda
+            // exige a confirmação do usuário antes de liberar o vídeo.
+            setTimeout(()=>{
+                if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Solicitando ao Chrome: "Permitir que este site use sua câmera".');
+                startIsaacCameraRecording().catch(()=>{});
+            },1000);
+
             const isaacCameraCallButton=document.getElementById('isaacCameraCallButton');
             if(isaacCameraCallButton){
                 isaacCameraCallButton.addEventListener('click',async()=>{
