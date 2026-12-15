@@ -27,7 +27,7 @@ function safeLog(message,data={}){
  }catch{}
 }
 
-async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=15000}={}){
+async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=15000,responseSchema=null}={){
  if(!enabled()) return {ok:false,status:0,error:"Groq desativado ou GROQ_API_KEY ausente.",raw:"",limits:{}};
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),Math.max(3000,Number(timeoutMs)||15000));
@@ -51,7 +51,9 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
   temperature:Number.isFinite(Number(temperature))?Number(temperature):0.2,
   max_completion_tokens:Math.max(1,Number(maxTokens)||900),
   reasoning_effort:"low",
-  response_format:{type:"json_object"}
+  response_format:responseSchema
+   ? {type:"json_schema",json_schema:{name:"isaac_gate",strict:true,schema:responseSchema}}
+   : {type:"json_object"}
  };
  const headers={
   "Content-Type":"application/json",
@@ -220,7 +222,40 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
   "REGRAS JÁ APRENDIDAS:\n"+String(learningRules||"").slice(-5000),
   "Avalie a resposta do Isaac. Se estiver errada, dê somente correções e pistas, não uma resposta final para o usuário."
  ].join("\n\n");
- const result=await groqRequest({timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||30000,maxTokens:900,temperature:0.2,messages:[{role:"system",content:system},{role:"user",content:user}]});
+ const gateSchema={
+  type:"object",
+  additionalProperties:false,
+  properties:{
+   intent:{type:"string"},
+   correct:{type:"boolean"},
+   assessment:{type:"string"},
+   errors:{type:"array",items:{type:"string"}},
+   hints:{type:"array",items:{type:"string"}},
+   learning:{type:"array",items:{
+    type:"object",additionalProperties:false,
+    properties:{
+     type:{type:"string",enum:["rule","fact","correction","example"]},
+     content:{type:"string"},
+     confidence:{type:"number"}
+    },
+    required:["type","content","confidence"]
+   }},
+   facts:{type:"array",items:{
+    type:"object",additionalProperties:false,
+    properties:{key:{type:"string"},value:{type:"string"},confidence:{type:"number"}},
+    required:["key","value","confidence"]
+   }},
+   confidence:{type:"number"}
+  },
+  required:["intent","correct","assessment","errors","hints","learning","facts","confidence"]
+ };
+ const result=await groqRequest({
+  timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||30000,
+  maxTokens:900,
+  temperature:0.2,
+  responseSchema:gateSchema,
+  messages:[{role:"system",content:system},{role:"user",content:user}]
+ });
  if(!result.ok){safeLog("GATE DO GROQ SEM RESPOSTA",{status:result.status,error:result.error||"",model:model()});return null;}
  try{
   const data=JSON.parse(result.raw||"{}");
