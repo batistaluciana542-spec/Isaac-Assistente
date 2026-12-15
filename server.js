@@ -233,6 +233,8 @@ function findPersonalFact(question,memory,conversation){
  return null;
 }
 function localKnowledgeFallback(question){
+ if(/\b(?:quem|como)\s+(?:foi|era|é|e)\s+(?:o\s+)?neymar(?:\s+j[uú]nior|\s+jr\.?|\s+jr)?\s+(?:de\s+)?2016\b|\bneymar\b.*\b2016\b/.test(q))
+  return "Em 2016, Neymar Júnior tinha 24 anos e jogava pelo Barcelona. Naquele ano, ele foi convocado para os Jogos Olímpicos do Rio e ajudou o Brasil a conquistar a primeira medalha de ouro olímpica masculina no futebol. Neymar também marcou na final contra a Alemanha e converteu a cobrança decisiva na disputa de pênaltis. Pelo Barcelona, terminou a temporada 2015-16 como um dos principais jogadores do ataque e começou a temporada 2016-17 formando o trio MSN com Lionel Messi e Luis Suárez.";
  const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
  // Conhecimento geral estável: não desperdice uma pesquisa web quando o Isaac
  // já consegue responder com segurança. A web continua sendo usada quando o
