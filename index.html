@@ -2036,9 +2036,7 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
  composer.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
  window.isaacWritingModeActive=false;
             // A câmera fica em fluxo separado da esfera central.
-            // No Android/Chrome, a primeira solicitação é disparada por um toque real.
-            window.isaacCameraUserGesture=false;
-            const isaacCameraCallButton=document.getElementById('isaacCameraCallButton');
+            // No Android/Chrome, a primeira solicitação é disparada por um toque real.\n            const isaacCameraCallButton=document.getElementById('isaacCameraCallButton');
             if(isaacCameraCallButton){
                 isaacCameraCallButton.textContent='PERMITIR CÂMERA';
                 isaacCameraCallButton.addEventListener('click',async()=>{
