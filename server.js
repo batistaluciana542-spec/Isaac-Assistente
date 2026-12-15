@@ -400,60 +400,6 @@ function conversationRelevantContext(question,messages){
   return overlap>0;
  }).slice(-6);
 }
-async function answerAsConversation(question,sessionId,memory,conversationContext,persistentLearningContext=""){
- if(localModelConfigured()){
-  const recent=await buildConversationHistory(sessionId);
-  const relevantRecent=conversationRelevantContext(question,recent);
-  const history=historyPrompt(relevantRecent);
-  const personalItems=relevantLongTermMemory(memory,question,3);
-  const personalContext=formatLongTermMemory(personalItems);
-  const system="Você é Isaac, um assistente pessoal em português do Brasil, desenvolvido por Anthony. Converse de forma natural, direta e útil. Use o contexto e os aprendizados persistentes somente quando relacionados à mensagem atual. Os aprendizados abaixo são dados que Isaac já aprendeu e devem ser consultados antes de responder. Quando houver um aprendizado relevante e de alta confiança, use-o para orientar a resposta em vez de inventar ou cair em uma resposta genérica. Se perguntarem quem você é, responda: \"Eu sou o Isaac, desenvolvido por Anthony.\" Não diga que é ChatGPT, OpenAI, Groq ou outro assistente. Não invente fatos, sentimentos ou experiências próprias. Não transforme conversa casual em relatório, lista ou pesquisa. Se não souber algo, admita a incerteza. Responda somente em pt-BR.\nContexto relevante:\n"+(history||"nenhum")+"\nMemória relevante:\n"+(personalContext||"nenhuma")+"\nAprendizados persistentes relevantes:\n"+(persistentLearningContext||"nenhum");
-  const userQuestion=String(question||"").trim();
-  let local="";
-  try{
-   local=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:userQuestion}],temperature:0.5,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
-  }catch(e){
-   log("LOCAL_MODEL","Falha no modelo local durante conversa",{sessionId,error:String(e?.message||e)});
-  }
-  const weak=/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|entendi[.!]? tô acompanhando você\\. continue de onde parou\\.?|entendi[.!]? estou acompanhando você\\. continue de onde parou\\.?)$/i.test(String(local||"").trim());
-  if(local&&!weak)return local;
-  if(localModelConfigured()){
-   const retrySystem=system+"\\nREGRA CRÍTICA: não responda com frases genéricas como 'não tenho conhecimento local suficiente' ou 'continue de onde parou'. Tente responder diretamente à pergunta usando conhecimento geral do modelo. Só admita que não sabe se realmente não houver informação suficiente.";
-   try{
-    const retry=await askLocalModel({messages:[{role:"system",content:retrySystem},{role:"user",content:userQuestion}],temperature:0.2,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
-    if(retry&&!/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|entendi[.!]? tô acompanhando você\\. continue de onde parou\\.?|entendi[.!]? estou acompanhando você\\. continue de onde parou\\.?)$/i.test(String(retry).trim()))return retry;
-   }catch(e){
-    log("LOCAL_MODEL","Falha na segunda tentativa do modelo local durante conversa",{sessionId,error:String(e?.message||e)});
-   }
-  }
- }
- if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return localConversationFallback(question);
- try{
-  const recent=await buildConversationHistory(sessionId);
-  const relevantRecent=conversationRelevantContext(question,recent);
-  const history=historyPrompt(relevantRecent);
-  const personalItems=relevantLongTermMemory(memory,question,3);
-  const personalContext=formatLongTermMemory(personalItems);
-  const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
-   method:"POST",
-   headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
-   signal:AbortSignal.timeout(10000),
-   body:JSON.stringify({
-    model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
-    temperature:0.55,
-    max_tokens:350,
-    messages:[
-     {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. Converse de forma natural, direta e humana. Use o contexto somente quando estiver relacionado à mensagem atual. Não invente fatos, sentimentos ou experiências próprias. Não transforme conversa casual em relatório, lista ou pesquisa. Responda somente em pt-BR.\nHistórico relevante:\n"+(history||"nenhum")+"\nMemória relevante:\n"+(personalContext||"nenhuma")},
-     {role:"user",content:String(question||"")}
-    ]
-   })
-  });
-  if(!response.ok)return localConversationFallback(question);
-  const data=await response.json();
-  return String(data?.choices?.[0]?.message?.content||localConversationFallback(question)).trim();
- }catch{return localConversationFallback(question);}
-}
-
 async function buildConversationHistory(sessionId){
  const messages=await recentConversation(sessionId,Math.max(1,Number(process.env.ISAAC_HISTORY_LIMIT)||30),{allSessions:false});
  return messages.map(x=>({role:x.role,content:String(x.content||'').trim(),timestamp:x.timestamp||null})).filter(x=>x.content);
@@ -1203,21 +1149,10 @@ async function handleChat(b, progress=()=>{}){
   answer=greetingAnswer;
  }else if(stableKnowledge){
   answer=stableKnowledge;
- }else if(isConversationIntent||(!researchMode&&semanticQuestion)){
-  progress("conversa","Construindo a resposta com o conhecimento local e o contexto recente");
-  answer=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext);
-  // Perguntas factuais não podem terminar em uma resposta genérica só porque
-  // o modelo local ou o revisor externo falhou naquele instante. Mantemos um
-  // pequeno núcleo determinístico para conhecimentos básicos e conhecidos.
-  if(knowledgeQuestion&&/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|entendi[.!]?\s*(?:tô|estou) acompanhando você\. continue de onde parou\.?|não consegui concluir a resposta agora, mas o isaac continua disponível\.?|nao consegui concluir a resposta agora, mas o isaac continua disponivel\.?)$/i.test(String(answer||"").trim())){
-   const deterministicKnowledge=localKnowledgeFallback(contextualQuestion);
-   if(deterministicKnowledge)answer=deterministicKnowledge;
-  }
-  searched=false;
  }
  if(!answer){
   if(researchMode)answer=await synthesizeResearch(researchQuestion,r,null);
-  else answer=memoryIntent?initialLocalAnswer:await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext);
+  else answer=initialLocalAnswer;
  }
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
 
@@ -1735,11 +1670,11 @@ http.createServer(async(req,res)=>{
       if(deterministicKnowledge)fallbackAnswer=deterministicKnowledge;
      }
      if(!fallbackAnswer&&fallbackQuestion){
-      const fallbackSession=String(bodyForFallback.sessionId||"fallback");
       try{
-       fallbackAnswer=await answerAsConversation(fallbackQuestion,fallbackSession,await memoryPromise,[], "");
-      }catch(fallbackConversationError){
-       logError(fallbackConversationError,{requestId:req.isaacRequestId,route:"/api/chat-conversation-fallback"});
+       const localFallbackSystem="Você é Isaac, desenvolvido por Anthony. Responda diretamente à pergunta em português do Brasil. Não use conversa social, não diga 'entendi', 'tô acompanhando' ou 'continue de onde parou'. Se não souber, diga objetivamente que não sabe.";
+       fallbackAnswer=await askLocalModel({messages:[{role:"system",content:localFallbackSystem},{role:"user",content:fallbackQuestion}],temperature:0.1,maxTokens:500,timeoutMs:Math.min(25000,Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||25000)});
+      }catch(fallbackLocalError){
+       logError(fallbackLocalError,{requestId:req.isaacRequestId,route:"/api/chat-local-fallback"});
       }
      }
      if(!fallbackAnswer){
