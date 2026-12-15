@@ -664,7 +664,7 @@ async function synthesizeResearch(question,r,tool){
       {role:"user",content:String(question||"")}
      ],
      temperature:0.25,maxTokens:300,
-     timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000
+     timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||25000,25000)
     });
     if(fallback)return fallback;
    }catch(error){logError(error,{route:"research-no-sources-local-fallback"});}
@@ -682,7 +682,7 @@ async function synthesizeResearch(question,r,tool){
  if(localModelConfigured()){
   try{
    const localEvidence=usable.slice(0,2).map((s,i)=>"[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+String(s.content||s.snippet||"").replace(/\\s+/g," ").trim().slice(0,2600)).join("\\n\\n");
-   const local=await askLocalModel({messages:[{role:"system",content:"Você é o redator final do Isaac. Gere a resposta DO ZERO, em português do Brasil, usando as fontes somente como apoio factual. Nunca copie frases, parágrafos ou a estrutura das fontes. Explique com suas próprias palavras, de forma clara, natural e útil. Responda exatamente ao que foi perguntado. Preserve nomes, números e datas somente quando estiverem apoiados pelas evidências. Se a pergunta pedir informação atual ou futura, não substitua por história antiga. Se as evidências forem insuficientes ou conflitantes, diga isso claramente em vez de inventar. Não mencione o contexto oculto, o processo de pesquisa ou que recebeu fontes. Limite a resposta a no máximo 500 tokens. Ao final, inclua uma única linha curta: Fontes consultadas: [até 3 títulos]."},{role:"user",content:"PERGUNTA DO USUÁRIO:\\n"+String(question||"")+"\\n\\nEVIDÊNCIAS:\\n"+localEvidence}],temperature:0.1,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000});
+   const local=await askLocalModel({messages:[{role:"system",content:"Você é o redator final do Isaac. Gere a resposta DO ZERO, em português do Brasil, usando as fontes somente como apoio factual. Nunca copie frases, parágrafos ou a estrutura das fontes. Explique com suas próprias palavras, de forma clara, natural e útil. Responda exatamente ao que foi perguntado. Preserve nomes, números e datas somente quando estiverem apoiados pelas evidências. Se a pergunta pedir informação atual ou futura, não substitua por história antiga. Se as evidências forem insuficientes ou conflitantes, diga isso claramente em vez de inventar. Não mencione o contexto oculto, o processo de pesquisa ou que recebeu fontes. Limite a resposta a no máximo 500 tokens. Ao final, inclua uma única linha curta: Fontes consultadas: [até 3 títulos]."},{role:"user",content:"PERGUNTA DO USUÁRIO:\\n"+String(question||"")+"\\n\\nEVIDÊNCIAS:\\n"+localEvidence}],temperature:0.1,maxTokens:500,timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||25000,25000)});
    if(local)return local;
   }catch(error){logError(error,{route:"local-qwen-research-synthesis"});}
  }
