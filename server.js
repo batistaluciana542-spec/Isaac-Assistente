@@ -234,6 +234,12 @@ function findPersonalFact(question,memory,conversation){
  }
  return null;
 }
+function deterministicIsaacFallback(question){
+ const raw=String(question||"").trim();
+ const m=raw.match(/^responda\\s+apenas\\s*[:,-]\\s*(.+)$/i);
+ if(m)return m[1].trim();
+ return "";
+}
 function localKnowledgeFallback(question){
  const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
  if(/\b(?:quem|como)\s+(?:foi|era|é|e)\s+(?:o\s+)?neymar(?:\s+j[uú]nior|\s+jr\.?|\s+jr)?\s+(?:de\s+)?2016\b|\bneymar\b.*\b2016\b/.test(q))
@@ -835,8 +841,10 @@ async function synthesizeResearch(question,r,tool){
  }
  const basic=localKnowledgeFallback(question);
  if(basic)return basic;
- const deterministic=researchDeterministicFallback(question,usable);
+ const deterministic=deterministicIsaacFallback(question);
  if(deterministic)return deterministic;
+ const researchedFallback=researchDeterministicFallback(question,usable);
+ if(researchedFallback)return researchedFallback;
  return usable.length
   ?"Encontrei informações sobre isso, mas não consegui montar uma resposta confiável agora."
   :"Não consegui consultar fontes agora, mas também não vou deixar você sem resposta. Minha base local não conseguiu confirmar essa informação.";
