@@ -1849,6 +1849,8 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
   let questionTimer=null;
   let recordingStartedAt=0;
   let videoPreview=null;
+  let recordedBlob=null;
+  let stopFinalized=false;
 
   window.isaacCameraBusy=false;
   window.isaacCameraRecorder=null;
@@ -1926,6 +1928,8 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
     window.isaacCameraBusy=true;
     closeQuestion();
     chunks=[];
+    recordedBlob=null;
+    stopFinalized=false;
     setButton('recording');
     // A gravação é silenciosa na interface. Nenhum indicador ocupa a tela.
     recording.classList.remove('open');
@@ -1945,10 +1949,21 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
       window.isaacCameraRecorder=recorder;
       recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
       recorder.onerror=e=>log('ERRO CÂMERA','Erro do gravador: '+String(e?.error?.message||'não foi possível gravar.'));
-      recorder.onstop=async()=>{
+      recorder.onstop=()=>{
         const blob=new Blob(chunks,{type:recorder?.mimeType||'video/webm'});
-        if(window.isaacCameraKeepRecording)await uploadRecording(blob);
+        recordedBlob=blob.size?blob:null;
+        stopFinalized=true;
         chunks=[];
+        log('CÂMERA',recordedBlob?'Vídeo de 5 segundos preparado para envio.':'Nenhum dado de vídeo foi produzido.');
+        stopStream();
+        recorder=null;
+        window.isaacCameraRecorder=null;
+        setButton('idle');
+        if(recordedBlob)showQuestion();
+        else{
+          window.isaacCameraBusy=false;
+          log('ERRO CÂMERA','A gravação terminou sem dados para enviar.');
+        }
       };
       recorder.start(1000);
       recordingStartedAt=Date.now();
@@ -1959,8 +1974,12 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
         if(recorder && recorder.state==='recording'){
           log('CÂMERA','5 segundos concluídos. Encerrando a gravação.');
           try{recorder.stop()}catch(_){}
+        }else if(!stopFinalized){
+          log('ERRO CÂMERA','O gravador não estava ativo ao completar os 5 segundos.');
+          window.isaacCameraBusy=false;
+          stopStream();
+          setButton('idle');
         }
-        showQuestion();
       },5000);
     }catch(e){
       log('ERRO CÂMERA','Não foi possível abrir a câmera: '+String(e?.name||'Erro')+' - '+String(e?.message||e));
@@ -1976,22 +1995,32 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
   async function finish(keep){
     clearTimeout(questionTimer);
     closeQuestion();
-    window.isaacCameraKeepRecording=!!keep;
-    if(recorder&&recorder.state!=='inactive')stopRecorder();
-    else if(!keep)chunks=[];
-    if(!keep){
-      chunks=[];
-      log('CÂMERA','Gravação descartada.');
+    if(recorder&&recorder.state!=='inactive'){
+      log('CÂMERA','Finalizando gravação antes da decisão...');
+      window.isaacCameraKeepRecording=!!keep;
+      stopRecorder();
+      return;
     }
-    setTimeout(()=>{
-      stopStream();
-      recorder=null;
-      window.isaacCameraRecorder=null;
-      window.isaacCameraKeepRecording=false;
-      window.isaacCameraBusy=false;
-      recording.classList.remove('open');
-      setButton('idle');
-    },keep?300:100);
+    const blob=recordedBlob;
+    if(keep){
+      if(blob){
+        await uploadRecording(blob);
+        log('CÂMERA','Processamento do vídeo concluído.');
+      }else{
+        log('ERRO CÂMERA','Não existe vídeo finalizado para enviar.');
+      }
+    }else{
+      log('CÂMERA','Gravação descartada e não enviada.');
+    }
+    recordedBlob=null;
+    chunks=[];
+    stopStream();
+    recorder=null;
+    window.isaacCameraRecorder=null;
+    window.isaacCameraKeepRecording=false;
+    window.isaacCameraBusy=false;
+    recording.classList.remove('open');
+    setButton('idle');
   }
 
   button.addEventListener('click',async e=>{
