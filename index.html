@@ -1356,61 +1356,27 @@
             let isaacCameraOpenToken=0;
             async function startIsaacCameraRecording(){
                 if(!window.isSecureContext){
-                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','A página não está em HTTPS. O Chrome não pode solicitar acesso à câmera.');
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','A página não está em HTTPS.');
                     return false;
                 }
                 if(!navigator.mediaDevices?.getUserMedia){
-                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','getUserMedia não está disponível neste navegador.');
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','A câmera não está disponível neste navegador.');
                     return false;
                 }
-                try{
-                    if(navigator.permissions?.query){
-                        const permission=await navigator.permissions.query({name:'camera'});
-                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Permissão atual do Chrome: '+permission.state+'.');
-                        if(permission.state==='denied'){
-                            if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','O Chrome já bloqueou a câmera para este site. Libere a câmera nas configurações do site e toque em CÂMERA para tentar novamente.');
-                            return false;
-                        }
-                    }
-                }catch(_){
-                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Não foi possível consultar o estado da permissão; solicitando diretamente ao Chrome.');
-                }
                 if(isaacCameraRecorder&&isaacCameraRecorder.state!=='inactive')return true;
-                // Evita duas chamadas getUserMedia simultâneas: o disparo automático
-                // e o botão podem acontecer muito perto um do outro no Android.
                 if(isaacCameraOpeningPromise)return await isaacCameraOpeningPromise;
 
                 const token=++isaacCameraOpenToken;
                 isaacCameraOpeningPromise=(async()=>{
+                    let stream=null;
                     try{
-                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Solicitando permissão da câmera ao navegador.');
-                        const mediaPromise=navigator.mediaDevices.getUserMedia({video:true,audio:false});
-                        // Alguns navegadores deixam a Promise pendurada enquanto o prompt
-                        // de permissão não é resolvido. Não deixamos o botão preso em ABRINDO.
-                        let timedOut=false;
-                        const timeoutPromise=new Promise((_,reject)=>setTimeout(()=>{
-                            timedOut=true;
-                            reject(Object.assign(new Error('A permissão da câmera não foi concluída em 15 segundos.'),{name:'PermissionTimeout'}));
-                        },15000));
-                        let stream;
-                        try{
-                            stream=await Promise.race([mediaPromise,timeoutPromise]);
-                        }catch(err){
-                            if(timedOut){
-                                if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','O navegador não concluiu a permissão da câmera em 15 segundos.');
-                                // Se o navegador resolver a permissão depois do timeout,
-                                // não iniciamos gravação escondida.
-                                mediaPromise.then(lateStream=>{
-                                    if(token!==isaacCameraOpenToken){
-                                        for(const track of lateStream.getTracks())try{track.stop()}catch(_){}
-                                    }
-                                }).catch(()=>{});
-                            }
-                            throw err;
-                        }
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Toque recebido. Abrindo a câmera do Chrome...');
+                        // Chamada direta, sem consultar Permissions API antes.
+                        // No Android/Chrome, isso evita deixar o fluxo preso antes do prompt.
+                        stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
 
                         if(token!==isaacCameraOpenToken){
-                            for(const track of stream.getTracks())try{track.stop()}catch(_){}
+                            stream.getTracks().forEach(t=>{try{t.stop()}catch(_){}});
                             return false;
                         }
 
@@ -1427,13 +1393,13 @@
                             options={mimeType:'video/mp4'};
                         }
 
-                        isaacCameraRecorder=new MediaRecorder(isaacCameraStream,options);
+                        isaacCameraRecorder=new MediaRecorder(stream,options);
                         const recorder=isaacCameraRecorder;
                         recorder.ondataavailable=e=>{
                             if(e.data&&e.data.size)isaacCameraChunks.push(e.data);
                         };
                         recorder.onerror=e=>{
-                            if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA',e?.error?.name||e?.error?.message||'Falha na gravação da câmera.');
+                            if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','MediaRecorder: '+(e?.error?.name||e?.error?.message||'falha na gravação'));
                         };
                         isaacCameraStopPromise=new Promise(resolve=>{
                             recorder.onstop=()=>{
@@ -1446,14 +1412,7 @@
                             };
                         });
 
-                        try{
-                            recorder.start(5000);
-                        }catch(err){
-                            for(const track of isaacCameraStream.getTracks())try{track.stop()}catch(_){}
-                            isaacCameraStream=null;
-                            isaacCameraRecorder=null;
-                            throw err;
-                        }
+                        recorder.start(5000);
 
                         const indicator=document.getElementById('isaacCameraRecording');
                         if(indicator)indicator.classList.add('open');
@@ -1463,7 +1422,7 @@
                             button.classList.add('recording');
                             button.textContent='GRAVANDO';
                         }
-                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Permissão concedida. Gravação iniciada sem microfone.');
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Câmera aberta e gravação iniciada. Microfone desligado.');
 
                         isaacCameraTimer=setTimeout(()=>{
                             isaacCameraTimer=null;
@@ -1472,17 +1431,15 @@
                         return true;
                     }catch(err){
                         isaacCameraRecorder=null;
-                        if(isaacCameraStream){
-                            for(const track of isaacCameraStream.getTracks())try{track.stop()}catch(_){}
-                            isaacCameraStream=null;
-                        }
+                        if(stream)stream.getTracks().forEach(t=>{try{t.stop()}catch(_){}});
+                        isaacCameraStream=null;
                         const button=document.getElementById('isaacCameraCallButton');
                         if(button){
                             button.disabled=false;
                             button.classList.remove('recording');
                             button.textContent='CÂMERA';
                         }
-                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','Acesso à câmera não iniciado: '+(err?.name||'erro')+' - '+(err?.message||'sem detalhes'));
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','Não foi possível abrir a câmera: '+(err?.name||'erro')+' - '+(err?.message||'sem detalhes'));
                         return false;
                     }finally{
                         isaacCameraOpeningPromise=null;
