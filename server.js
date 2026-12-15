@@ -1117,14 +1117,14 @@ async function handleChat(b, progress=()=>{}){
  const deterministicAction=/\b(cria|crie|criar|adiciona|adicione|adicionar|marca|marque|marcar|cancela|cancele|cancelar|remove|remova|remover|exclui|exclua|excluir|conclui|conclua|concluir|anota|anote|anotar|salva|salve|salvar|registra|registre|registrar|lembra|lembre|lembrar|guarda|guarde|guarda|coloca|coloque|colocar|faz|faca|faça|mostra|mostrar|lista|listar|consulta|consultar)\b/i.test(q);
  const commandMappedAction=Number(decision.commandConfidence||0)>=0.62 && !["CONVERSA","PESQUISAR_WEB","MEMORIA","MATEMATICA","CALCULO_IDADE"].includes(String(decision.commandIntent||""));
  const semanticQuestion=analysis.isQuestion||/^\s*(quanto|qual|quais|quem|quando|onde|como|por que|porque|o que|oque|me explica|me diga|me fala)\b/i.test(q);
- const statementNeedsResearch=shouldResearchStatement(contextualQuestion);
- const deterministicResearch=explicitResearch||analysis.needsResearch||parsedKind==="PESQUISAR_WEB"||statementNeedsResearch;
+ const statementNeedsResearch=shouldResearchStatement(contextualQuestion);\n const knowledgeQuestion=semanticQuestion&&["person","date","place","definition","choice","cause"].includes(String(analysis.questionType||""));
+ const deterministicResearch=explicitResearch||analysis.needsResearch||parsedKind==="PESQUISAR_WEB"||statementNeedsResearch||knowledgeQuestion;
  const forcedNonConversation=deterministicAction||commandMappedAction||semanticQuestion||deterministicResearch||decision.kind==="research"||decision.kind==="math"||decision.kind==="memory"||decision.kind==="learning";
  const isConversationIntent=!forcedNonConversation&&(parsedKind==="CONVERSA"||decision.kind==="conversation"||decision.kind==="greeting");
  // Frases declarativas comuns continuam sendo conversa. Já afirmações que descrevem
  // um problema concreto em um equipamento/serviço entram na pesquisa para que Isaac
  // possa descobrir o assunto antes de responder, sem exigir que o usuário formule uma pergunta perfeita.
- const researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||parsedKind==="PESQUISAR_WEB"||analysis.needsResearch||statementNeedsResearch);
+ const researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||parsedKind==="PESQUISAR_WEB"||analysis.needsResearch||statementNeedsResearch||knowledgeQuestion);
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
  const interpreted=analysis.resolvedQuestion||contextualQuestion;
