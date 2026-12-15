@@ -18,6 +18,23 @@ function cleanJson(text){
  if(start<0||end<=start)return null;
  try{return JSON.parse(raw.slice(start,end+1));}catch{return null;}
 }
+export async function testGrokConnection(){
+ if(!enabled())return{ok:false,status:0,reason:"Groq desativado ou GROQ_API_KEY ausente.",model:model(),endpoint:baseUrl()};
+ const result=await groqRequest({
+  timeoutMs:10000,
+  maxTokens:120,
+  temperature:0,
+  messages:[
+   {role:"system",content:'Responda SOMENTE JSON válido: {"ok":true,"message":"teste"}.'},
+   {role:"user",content:"Teste de conexão do Isaac."}
+  ]
+ });
+ if(!result.ok)return{ok:false,status:result.status,reason:result.error||("HTTP "+result.status),model:model(),endpoint:baseUrl(),limits:result.limits||{}};
+ const data=(()=>{try{return JSON.parse(result.raw||"{}");}catch{return null;}})();
+ const parsed=cleanJson(extractText(data));
+ return{ok:Boolean(parsed?.ok===true),status:result.status,reason:parsed?"":"Groq respondeu, mas o JSON do teste é inválido.",model:model(),endpoint:baseUrl(),limits:result.limits||{}};
+}
+
 export function grokConfigured(){return enabled();}
 export function grokInfo(){return{configured:enabled(),model:model(),baseUrl:baseUrl(),provider:"groq"};}
 export async function reviewGrokAnswer({question,answer="",context="",intent="",sources=0}={}){
