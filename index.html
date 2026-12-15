@@ -1713,7 +1713,7 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
   try{
    const controller=new AbortController();
    const timeout=setTimeout(()=>controller.abort(),180000);
-   const data=await window.requestIsaacJson(text,controller.signal,sessionId);
+   const data=await window.requestIsaacJson(question,controller.signal,sessionId);
    clearTimeout(timeout);
    status.remove();
    if(!data)throw Error('O servidor não retornou uma resposta válida.');
