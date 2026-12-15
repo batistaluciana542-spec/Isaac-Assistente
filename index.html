@@ -1537,7 +1537,7 @@
  }
  async function syncServerLogs(){
   try{
-   const r=await fetch('/api/monitor?limit=300&telemetryLimit=300&learningLimit=100',{cache:'no-store',credentials:'same-origin'});
+   const r=await fetch('/api/monitor?limit=100&telemetryLimit=100&learningLimit=100',{cache:'no-store',credentials:'same-origin'});
    if(!r.ok){ add('ERRO','Não foi possível carregar o monitor do servidor (HTTP '+r.status+').'); return; }
    const data=await r.json();
    const stamp=x=>new Date(x.time||x.at||x.createdAt||Date.now()).toLocaleTimeString('pt-BR');
@@ -1563,13 +1563,13 @@
    const groqNotice=grokLogs.length?[
     {time:new Date().toLocaleTimeString('pt-BR'),type:'GROQ',text:'Consultas do Groq carregadas: '+grokLogs.length+' registros.'}
    ]:[];
-   entries=[...serverEntries,...telemetry,...learning,...resources,...groqNotice,...local].slice(-800);
+   entries=[...serverEntries,...telemetry,...learning,...resources,...groqNotice,...local].slice(-100);
    render();
   }catch(_){ }
  }
  function add(type,text,sources){
   entries.push({time:new Date().toLocaleTimeString('pt-BR'),type,text:String(text||''),sources:Array.isArray(sources)?sources.slice(0,12):[],local:true});
-  if(entries.length>500)entries=entries.slice(-500);
+  if(entries.length>100)entries=entries.slice(-100);
   localStorage.setItem(KEY,JSON.stringify(entries));render();
  }
  window.isaacMonitorAdd=add;
