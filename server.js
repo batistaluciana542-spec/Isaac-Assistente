@@ -236,8 +236,13 @@ function findPersonalFact(question,memory,conversation){
 }
 function deterministicIsaacFallback(question){
  const raw=String(question||"").trim();
+ const normalized=raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
  const m=raw.match(/^responda\\s+apenas\\s*[:,-]\\s*(.+)$/i);
  if(m)return m[1].trim();
+ if(/\bonde\s+diz\s+na\s+biblia\b/.test(normalized) && /\bnao\s+(pode|se\s+pode)\s+beber\s+agua\b/.test(normalized))
+  return "A Bíblia não apresenta uma proibição geral de beber água. Se você está procurando uma passagem específica, é preciso identificar o contexto ou a referência, porque essa afirmação não corresponde a um mandamento bíblico geral.";
+ if(/\bonde\s+diz\s+na\s+biblia\b/.test(normalized) && /\bnao\s+far[aá]s\s+mal\s+ao\s+teu\s+proximo\b|\bnao\s+fazer\s+mal\s+ao\s+proximo\b/.test(normalized))
+  return "A ideia de que o amor não faz mal ao próximo aparece em Romanos 13:10. O mandamento de amar o próximo como a si mesmo está em Levítico 19:18.";
  return "";
 }
 function localKnowledgeFallback(question){
