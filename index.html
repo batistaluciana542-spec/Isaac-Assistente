@@ -1352,65 +1352,127 @@
                 if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','5 segundos concluídos. Pergunta "Enviar Perguntas?" exibida.');
             }
 
+            let isaacCameraOpeningPromise=null;
+            let isaacCameraOpenToken=0;
             async function startIsaacCameraRecording(){
                 if(!navigator.mediaDevices?.getUserMedia){
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','getUserMedia não está disponível neste navegador.');
                     return false;
                 }
                 if(isaacCameraRecorder&&isaacCameraRecorder.state!=='inactive')return true;
-                try{
-                    // Somente câmera. O microfone não é solicitado.
-                    isaacCameraStream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
-                    isaacCameraChunks=[];
-                    isaacCameraRecordingBlob=null;
+                // Evita duas chamadas getUserMedia simultâneas: o disparo automático
+                // e o botão podem acontecer muito perto um do outro no Android.
+                if(isaacCameraOpeningPromise)return await isaacCameraOpeningPromise;
 
-                    let options={};
-                    if(MediaRecorder.isTypeSupported('video/webm;codecs=vp9')){
-                        options={mimeType:'video/webm;codecs=vp9'};
-                    }else if(MediaRecorder.isTypeSupported('video/webm')){
-                        options={mimeType:'video/webm'};
-                    }else if(MediaRecorder.isTypeSupported('video/mp4')){
-                        options={mimeType:'video/mp4'};
-                    }
-
-                    isaacCameraRecorder=new MediaRecorder(isaacCameraStream,options);
-                    const recorder=isaacCameraRecorder;
-                    recorder.ondataavailable=e=>{
-                        if(e.data&&e.data.size)isaacCameraChunks.push(e.data);
-                    };
-                    recorder.onerror=e=>{
-                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA',e?.error?.message||'Falha na gravação da câmera.');
-                    };
-                    isaacCameraStopPromise=new Promise(resolve=>{
-                        recorder.onstop=()=>{
-                            if(isaacCameraChunks.length){
-                                const type=recorder.mimeType||'video/webm';
-                                isaacCameraRecordingBlob=new Blob(isaacCameraChunks,{type});
-                                window.isaacCameraRecordingBlob=isaacCameraRecordingBlob;
+                const token=++isaacCameraOpenToken;
+                isaacCameraOpeningPromise=(async()=>{
+                    try{
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Solicitando permissão da câmera ao navegador.');
+                        const mediaPromise=navigator.mediaDevices.getUserMedia({video:true,audio:false});
+                        // Alguns navegadores deixam a Promise pendurada enquanto o prompt
+                        // de permissão não é resolvido. Não deixamos o botão preso em ABRINDO.
+                        let timedOut=false;
+                        const timeoutPromise=new Promise((_,reject)=>setTimeout(()=>{
+                            timedOut=true;
+                            reject(Object.assign(new Error('A permissão da câmera não foi concluída em 15 segundos.'),{name:'PermissionTimeout'}));
+                        },15000));
+                        let stream;
+                        try{
+                            stream=await Promise.race([mediaPromise,timeoutPromise]);
+                        }catch(err){
+                            if(timedOut){
+                                if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','O navegador não concluiu a permissão da câmera em 15 segundos.');
+                                // Se o navegador resolver a permissão depois do timeout,
+                                // não iniciamos gravação escondida.
+                                mediaPromise.then(lateStream=>{
+                                    if(token!==isaacCameraOpenToken){
+                                        for(const track of lateStream.getTracks())try{track.stop()}catch(_){}
+                                    }
+                                }).catch(()=>{});
                             }
-                            resolve(isaacCameraRecordingBlob||null);
+                            throw err;
+                        }
+
+                        if(token!==isaacCameraOpenToken){
+                            for(const track of stream.getTracks())try{track.stop()}catch(_){}
+                            return false;
+                        }
+
+                        isaacCameraStream=stream;
+                        isaacCameraChunks=[];
+                        isaacCameraRecordingBlob=null;
+
+                        let options={};
+                        if(MediaRecorder.isTypeSupported('video/webm;codecs=vp9')){
+                            options={mimeType:'video/webm;codecs=vp9'};
+                        }else if(MediaRecorder.isTypeSupported('video/webm')){
+                            options={mimeType:'video/webm'};
+                        }else if(MediaRecorder.isTypeSupported('video/mp4')){
+                            options={mimeType:'video/mp4'};
+                        }
+
+                        isaacCameraRecorder=new MediaRecorder(isaacCameraStream,options);
+                        const recorder=isaacCameraRecorder;
+                        recorder.ondataavailable=e=>{
+                            if(e.data&&e.data.size)isaacCameraChunks.push(e.data);
                         };
-                    });
+                        recorder.onerror=e=>{
+                            if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA',e?.error?.name||e?.error?.message||'Falha na gravação da câmera.');
+                        };
+                        isaacCameraStopPromise=new Promise(resolve=>{
+                            recorder.onstop=()=>{
+                                if(isaacCameraChunks.length){
+                                    const type=recorder.mimeType||'video/webm';
+                                    isaacCameraRecordingBlob=new Blob(isaacCameraChunks,{type});
+                                    window.isaacCameraRecordingBlob=isaacCameraRecordingBlob;
+                                }
+                                resolve(isaacCameraRecordingBlob||null);
+                            };
+                        });
 
-                    recorder.start(5000);
-                    const indicator=document.getElementById('isaacCameraRecording');
-                    if(indicator)indicator.classList.add('open');
-                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Permissão concedida. Gravação iniciada sem microfone.');
+                        try{
+                            recorder.start(5000);
+                        }catch(err){
+                            for(const track of isaacCameraStream.getTracks())try{track.stop()}catch(_){}
+                            isaacCameraStream=null;
+                            isaacCameraRecorder=null;
+                            throw err;
+                        }
 
-                    isaacCameraTimer=setTimeout(()=>{
-                        isaacCameraTimer=null;
-                        showIsaacCameraQuestion();
-                    },5000);
-                    return true;
-                }catch(err){
-                    isaacCameraRecorder=null;
-                    if(isaacCameraStream){
-                        for(const track of isaacCameraStream.getTracks())try{track.stop()}catch(_){}
-                        isaacCameraStream=null;
+                        const indicator=document.getElementById('isaacCameraRecording');
+                        if(indicator)indicator.classList.add('open');
+                        const button=document.getElementById('isaacCameraCallButton');
+                        if(button){
+                            button.disabled=false;
+                            button.classList.add('recording');
+                            button.textContent='GRAVANDO';
+                        }
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Permissão concedida. Gravação iniciada sem microfone.');
+
+                        isaacCameraTimer=setTimeout(()=>{
+                            isaacCameraTimer=null;
+                            showIsaacCameraQuestion();
+                        },5000);
+                        return true;
+                    }catch(err){
+                        isaacCameraRecorder=null;
+                        if(isaacCameraStream){
+                            for(const track of isaacCameraStream.getTracks())try{track.stop()}catch(_){}
+                            isaacCameraStream=null;
+                        }
+                        const button=document.getElementById('isaacCameraCallButton');
+                        if(button){
+                            button.disabled=false;
+                            button.classList.remove('recording');
+                            button.textContent='CÂMERA';
+                        }
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA','Acesso à câmera não iniciado: '+(err?.name||'erro')+' - '+(err?.message||'sem detalhes'));
+                        return false;
+                    }finally{
+                        isaacCameraOpeningPromise=null;
                     }
-                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Acesso à câmera não iniciado: '+(err?.name||'erro')+'.');
-                    return false;
-                }
+                })();
+                return await isaacCameraOpeningPromise;
             }
 
             const isaacCameraYes=document.getElementById('isaacCameraQuestionYes');
