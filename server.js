@@ -1182,9 +1182,16 @@ async function handleChat(b, progress=()=>{}){
   answer=secondIsaacAnswer||firstIsaacAnswer;
   if(isGroqEnabled()&&grokConfigured()){
    progress("revisando","Verificando a segunda resposta do Isaac");
-   secondReview=await reviewIsaacSecondAnswer({question:rawQuestion,firstAnswer:firstIsaacAnswer,secondAnswer:secondIsaacAnswer,context:grokContext+"\n\n"+grokResult.consultantGuidance,intent:analysis.intent||parsedKind});
-   log("GROK","Segunda resposta do Isaac revisada",{sessionId,correct:secondReview.correct,severity:secondReview.severity,confidence:secondReview.confidence,assessment:secondReview.assessment,errors:secondReview.errors,hints:secondReview.hints});
-   if(secondReview.correct!==true&&secondReview.severity==="critical"&&secondReview.confidence>=0.75){
+   try{
+    secondReview=await reviewIsaacSecondAnswer({question:rawQuestion,firstAnswer:firstIsaacAnswer,secondAnswer:secondIsaacAnswer,context:grokContext+"\n\n"+grokResult.consultantGuidance,intent:analysis.intent||parsedKind});
+    if(secondReview){
+     log("GROK","Segunda resposta do Isaac revisada",{sessionId,correct:secondReview.correct,severity:secondReview.severity,confidence:secondReview.confidence,assessment:secondReview.assessment,errors:secondReview.errors,hints:secondReview.hints});
+    }
+   }catch(e){
+    secondReview=null;
+    log("GROK","Falha na segunda revisão; mantendo resposta do Isaac",{sessionId,error:String(e?.message||e)});
+   }
+   if(secondReview&&secondReview.correct!==true&&secondReview.severity==="critical"&&secondReview.confidence>=0.75){
     const correctionText=("Segunda revisão: "+secondReview.assessment+" | Erros: "+secondReview.errors.join(" ; ")+" | Terceira correção: "+secondReview.hints.join(" ; ")).slice(0,3000);
     const validCorrection=validateLearningCandidate({type:"correction",content:correctionText,confidence:secondReview.confidence});
     if(validCorrection){
@@ -1195,8 +1202,12 @@ async function handleChat(b, progress=()=>{}){
      saveMemory(memory);
     }
     progress("corrigindo","A segunda resposta ainda precisa de correção");
-    const finalGroq=await grokFinalCorrection({question:rawQuestion,firstAnswer:firstIsaacAnswer,secondAnswer:secondIsaacAnswer,review:secondReview,context:grokContext});
-    if(finalGroq)answer=finalGroq;
+    try{
+     const finalGroq=await grokFinalCorrection({question:rawQuestion,firstAnswer:firstIsaacAnswer,secondAnswer:secondIsaacAnswer,review:secondReview,context:grokContext});
+     if(finalGroq)answer=finalGroq;
+    }catch(e){
+     log("GROK","Falha na correção final; mantendo resposta do Isaac",{sessionId,error:String(e?.message||e)});
+    }
    }
   }
   if(looksLikeReviewLeak(answer)){
