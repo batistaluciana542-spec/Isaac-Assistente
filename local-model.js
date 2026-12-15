@@ -49,7 +49,7 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
       });
       if(!response.ok)return null;
       const data=await response.json();
-      return cleanReasoningOutput(data?.response ?? data?.message?.content ?? data?.output_text) || null;
+      const generated=cleanReasoningOutput(data?.response ?? data?.message?.content ?? data?.output_text); if(generated)return generated; try{ const chatResponse=await fetch(baseUrl()+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({model:modelName(),messages:list,stream:false,think:false,options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}})}); if(chatResponse.ok){ const chatData=await chatResponse.json(); const chatText=cleanReasoningOutput(chatData?.message?.content ?? chatData?.response ?? chatData?.output_text); if(chatText)return chatText; } }catch{} return null;
     }
 
     const response=await fetch(baseUrl()+"/api/chat",{
