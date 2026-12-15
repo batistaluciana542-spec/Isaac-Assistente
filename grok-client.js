@@ -71,16 +71,16 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
  try{
   for(let attempt=0;attempt<2;attempt++){
    const controller=new AbortController();
-   const timeout=setTimeout(()=>controller.abort(),inputTimeout);
+   const timeoutId=setTimeout(()=>controller.abort(),inputTimeout);
    safeLog("REQUISIÇÃO ENVIADA AO GROQ",{model:model(),attempt:attempt+1,maxCompletionTokens:payload.max_completion_tokens,timeoutMs:Number(timeoutMs)||15000});
    let response;
    try{
     response=await fetch(baseUrl(),{method:"POST",headers,signal:controller.signal,body:JSON.stringify(payload)});
-    clearTimeout(timeout);
+    clearTimeout(timeoutId);
    }catch(e){
     last={status:0,error:e?.name==="AbortError"?"Timeout do Groq":String(e?.message||e),raw:"",limits:{}};
     safeLog("ERRO DE REDE DO GROQ",{error:last.error,model:model()});
-    clearTimeout(timeout);
+    clearTimeout(timeoutId);
     if(attempt===0){continue;}
     return{ok:false,...last};
    }
@@ -110,7 +110,7 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
   }
   return{ok:false,...last};
  }finally{
-  clearTimeout(timeout);
+  clearTimeout(timeoutId);
  }
 }
 
@@ -155,7 +155,7 @@ export async function reviewGrokAnswer({question,answer="",context="",intent="",
   if(!parsed||typeof parsed.answer!=="string")return{approved:true,answer:String(answer||""),confidence:0};
   return{approved:parsed.approved!==false,answer:parsed.answer.trim()||String(answer||""),confidence:Math.max(0,Math.min(1,Number(parsed.confidence)||0)),issues:Array.isArray(parsed.issues)?parsed.issues.slice(0,8):[]};
  }catch{return{approved:true,answer:String(answer||""),confidence:0}}
- finally{clearTimeout(timeout);}
+ finally{clearTimeout(timeoutId);}
 }
 
 export async function reviewIsaacSecondAnswer({question,firstAnswer,secondAnswer,context="",intent=""}={}){
@@ -187,7 +187,7 @@ export async function reviewIsaacSecondAnswer({question,firstAnswer,secondAnswer
    hints:Array.isArray(parsed.hints)?parsed.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5):[]
   };
  }catch{return{correct:true,confidence:0,assessment:"",errors:[],hints:[]}}
- finally{clearTimeout(timeout);}
+ finally{clearTimeout(timeoutId);}
 }
 
 export async function grokFinalCorrection({question,firstAnswer,secondAnswer,review,context=""}={}){
@@ -211,7 +211,7 @@ export async function grokFinalCorrection({question,firstAnswer,secondAnswer,rev
   const data=await response.json();
   return String(extractText(data)||"").trim();
  }catch{return""}
- finally{clearTimeout(timeout);}
+ finally{clearTimeout(timeoutId);}
 }
 
 export async function askGrokForIsaac({question,context="",draft="",intent="",learningRules=""}={}){
