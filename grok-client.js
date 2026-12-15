@@ -27,7 +27,7 @@ function safeLog(message,data={}){
  }catch{}
 }
 
-async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=15000,responseSchema=null}={){
+async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=15000,responseSchema=null}={}){
  if(!enabled()) return {ok:false,status:0,error:"Groq desativado ou GROQ_API_KEY ausente.",raw:"",limits:{}};
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),Math.max(3000,Number(timeoutMs)||15000));
