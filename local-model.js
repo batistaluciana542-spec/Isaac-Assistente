@@ -41,8 +41,36 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
     });
     if(!response.ok) return null;
     const data=await response.json();
-    const text=cleanReasoningOutput(data?.message?.content);
-    return text||null;
+    const text=cleanReasoningOutput(
+      data?.message?.content ??
+      data?.response ??
+      data?.output_text ??
+      data?.output?.[0]?.content?.[0]?.text
+    );
+    if(text) return text;
+
+    // Alguns proxies/servidores compatíveis com Ollama podem devolver a resposta
+    // final fora de message.content. Tente o endpoint /api/generate sem expor
+    // nenhum campo de raciocínio interno.
+    const prompt=Array.isArray(messages)
+      ? messages.map(m=>String(m?.content||"").trim()).filter(Boolean).join("\n\n")
+      : "";
+    if(!prompt) return null;
+    const fallback=await fetch(baseUrl()+"/api/generate",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      signal:controller.signal,
+      body:JSON.stringify({
+        model:modelName(),
+        prompt,
+        stream:false,
+        ...(typeof think === "boolean" ? {think} : {}),
+        options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}
+      })
+    });
+    if(!fallback.ok) return null;
+    const fallbackData=await fallback.json();
+    return cleanReasoningOutput(fallbackData?.response ?? fallbackData?.message?.content) || null;
   }catch{
     return null;
   }finally{
