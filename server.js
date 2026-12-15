@@ -832,14 +832,14 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
  try{
   progressGrok("consultando","Consultando o Grok para melhorar a compreensão");
   const learningRules=(memory?.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
-  log("GROK","Pergunta enviada ao Grok",{sessionId,question:String(question||"").slice(0,6000),intent:String(intent||"").slice(0,300),context:String(context||"").slice(-6000),draft:String(draft||"").slice(0,4000)});
+  log("GROK","RESPOSTA DO ISAAC ENVIADA AO GROQ",{sessionId,question:String(question||"").slice(0,6000),answer:String(draft||"").slice(0,12000),intent:String(intent||"").slice(0,300)});
   const grok=await askGrokForIsaac({question,context,draft,intent,learningRules});
   if(!grok){
    log("GROK","Groq não retornou uma resposta válida",{sessionId,question:String(question||"").slice(0,6000)});
    return{answer:draft,grok:null,learned:0};
   }
   const grokText=JSON.stringify(grok);
-  log("GROK","Resposta recebida do Grok",{sessionId,question:String(question||"").slice(0,6000),response:grokText.slice(0,12000),intent:grok.intent||intent,finalAnswer:String(grok.finalAnswer||"").slice(0,6000),confidence:Number(grok.confidence)||0,learningCount:Array.isArray(grok.learning)?grok.learning.length:0,factsCount:Array.isArray(grok.facts)?grok.facts.length:0,model:grok.model||grokInfo().model});
+  log("GROK","RESPOSTA EXATA DO GROQ",{sessionId,question:String(question||"").slice(0,6000),response:grokText.slice(0,20000),intent:grok.intent||intent,correct:grok.correct===true,assessment:String(grok.assessment||"").slice(0,6000),errors:Array.isArray(grok.errors)?grok.errors.slice(0,12):[],hints:Array.isArray(grok.hints)?grok.hints.slice(0,12):[],learning:Array.isArray(grok.learning)?grok.learning.slice(0,12):[],facts:Array.isArray(grok.facts)?grok.facts.slice(0,12):[],confidence:Number(grok.confidence)||0,model:grok.model||grokInfo().model});
   try{await persistConversation({sessionId,role:"assistant",source:"grok",content:grokText,meta:{kind:"consultation",intent:grok.intent||intent,model:grok.model||grokInfo().model}});}catch(e){log("GROK","Falha ao persistir consulta, mas a autorização continua válida",{sessionId,error:String(e?.message||e).slice(0,500)});}
   let learned=0;
   const learning=Array.isArray(grok.learning)?grok.learning:[];
