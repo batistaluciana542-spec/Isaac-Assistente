@@ -61,27 +61,25 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
   include_reasoning:false,
   response_format:responseSchema
    ? {type:"json_schema",json_schema:{name:"isaac_gate",strict:true,schema:responseSchema}}
-   : {type:"json_object"}
+   : {type:"json_object}
  };
  const headers={
   "Content-Type":"application/json",
   "Authorization":"Bearer "+String(process.env.GROQ_API_KEY||"").trim()
  };
  let last={status:0,error:"",raw:"",limits:{}};
- try{
-  for(let attempt=0;attempt<2;attempt++){
-   const controller=new AbortController();
-   const timeoutId=setTimeout(()=>controller.abort(),inputTimeout);
-   safeLog("REQUISIÇÃO ENVIADA AO GROQ",{model:model(),attempt:attempt+1,maxCompletionTokens:payload.max_completion_tokens,timeoutMs:Number(timeoutMs)||15000});
+ for(let attempt=0;attempt<2;attempt++){
+  const controller=new AbortController();
+  const timeoutId=setTimeout(()=>controller.abort(),inputTimeout);
+  try{
+   safeLog("REQUISIÇÃO ENVIADA AO GROQ",{model:model(),attempt:attempt+1,maxCompletionTokens:payload.max_completion_tokens,timeoutMs:inputTimeout});
    let response;
    try{
     response=await fetch(baseUrl(),{method:"POST",headers,signal:controller.signal,body:JSON.stringify(payload)});
-    clearTimeout(timeoutId);
    }catch(e){
     last={status:0,error:e?.name==="AbortError"?"Timeout do Groq":String(e?.message||e),raw:"",limits:{}};
     safeLog("ERRO DE REDE DO GROQ",{error:last.error,model:model()});
-    clearTimeout(timeoutId);
-    if(attempt===0){continue;}
+    if(attempt===0) continue;
     return{ok:false,...last};
    }
    const raw=await response.text();
@@ -107,9 +105,11 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
     continue;
    }
    return{ok:false,...last};
+  }finally{
+   clearTimeout(timeoutId);
   }
-  return{ok:false,...last};
  }
+ return{ok:false,...last};
 }
 
 export async function testGrokConnection(){
