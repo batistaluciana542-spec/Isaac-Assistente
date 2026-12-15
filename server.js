@@ -1253,6 +1253,23 @@ async function handleChat(b, progress=()=>{}){
       persistentLearningContext+"\\n\\n"+guidance+"\\n\\n"+isaacContext
      );
      if(regenerated&&regenerated.trim())secondIsaacAnswer=regenerated.trim();
+
+     // A primeira tentativa de correção não pode cair em resposta social genérica.
+     // Se o Qwen fizer isso, força uma segunda escrita factual usando a pergunta,
+     // a pesquisa e a orientação do Groq como contexto explícito.
+     const weakRegenerated=/^(entendi[.!]?\s*(tô|estou) acompanhando você[.!]?\s*(continua|continue) de onde parou[.!]?|ainda não tenho conhecimento local suficiente para responder isso[.!]?)$/i.test(String(secondIsaacAnswer||"").trim());
+     if(weakRegenerated&&localModelConfigured()){
+      try{
+       const forcedSystem="Você é Isaac, desenvolvido por Anthony. Esta é uma nova tentativa OBRIGATÓRIA depois de uma revisão do Groq. Responda DIRETAMENTE à pergunta do usuário. NÃO diga 'entendi', 'tô acompanhando você', 'continue de onde parou' e NÃO fale sobre revisão, Groq ou processo interno. Use os dados da pesquisa e as pistas do professor abaixo para corrigir a primeira resposta. Escreva a resposta final com suas próprias palavras, em português do Brasil. Se a pergunta pedir uma pessoa, fato, data ou acontecimento, entregue o fato solicitado, não uma frase de acompanhamento.\n\nPERGUNTA:\n"+String(rawQuestion||"").slice(0,5000)+"\n\nPESQUISA/CONTEXTO:\n"+String(grokContext||"").slice(-9000)+"\n\nORIENTAÇÃO DO GROQ:\n"+guidance.slice(0,6000);
+       const forced=await askLocalModel({messages:[{role:"system",content:forcedSystem},{role:"user",content:String(rawQuestion||"").slice(0,5000)}],temperature:0.15,maxTokens:600,timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||25000,25000)});
+       if(forced&&forced.trim()&&!/^(entendi[.!]?\s*(tô|estou) acompanhando você[.!]?\s*(continua|continue) de onde parou[.!]?|ainda não tenho conhecimento local suficiente para responder isso[.!]?)$/i.test(forced.trim())){
+        secondIsaacAnswer=forced.trim();
+        log("LOCAL_MODEL","Isaac refez a resposta com modo factual após orientação do Groq",{sessionId});
+       }
+      }catch(e){
+       log("LOCAL_MODEL","Falha na regeneração factual após Groq",{sessionId,error:String(e?.message||e)});
+      }
+     }
     }catch(e){
      logError(e,{route:"grok-gate-isaac-regeneration",sessionId});
     }
