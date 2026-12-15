@@ -1117,7 +1117,8 @@ async function handleChat(b, progress=()=>{}){
  const deterministicAction=/\b(cria|crie|criar|adiciona|adicione|adicionar|marca|marque|marcar|cancela|cancele|cancelar|remove|remova|remover|exclui|exclua|excluir|conclui|conclua|concluir|anota|anote|anotar|salva|salve|salvar|registra|registre|registrar|lembra|lembre|lembrar|guarda|guarde|guarda|coloca|coloque|colocar|faz|faca|faça|mostra|mostrar|lista|listar|consulta|consultar)\b/i.test(q);
  const commandMappedAction=Number(decision.commandConfidence||0)>=0.62 && !["CONVERSA","PESQUISAR_WEB","MEMORIA","MATEMATICA","CALCULO_IDADE"].includes(String(decision.commandIntent||""));
  const semanticQuestion=analysis.isQuestion||/^\s*(quanto|qual|quais|quem|quando|onde|como|por que|porque|o que|oque|me explica|me diga|me fala)\b/i.test(q);
- const statementNeedsResearch=shouldResearchStatement(contextualQuestion);\n const knowledgeQuestion=semanticQuestion&&["person","date","place","definition","choice","cause"].includes(String(analysis.questionType||""));
+ const statementNeedsResearch=shouldResearchStatement(contextualQuestion);
+ const knowledgeQuestion=semanticQuestion&&["person","date","place","definition","choice","cause"].includes(String(analysis.questionType||""));
  const deterministicResearch=explicitResearch||analysis.needsResearch||parsedKind==="PESQUISAR_WEB"||statementNeedsResearch||knowledgeQuestion;
  const forcedNonConversation=deterministicAction||commandMappedAction||semanticQuestion||deterministicResearch||decision.kind==="research"||decision.kind==="math"||decision.kind==="memory"||decision.kind==="learning";
  const isConversationIntent=!forcedNonConversation&&(parsedKind==="CONVERSA"||decision.kind==="conversation"||decision.kind==="greeting");
