@@ -194,6 +194,9 @@ function findPersonalFact(question,memory,conversation){
 }
 function localKnowledgeFallback(question){
  const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ if(/\bquem (?:foi|e|é) albert einstein\b|\balbert einstein\b/.test(q))
+  return "Albert Einstein foi um físico teórico nascido em 1879. Ele é conhecido principalmente pela teoria da relatividade e pela contribuição à física moderna. Recebeu o Prêmio Nobel de Física de 1921 por seu trabalho sobre o efeito fotoelétrico.";
+
  if(/\bquem e o? bolsonaro\b|\bquem e jair bolsonaro\b/.test(q))
   return "Jair Messias Bolsonaro é um político brasileiro e ex-capitão do Exército. Ele foi presidente do Brasil de 2019 a 2022. Também é conhecido por sua atuação política de direita e por ter sido uma figura bastante polarizadora na política brasileira.";
  if(/\bqual o nome do presidente do brasil\b|\bquem e o presidente do brasil\b/.test(q))
@@ -1076,7 +1079,8 @@ async function handleChat(b, progress=()=>{}){
   memory.facts[personalFact.key]=personalFact.value;
   memory.stats=memory.stats||{seen:0,positive:0,negative:0,learned:0,reinforced:0,corrections:0,feedback:0};
   memory.stats.learned=(memory.stats.learned||0)+1;
-  saveMemory(memory);
+  memoryPromise=Promise.resolve(memory);
+  await saveMemory(memory);
   log("MEMORY","Fato pessoal salvo automaticamente",{key:personalFact.key,value:personalFact.value});
  }
  const explicitFact=extractFact(rawQuestion);
@@ -1085,12 +1089,32 @@ async function handleChat(b, progress=()=>{}){
   memory.facts[explicitFact.key]=explicitFact.value;
   memory.stats=memory.stats||{seen:0,positive:0,negative:0,learned:0,reinforced:0,corrections:0,feedback:0};
   memory.stats.learned=(memory.stats.learned||0)+1;
-  saveMemory(memory);
+  memoryPromise=Promise.resolve(memory);
+  await saveMemory(memory);
   await persistLearning({sessionId,type:"fact",content:explicitFact.key+" = "+explicitFact.value,source:"isaac",confidence:1,metadata:{kind:"explicit-fact"}});
   log("MEMORY","Fato explícito salvo automaticamente",{key:explicitFact.key,value:explicitFact.value});
   const answer="Entendi. Aprendi que "+explicitFact.key+" é "+explicitFact.value+".";
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,learning:"explicit-fact"}});
   return {answer,speechText:buildSpeechText(answer),provider:"local-memory",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"learning",questionType:"learning",subject:explicitFact.key,entities:[],tool:null,learning:{fact:true},queries:[],sources:[],analysis:{totalSources:0}};
+ }
+ const explicitCorrection=extractCorrection(rawQuestion);
+ if(explicitCorrection){
+  memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
+  const correctionText=String(explicitCorrection.text||"").trim();
+  if(correctionText&&!memory.corrections.some(x=>String(x?.text||x).trim()===correctionText)){
+   memory.corrections.push({text:correctionText,createdAt:explicitCorrection.createdAt||new Date().toISOString(),source:"explicit-correction"});
+  }
+  memory.corrections=memory.corrections.slice(-100);
+  memory.stats=memory.stats||{seen:0,positive:0,negative:0,learned:0,reinforced:0,corrections:0,feedback:0};
+  memory.stats.corrections=(memory.stats.corrections||0)+1;
+  memory.stats.learned=(memory.stats.learned||0)+1;
+  memoryPromise=Promise.resolve(memory);
+  await saveMemory(memory);
+  await persistLearning({sessionId,type:"correction",content:correctionText,source:"isaac",confidence:1,metadata:{kind:"explicit-correction"}});
+  const answer=conciseAnswer("Entendi a correção: "+correctionText+".");
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,learning:"explicit-correction"}});
+  log("MEMORY","Correção explícita salva automaticamente",{correction:correctionText});
+  return {answer,speechText:buildSpeechText(answer),provider:"local-memory",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"learning",questionType:"correction",subject:"",entities:[],tool:null,learning:{correction:true},queries:[],sources:[],analysis:{totalSources:0}};
  }
  const contextual=resolveContextualQuestion(q,conversationContext);
  const identityQuestion=/^\s*(?:quem\s+(?:e|é)\s+voce|quem\s+(?:e|é)\s+você|qual\s+(?:e|é)\s+seu\s+nome|como\s+voce\s+se\s+chama|como\s+você\s+se\s+chama)\s*[?!.]*\s*$/i.test(rawQuestion);
