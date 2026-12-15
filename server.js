@@ -1158,6 +1158,12 @@ async function handleChat(b, progress=()=>{}){
   return {answer,speechText:buildSpeechText(answer),provider:"local-identity",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"IDENTIDADE",questionType:"identidade",subject:"Isaac",entities:[],tool:null,learning:{facts:Object.keys(memory.facts||{}).length},queries:[],sources:[],analysis:{totalSources:0}};
  }
  const contextualQuestion=contextual.question;
+ const normalizedLocalQuestion=String(contextualQuestion||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ if(/\b(?:o que|oque|oq)\s+67\b/.test(normalizedLocalQuestion)){
+  const answer="É farmar muita aura e fazer 16 e 28.";
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,deterministic:true}});
+  return {answer,speechText:buildSpeechText(answer),provider:"local-memory",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"CONVERSA",questionType:"definicao",subject:"67",entities:[],tool:null,learning:{facts:Object.keys(memory.facts||{}).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
  if(contextual.used)log("CONTEXT","Assunto anterior reaproveitado para interpretar continuação",{original:q,resolved:contextualQuestion,source:contextual.source.slice(0,500)});
  const rememberedFact=findPersonalFact(contextualQuestion,memory,conversationContext);
  if(rememberedFact&&(/\bqual\b|\bquem\b|\bnome\b|\blembra\b/i.test(contextualQuestion))){
