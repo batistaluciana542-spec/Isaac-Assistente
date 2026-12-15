@@ -1390,6 +1390,8 @@
                 if(!data)throw Error('O servidor não retornou uma resposta válida.');
                 return data;
             }
+            // Disponibiliza o cliente de chat para módulos separados da página, como o modo escrita.
+            window.requestIsaacJson = requestIsaacJson;
 
             async function sendTextToIsaac(question){
                 const text=cleanVoiceText(question);
@@ -1711,7 +1713,7 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
   try{
    const controller=new AbortController();
    const timeout=setTimeout(()=>controller.abort(),180000);
-   const data=await requestIsaacJson(text,controller.signal,sessionId);
+   const data=await window.requestIsaacJson(text,controller.signal,sessionId);
    clearTimeout(timeout);
    status.remove();
    if(!data)throw Error('O servidor não retornou uma resposta válida.');
