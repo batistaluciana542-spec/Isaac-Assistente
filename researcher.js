@@ -2,8 +2,18 @@ import { askLocalModel, localModelConfigured } from "./local-model.js";
 const STOP=new Set(["a","o","e","de","do","da","dos","das","em","no","na","nos","nas","um","uma","uns","umas","que","para","por","com","sem","sobre","como","qual","quais","quando","onde","quem","é","ser","ao","aos","às","as","os","se","ou","mais","menos","muito","hoje","agora","me","te","eu","voce","você","por","favor","pode","poderia"]);
 export function normalize(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();}
 export function words(s){return[...new Set(normalize(s).match(/[a-z0-9]{3,}/g)||[])].filter(x=>!STOP.has(x));}
+export function resolveRelativeTime(question){
+ const raw=String(question||"").trim();
+ const year=new Date().getFullYear();
+ return raw
+  .replace(/\b(\d{1,2})\s+anos?\s+atr[aá]s\b/gi,(_,n)=>String(year-Number(n)))
+  .replace(/\banos?\s+atr[aá]s\s+(\d{1,2})\b/gi,(_,n)=>String(year-Number(n)))
+  .replace(/\bh[aá]\s+(\d{1,2})\s+anos?\b/gi,(_,n)=>String(year-Number(n)))
+  .replace(/\bno\s+ano\s+passado\b/gi,String(year-1))
+  .replace(/\bano\s+passado\b/gi,String(year-1));
+}
 export function extractMainTerms(question){
- const raw=String(question||"").trim(),n=normalize(raw),qualifiers=[];
+ const raw=resolveRelativeTime(question).trim(),n=normalize(raw),qualifiers=[];
  if(/por que|porque|motivo|razao/.test(n))qualifiers.push("causa");
  else if(/o que|oque|significa|definicao/.test(n))qualifiers.push("definição");
  else if(/como|funciona|maneira|passo a passo/.test(n))qualifiers.push("como funciona");
@@ -17,7 +27,7 @@ export function extractMainTerms(question){
  const main=words(raw).slice(0,18),numbers=(n.match(/\b\d+(?:[.,]\d+)?(?:%|kg|g|km|m|cm|h|horas?|anos?|reais?)?\b/g)||[]);
  return [...new Set([...main,...numbers,...qualifiers])].slice(0,22);
 }
-export function buildSearchQuery(question){return extractMainTerms(question).join(" ").trim();}
+export function buildSearchQuery(question){return extractMainTerms(resolveRelativeTime(question)).join(" ").trim();}
 function compactSearchFallback(question,conversationContext=""){
  const recent=Array.isArray(conversationContext)?conversationContext.slice(-4).map(x=>String(x?.content||"")).join(" "):String(conversationContext||"");
  const terms=[...new Set([...words(question),...words(recent)])];
@@ -37,7 +47,7 @@ export async function rewriteSearchQuery(question,conversationContext=[]){
  }catch{return fallback;}
 }
 export function buildQueries(question){
- const raw=String(question||"").trim(),base=buildSearchQuery(raw)||raw,n=normalize(raw),qs=[];
+ const raw=resolveRelativeTime(question).trim(),base=buildSearchQuery(raw)||raw,n=normalize(raw),qs=[];
  const subject=extractMainTerms(raw).filter(x=>!["causa","definição","como funciona","quem","data","localização","preço","atual","comparação"].includes(x)).slice(0,10).join(" ");
  const add=(q)=>{const s=String(q||"").replace(/\\s+/g," ").trim();if(s&&s.length>=3)qs.push(s);};
  // A consulta principal preserva o assunto real. Nada de sufixos genéricos que empurram
