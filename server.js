@@ -201,6 +201,8 @@ function localKnowledgeFallback(question){
   return "Jair Messias Bolsonaro é um político brasileiro e ex-capitão do Exército. Ele foi presidente do Brasil de 2019 a 2022. Também é conhecido por sua atuação política de direita e por ter sido uma figura bastante polarizadora na política brasileira.";
  if(/\bqual o nome do presidente do brasil\b|\bquem e o presidente do brasil\b/.test(q))
   return "O presidente do Brasil é Luiz Inácio Lula da Silva, conhecido como Lula. Ele ocupa a Presidência desde 1º de janeiro de 2023, após ter vencido a eleição presidencial de 2022.";
+ if(/\bquem foi (?:o )?presidente do brasil\b|\bquem era (?:o )?presidente do brasil\b|\bquem foi presidente do brasil antes do lula\b|\bquem era presidente do brasil antes do lula\b/.test(q))
+  return "Se você está perguntando pelo presidente imediatamente anterior a Lula, foi Jair Messias Bolsonaro, que exerceu a Presidência do Brasil de 2019 a 2022. O Brasil já teve vários outros presidentes antes dele.";
  if(/\bquem e lula\b|\bquem e luiz inacio lula da silva\b/.test(q))
   return "Luiz Inácio Lula da Silva, conhecido como Lula, é um político brasileiro. Ele foi presidente do Brasil de 2003 a 2010 e voltou ao cargo em 1º de janeiro de 2023.";
  if(/\bquem e jesus\b|\bquem foi jesus\b|\bquem foi jesus de nazare\b/.test(q))
