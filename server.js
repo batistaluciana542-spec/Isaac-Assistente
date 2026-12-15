@@ -1531,40 +1531,6 @@ http.createServer(async(req,res)=>{
   log("PROACTIVE","Pergunta proativa disponível",{notificationId:item.id,eventId:item.eventId,question:item.message});
  });
 })
-   try{
-
-   }catch(e){logError(e,{route:"grok-second-review",sessionId,question:rawQuestion.slice(0,1000)});secondReview=null;}
-   if(secondReview.correct!==true&&secondReview.severity==="critical"&&secondReview.confidence>=0.75){
-    const correctionText=("Segunda revisão: "+secondReview.assessment+" | Erros: "+secondReview.errors.join(" ; ")+" | Terceira correção: "+secondReview.hints.join(" ; ")).slice(0,3000);
-    const validCorrection=validateLearningCandidate({type:"correction",content:correctionText,confidence:secondReview.confidence});
-    if(validCorrection){
-     await persistLearning({sessionId,type:"correction",content:correctionText,source:"grok",confidence:secondReview.confidence,metadata:{kind:"second-review",intent:analysis.intent||parsedKind}});
-     memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
-     memory.corrections.push({text:correctionText,source:"grok",confidence:secondReview.confidence});
-     memory.corrections=memory.corrections.slice(-100);
-     saveMemory(memory);
-    }
-    progress("corrigindo","A segunda resposta ainda precisa de correção");
-    const finalGroq=await grokFinalCorrection({question:rawQuestion,firstAnswer:firstIsaacAnswer,secondAnswer:secondIsaacAnswer,review:secondReview,context:grokContext});
-    if(finalGroq)answer=finalGroq;
-   }
-  }
- }else{
-  answer=firstIsaacAnswer;
- }
- const finalConfidence=Number(grokResult.answerConfidence||0);
- if(finalConfidence>0) log("CONFIDENCE","Confiança da resposta final",{sessionId,score:finalConfidence,reviewed:Boolean(grokResult.review)});
- answer=conciseAnswer(await forcePtBr(answer));
- if(memoryIntent&&conversationContext.length){
-  const recalled=conversationContext.slice(0,8).map(x=>x.role+": "+x.content).join(" | ").slice(0,2200);
-  answer += "\n\nHistórico recuperado: "+recalled;
- }
- progress("finalizando","Finalizando resposta");
- const updated=learnFromExchange(memory,rawQuestion,answer,0,{intent:analysis.intent,kind:analysis.intent==="information"?"question":"conversation"}); memoryPromise=Promise.resolve(updated); saveMemory(updated);
- scheduleLongTermMemory(updated,sessionId);
- await addMessage({sessionId,role:"assistant",content:answer,meta:{searched,tool:null}});
- return {answer,speechText:buildSpeechText(answer),provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},searchQuery:r.searchQuery||"",queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
-}
 // =====================================================
 // VOZ DO PRIMORIS: TTS
 // Voz identificada: Charlie (ID usado no PRIMORIS/EventLab)
