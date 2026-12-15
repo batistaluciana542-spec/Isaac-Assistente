@@ -2103,7 +2103,7 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
       recorder.onerror=e=>log('ERRO CÂMERA','Erro do gravador: '+String(e?.error?.message||'não foi possível gravar.'));
       recorder.onstop=async()=>{
         const blob=new Blob(chunks,{type:recorder?.mimeType||'video/webm'});
-        if(!window.isaacCameraKeepRecording)await uploadRecording(blob);
+        if(window.isaacCameraKeepRecording)await uploadRecording(blob);
         chunks=[];
       };
       recorder.start(1000);
