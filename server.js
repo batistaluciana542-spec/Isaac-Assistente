@@ -203,6 +203,8 @@ function localKnowledgeFallback(question){
   return "O presidente do Brasil é Luiz Inácio Lula da Silva, conhecido como Lula. Ele ocupa a Presidência desde 1º de janeiro de 2023, após ter vencido a eleição presidencial de 2022.";
  if(/\bquem e lula\b|\bquem e luiz inacio lula da silva\b/.test(q))
   return "Luiz Inácio Lula da Silva, conhecido como Lula, é um político brasileiro. Ele foi presidente do Brasil de 2003 a 2010 e voltou ao cargo em 1º de janeiro de 2023.";
+ if(/\bquem e jesus\b|\bquem foi jesus\b|\bquem foi jesus de nazare\b/.test(q))
+  return "Jesus de Nazaré foi um mestre religioso judeu do século I, figura central do cristianismo. Os relatos sobre sua vida e ensinamentos aparecem principalmente nos Evangelhos do Novo Testamento, e ele é reconhecido pelos cristãos como o Messias e Filho de Deus.";
  return null;
 }
 function conciseAnswer(text){
@@ -1199,6 +1201,29 @@ async function handleChat(b, progress=()=>{}){
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
 
  if(!answer)answer=researchMode?await synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
+
+ const genericFailure=/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|não consegui confirmar essa informação agora\. tente novamente quando o modelo local estiver disponível\.?|não consegui consultar fontes agora, mas também não vou deixar você sem resposta\. minha base local não conseguiu confirmar essa informação\.?|não consegui concluir a resposta agora, mas o isaac continua disponível\.?|não consegui processar sua mensagem no momento\.?|entendi\. tô acompanhando você\. continua de onde parou\.?|entendi\. estou acompanhando você\. continue de onde parou\.?)$/i.test(String(answer||"").trim());
+ if(researchMode&&genericFailure){
+  const deterministicKnowledge=localKnowledgeFallback(contextualQuestion);
+  if(deterministicKnowledge){
+   answer=deterministicKnowledge;
+   log("FALLBACK","Resposta factual recuperada pelo núcleo local",{sessionId,question:contextualQuestion.slice(0,500),source:"localKnowledgeFallback"});
+  }else if(localModelConfigured()&&(r.sources||[]).length){
+   try{
+    const evidence=(r.sources||[]).slice(0,3).map((s,i)=>"[FONTE "+(i+1)+"] "+String(s.title||"").trim()+"\n"+String(s.content||s.snippet||"").replace(/\s+/g," ").trim().slice(0,1800)).join("\n\n");
+    const retry=await askLocalModel({
+     messages:[
+      {role:"system",content:"Você é o redator factual do Isaac. Responda diretamente à pergunta em português do Brasil usando as evidências abaixo. Não diga que não conseguiu responder, não mencione o processo interno e não copie as fontes. Se as evidências realmente não sustentarem a resposta, diga apenas que não foi possível confirmar."},
+      {role:"user",content:"PERGUNTA:\n"+String(contextualQuestion||"")+"\n\nEVIDÊNCIAS:\n"+evidence}
+     ],
+     temperature:0.1,maxTokens:260,
+     timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000,30000)
+    });
+    if(retry&&retry.trim()&&!genericFailure.test(retry.trim()))answer=retry.trim();
+   }catch(e){logError(e,{route:"research-short-retry",sessionId});}
+  }
+ }
+
  const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages)+"\\n\\nAPRENDIZADOS PERSISTENTES RELEVANTES:\\n"+persistentLearningContext;
  const originalIsaacAnswer=answer;
  const grokResult=await consultGrokBeforeReply({sessionId,question:rawQuestion,draft:answer,intent:analysis.intent||parsedKind,context:grokContext,memory});
@@ -1594,7 +1619,6 @@ http.createServer(async(req,res)=>{
     "X-Accel-Buffering":"no"
    });
    const send=(event,data)=>{if(res.writableEnded||res.destroyed)return false;try{let payload;try{payload=JSON.stringify(data??{});}catch(_){payload=JSON.stringify({error:"Falha ao serializar resposta do streaming."});}res.write("event: "+event+"\ndata: "+payload+"\n\n");return true}catch(_){return false}};
-   send("status",{state:"recebendo",message:"Recebendo sua solicitação"});
    try{
     const result=await handleChat(b,(state,message)=>send("status",{state,message}));
     send("done",result);
