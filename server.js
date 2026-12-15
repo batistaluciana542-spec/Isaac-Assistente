@@ -622,8 +622,8 @@ async function research(question){
  // e distribuídos entre sites diferentes antes da síntese.
  const normalizedResearchQuestion=String(question||"").replace(/\\b(\\d{1,2})\\s+anos?\\s+atras\\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n))).replace(/\\bha\\s+(\\d{1,2})\\s+anos?\\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n))).replace(/\\bano\\s+passado\\b/gi,String(new Date().getFullYear()-1));
  const profile=researchProfile(normalizedResearchQuestion);
- const keywordQuery=buildSearchQuery(question)||String(question||"").trim();
- const n=String(question||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ const keywordQuery=buildSearchQuery(normalizedResearchQuestion)||normalizedResearchQuestion;
+ const n=String(normalizedResearchQuestion||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
  const subject=extractMainTerms(String(question||""))
   .filter(x=>!["causa","definição","como funciona","quem","data","localização","preço","atual","comparação"].includes(x))
   .slice(0,10).join(" ")||keywordQuery;
@@ -643,12 +643,29 @@ async function research(question){
  const batches=await Promise.allSettled(queries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
  const unique=[],seen=new Set();
- for(const x of all)try{
-  const u=new URL(x.url),host=u.hostname.replace(/^www\./,""),key=host+u.pathname.replace(/\/$/,"");
-  if(seen.has(key))continue;
-  seen.add(key);
-  unique.push(x);
- }catch{}
+ const addUnique=(x)=>{
+  try{
+   const u=new URL(x.url),host=u.hostname.replace(/^www\./,""),key=host+u.pathname.replace(/\/$/,"");
+   if(seen.has(key))return;
+   seen.add(key);
+   unique.push(x);
+  }catch{}
+ };
+ for(const x of all)addUnique(x);
+
+ // Alguns mecanismos de busca bloqueiam ou mudam o HTML de resultados sem aviso.
+ // Quando isso acontece, a pesquisa principal pode voltar vazia mesmo havendo
+ // informação pública disponível. Use a busca estruturada da Wikipédia como
+ // segunda camada imediata, sem abandonar a pergunta.
+ if(!unique.length){
+  const wiki=await fallbackKnowledge(normalizedResearchQuestion);
+  for(const x of wiki)addUnique(x);
+  if(wiki.length)log("RESEARCH","Fallback estruturado recuperou fontes após busca vazia",{
+   question:String(question||"").slice(0,1000),
+   recovered:wiki.length,
+   domains:[...new Set(wiki.map(x=>{try{return new URL(x.url).hostname.replace(/^www\\./,"")}catch{return ""}}).filter(Boolean))]
+  });
+ }
 
  const ranked=rankSources(unique,question);
  // Ler várias fontes relevantes e manter diversidade de domínios. A fonte oficial
