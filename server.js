@@ -19,7 +19,7 @@ import { runAutonomousAgent, getAgentTelemetry, clearAgentTelemetry } from "./ag
 import { startProactiveMonitor } from "./proactive-monitor.js";
 import { recordInteraction, listActiveLearning, approveActiveLearning } from "./active-learning.js";
 import { askLocalModel, localModelConfigured, localModelInfo } from "./local-model.js";
-import { askGrokForIsaac, reviewGrokAnswer, reviewIsaacSecondAnswer, grokFinalCorrection, grokConfigured, grokInfo } from "./grok-client.js";
+import { askGrokForIsaac, reviewGrokAnswer, reviewIsaacSecondAnswer, grokFinalCorrection, grokConfigured, grokInfo, testGrokConnection } from "./grok-client.js";
 import { validateLearning as validateLearningCore, validateFact as validateFactCore, scoreAnswer } from "./confidence.js";
 import { persistConversation, persistLearning, persistenceInfo, exportPersistenceData } from "./learning-store.js";
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
@@ -1527,6 +1527,25 @@ http.createServer(async(req,res)=>{
    return json(res,200,{ok:true,configured:true,key:SECURITY.apiKey,masked:SECURITY.apiKey.slice(0,4)+"••••••••"+SECURITY.apiKey.slice(-4),endpoint:"/api/isaac/chat",rateLimit:SECURITY.rateLimit,rateWindowMs:SECURITY.rateWindowMs});
   }
   if(u.pathname==="/api/groq/status"&&req.method==="GET")return json(res,200,{ok:true,...groqStatus()});
+  if(u.pathname==="/api/groq/test"&&req.method==="GET"){
+   const started=performance.now();
+   try{
+    const result=await testGrokConnection();
+    log("GROQ","DIAGNÓSTICO MANUAL DO GROQ",{
+     ok:Boolean(result?.ok),
+     status:Number(result?.status||0),
+     reason:String(result?.reason||""),
+     model:String(result?.model||""),
+     endpoint:String(result?.endpoint||""),
+     durationMs:Math.round((performance.now()-started)*100)/100,
+     limits:result?.limits||{}
+    });
+    return json(res,200,{ok:Boolean(result?.ok),groq:result});
+   }catch(e){
+    logError(e,{route:"/api/groq/test"});
+    return json(res,200,{ok:false,groq:{ok:false,status:0,reason:String(e?.message||e)}});
+   }
+  }
   if(u.pathname==="/api/groq/toggle"&&req.method==="POST"){
    const body=await readBody(req);
    if(typeof body.enabled!=="boolean")return json(res,400,{ok:false,error:"Informe enabled como true ou false."});
