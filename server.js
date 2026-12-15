@@ -1882,8 +1882,8 @@ http.createServer(async(req,res)=>{
    return json(res,200,{facts:m.facts,learnedExamples:m.examples.length,stats:m.stats,corrections:m.corrections||[],conversation:await conversationStats()});
   }
   if(u.pathname==="/api/conversation"&&req.method==="GET"){const sessionId=u.searchParams.get("sessionId")||"default",q=u.searchParams.get("q")?.trim(),all=u.searchParams.get("all")==="1";if(q)return json(res,200,{sessionId,allSessions:all,results:await searchConversation(q,{sessionId,limit:50,allSessions:all})});return json(res,200,{sessionId,allSessions:all,messages:await recentConversation(sessionId,100,{allSessions:all})});}
-  if(u.pathname==="/"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");if(!hasValidBrowserSession(req))issueBrowserSession(res);res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});return res.end(html);}
-  if(u.pathname==="/index.html"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");if(!hasValidBrowserSession(req))issueBrowserSession(res);res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});return res.end(html);}
+  if(u.pathname==="/"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");if(!hasValidBrowserSession(req))issueBrowserSession(res);res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Permissions-Policy":"camera=(self)"});return res.end(html);}
+  if(u.pathname==="/index.html"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");if(!hasValidBrowserSession(req))issueBrowserSession(res);res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Permissions-Policy":"camera=(self)"});return res.end(html);}
   return json(res,404,{error:"Rota não encontrada."});
  }catch(e){if(res.headersSent||res.writableEnded||res.destroyed){try{res.destroy()}catch(_){}}else{json(res,500,{error:e.message||"Erro interno."})}}
 }).listen(PORT,HOST,()=>{
