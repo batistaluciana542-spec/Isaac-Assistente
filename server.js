@@ -874,6 +874,11 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
    hints.length?"Pistas para o Isaac:\\n- "+hints.join("\\n- "):"",
    "REGRA: isto é uma cola de revisão, não uma resposta final. O Isaac deve entender a avaliação, corrigir o próprio erro e escrever a resposta com suas próprias palavras. Não copie uma resposta pronta do Groq."
   ].filter(Boolean).join("\\n");
+  // Expor no monitor o feedback útil do Groq, sem expor raciocínio interno privado.
+  // Assim o usuário consegue ver exatamente o que foi apontado e ensinado.
+  if(assessment)log("GROK","AVALIAÇÃO DO GROQ",{sessionId,assessment:assessment.slice(0,4000)});
+  if(errors.length)log("GROK","ERROS APONTADOS PELO GROQ",{sessionId,errors});
+  if(hints.length)log("GROK","PISTAS/ENSINAMENTO DO GROQ PARA O ISAAC",{sessionId,hints});
   log("GROK","Avaliação concluída; Groq atuou como professor",{sessionId,intent:grok.intent||intent,correct,assessment:assessment.slice(0,3000),errors,hints,learned,model:grok.model||grokInfo().model});
   return{answer:draft,grok,learned,consultantGuidance:needsIsaacCorrection?consultantGuidance:"",answerConfidence:grokConfidence,correct,severity,errors,hints};
  }catch(e){
