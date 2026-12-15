@@ -1236,8 +1236,23 @@ async function handleChat(b, progress=()=>{}){
   const isaacContext=String(conversationContext.map(x=>x.role+": "+x.content).join("\n")).slice(-7000);
   progress("aprendendo","Isaac recebeu a orientação e está corrigindo a própria resposta");
   const regenerated=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext+"\n\n"+grokResult.consultantGuidance+"\n\n"+isaacContext);
-  if(regenerated&&regenerated.trim())secondIsaacAnswer=regenerated.trim();
+  // Uma revisão do Groq nunca pode apagar uma resposta factual boa.
+  // Em alguns casos o Qwen recebe a orientação corretamente, mas devolve uma
+  // frase genérica de conversa. Nesse cenário preservamos a primeira resposta
+  // útil e só aceitamos a segunda se ela realmente contiver uma resposta.
+  const weakIsaacAnswer=(value)=>{
+   const s=String(value||"").trim();
+   return !s||/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|não consegui confirmar essa informação agora\.? tente novamente quando o modelo local estiver disponível\.?|não consegui consultar fontes agora.*|não consegui concluir a resposta agora.*|não consegui processar sua mensagem.*|entendi\.?\s*(?:tô|estou) acompanhando você\.?\s*(?:continua|continue) de onde parou\.?|não consegui responder agora.*)$/i.test(s);
+  };
+  if(regenerated&&regenerated.trim()&&!weakIsaacAnswer(regenerated))secondIsaacAnswer=regenerated.trim();
   answer=secondIsaacAnswer||firstIsaacAnswer;
+  if(weakIsaacAnswer(answer)&&!weakIsaacAnswer(firstIsaacAnswer))answer=firstIsaacAnswer;
+  if(weakIsaacAnswer(answer)&&researchMode){
+   try{
+    const recovered=localKnowledgeFallback(contextualQuestion)||await synthesizeResearch(researchQuestion,r,null);
+    if(recovered&&!weakIsaacAnswer(recovered))answer=recovered;
+   }catch(e){logError(e,{route:"research-post-review-recovery",sessionId});}
+  }
   if(isGroqEnabled()&&grokConfigured()){
    progress("revisando","Verificando a segunda resposta do Isaac");
    try{
