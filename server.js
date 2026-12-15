@@ -241,6 +241,7 @@ function deterministicIsaacFallback(question){
  return "";
 }
 function localKnowledgeFallback(question){
+ // Fallback local com declaração única de q para evitar colisões de escopo no deploy.
  const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
  if(/\bn[aã]o\s+matar[aá]s\b/.test(q))
   return "A frase “não matarás” aparece em Êxodo 20:13. Ela também é repetida em Deuteronômio 5:17.";
