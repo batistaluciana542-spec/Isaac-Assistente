@@ -769,7 +769,8 @@ async function synthesizeResearch(question,r,tool){
       messages:[{role:"system",content:prompts[attempt].system},{role:"user",content:prompts[attempt].user}],
       temperature:0.1,
       maxTokens:attempt===0?600:450,
-      timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000,45000)
+      timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000,45000),
+      think:false
      })||"").trim();
      const invalid=/^(não consegui|nao consegui|não posso|nao posso|ainda não tenho|ainda nao tenho|não consegui confirmar|nao consegui confirmar|não consegui consultar|nao consegui consultar)\b/i.test(local);
      if(local&&!invalid&&local.length>=40)return local;
@@ -787,7 +788,8 @@ async function synthesizeResearch(question,r,tool){
       {role:"user",content:"PERGUNTA:\n"+String(question||"")+"\n\nEVIDÊNCIAS:\n"+evidence}
      ],
      temperature:0.15,maxTokens:500,
-     timeoutMs:45000
+     timeoutMs:45000,
+     think:false
     })||"").trim();
     if(fallback&&fallback.length>=40&&!/^(não consegui|nao consegui|não posso|nao posso)\b/i.test(fallback))return fallback;
    }catch(error){logError(error,{route:"research-evidence-final-retry"});}
