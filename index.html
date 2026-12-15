@@ -1828,7 +1828,7 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
   try{input.focus({preventScroll:true})}catch(_){try{input.focus()}catch(__){}}
   setTimeout(()=>{try{input.focus({preventScroll:true})}catch(_){}},50);
   setTimeout(()=>{try{input.focus({preventScroll:true})}catch(_){}},180);
-  setTimeout(()=>{opening=false},350);
+  setTimeout(()=>{opening=false},1000);
  }
  button.addEventListener('pointerdown',openKeyboard,{capture:true,passive:true});
  button.addEventListener('pointerup',openKeyboard,{capture:true,passive:true});
