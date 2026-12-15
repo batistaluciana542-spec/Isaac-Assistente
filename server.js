@@ -1308,13 +1308,26 @@ async function handleChat(b, progress=()=>{}){
       maxTokens:700,
       timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||25000,25000)
      });
-     const candidate=String(regenerated||"").trim();
-     const generic=/^(entendi[.!]?\s*(tô|estou) acompanhando você[.!]?\s*(continua|continue) de onde parou[.!]?|ainda não tenho conhecimento local suficiente para responder isso[.!]?|não consegui concluir a resposta agora,?\s*mas o isaac continua disponível\.?|não consegui processar sua mensagem no momento\.?)$/i;
-     if(candidate&&!generic.test(candidate)){
+     let candidate=String(regenerated||"").trim();
+     // Respostas de acompanhamento não são respostas. Também rejeitamos respostas
+     // curtas demais, porque o Qwen às vezes devolve uma frase social quando recebe
+     // contexto de conversa junto com uma pergunta factual.
+     const generic=/^(entendi|ok|certo|beleza|tô acompanhando|estou acompanhando|continue de onde parou|não consegui|nao consegui|não posso|nao posso|ainda não tenho|ainda nao tenho|não entendi|nao entendi)\\b/i;
+     if(!candidate||generic.test(candidate)||candidate.length<60){
+      log("LOCAL_MODEL","Primeira nova resposta rejeitada por ser vazia, curta ou genérica",{sessionId,chars:candidate.length});
+      try{
+       const researchRetry=await synthesizeResearch(researchQuestion,r,null);
+       const retryCandidate=String(researchRetry||"").trim();
+       if(retryCandidate&&!generic.test(retryCandidate)&&retryCandidate.length>=60)candidate=retryCandidate;
+      }catch(e){
+       logError(e,{route:"grok-gate-research-regeneration",sessionId});
+      }
+     }
+     if(candidate&&!generic.test(candidate)&&candidate.length>=60){
       secondIsaacAnswer=candidate;
       log("LOCAL_MODEL","Isaac produziu nova resposta factual após ensinamento do Groq",{sessionId,chars:candidate.length});
      }else{
-      log("LOCAL_MODEL","Isaac produziu resposta vazia ou genérica após ensinamento do Groq",{sessionId});
+      log("LOCAL_MODEL","Isaac não produziu uma resposta factual válida após o ensinamento do Groq",{sessionId,chars:candidate.length});
      }
     }catch(e){
      logError(e,{route:"grok-gate-factual-regeneration",sessionId});
