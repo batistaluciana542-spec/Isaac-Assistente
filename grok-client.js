@@ -62,9 +62,9 @@ export async function reviewIsaacSecondAnswer({question,firstAnswer,secondAnswer
     ]
    })
   });
-  if(!response.ok)return{correct:true,confidence:0,assessment:"",errors:[],hints:[]};
+  if(!response.ok)return{correct:false,severity:"critical",confidence:0,assessment:"Groq não respondeu à segunda revisão.",errors:["Falha na validação externa."],hints:["Não liberar a resposta sem uma nova revisão."],reviewError:true};
   const data=await response.json(), parsed=cleanJson(extractText(data));
-  if(!parsed)return{correct:true,confidence:0,assessment:"",errors:[],hints:[]};
+  if(!parsed)return{correct:false,severity:"critical",confidence:0,assessment:"Groq retornou uma revisão inválida.",errors:["Formato de revisão inválido."],hints:["Não liberar a resposta sem uma nova revisão."],reviewError:true};
   return{
    correct:parsed.correct===true,
    severity:["none","minor","critical"].includes(String(parsed.severity||"").toLowerCase())?String(parsed.severity).toLowerCase():(parsed.correct===true?"none":"critical"),
@@ -73,7 +73,7 @@ export async function reviewIsaacSecondAnswer({question,firstAnswer,secondAnswer
    errors:Array.isArray(parsed.errors)?parsed.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5):[],
    hints:Array.isArray(parsed.hints)?parsed.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5):[]
   };
- }catch{return{correct:true,confidence:0,assessment:"",errors:[],hints:[]}}
+ }catch(e){return{correct:false,severity:"critical",confidence:0,assessment:"Falha de comunicação com o Groq.",errors:[String(e?.message||"erro externo").slice(0,300)],hints:["Não liberar a resposta sem validação."],reviewError:true}}
  finally{clearTimeout(timeout);}
 }
 
@@ -128,7 +128,7 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
   "Avalie a resposta do Isaac. Se estiver errada, dê apenas a correção necessária e uma pista para ele reconstruir a resposta. Não responda pelo Isaac."
  ].join("\n\n");
  const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_TIMEOUT_MS)||60000));
+ const timeout=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_TIMEOUT_MS)||15000));
  try{
   const response=await fetch(baseUrl(),{
    method:"POST",
