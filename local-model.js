@@ -24,6 +24,34 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),Math.max(1000,Number(timeoutMs)||45000));
   try{
+    const list=Array.isArray(messages)?messages:[];
+    // Para chamadas sem raciocínio, use /api/generate diretamente. Isso evita
+    // proxies que colocam a resposta final em campos de thinking e deixam
+    // message.content vazio no endpoint /api/chat.
+    if(think===false){
+      const prompt=list.map(m=>{
+        const role=String(m?.role||"user").toUpperCase();
+        const content=String(m?.content||"").trim();
+        return content?role+":\\n"+content:"";
+      }).filter(Boolean).join("\\n\\n");
+      if(!prompt)return null;
+      const response=await fetch(baseUrl()+"/api/generate",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        signal:controller.signal,
+        body:JSON.stringify({
+          model:modelName(),
+          prompt,
+          stream:false,
+          think:false,
+          options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}
+        })
+      });
+      if(!response.ok)return null;
+      const data=await response.json();
+      return cleanReasoningOutput(data?.response ?? data?.message?.content ?? data?.output_text) || null;
+    }
+
     const response=await fetch(baseUrl()+"/api/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json"},
@@ -31,46 +59,17 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
       body:JSON.stringify({
         model:modelName(),
         messages:[
-          ...(reasoningEnabled() && think !== false ? [{role:"system",content:"Use reasoning internally before answering. Do not expose chain-of-thought, hidden analysis or <think> blocks. Return only the final answer in Portuguese do Brasil."}] : []),
-          ...(Array.isArray(messages)?messages:[])
+          ...(reasoningEnabled() ? [{role:"system",content:"Use reasoning internally before answering. Do not expose chain-of-thought, hidden analysis or <think> blocks. Return only the final answer in Portuguese do Brasil."}] : []),
+          ...list
         ],
         stream:false,
         ...(typeof think === "boolean" ? {think} : {}),
         options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}
       })
     });
-    if(!response.ok) return null;
+    if(!response.ok)return null;
     const data=await response.json();
-    const text=cleanReasoningOutput(
-      data?.message?.content ??
-      data?.response ??
-      data?.output_text ??
-      data?.output?.[0]?.content?.[0]?.text
-    );
-    if(text) return text;
-
-    // Alguns proxies/servidores compatíveis com Ollama podem devolver a resposta
-    // final fora de message.content. Tente o endpoint /api/generate sem expor
-    // nenhum campo de raciocínio interno.
-    const prompt=Array.isArray(messages)
-      ? messages.map(m=>String(m?.content||"").trim()).filter(Boolean).join("\n\n")
-      : "";
-    if(!prompt) return null;
-    const fallback=await fetch(baseUrl()+"/api/generate",{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      signal:controller.signal,
-      body:JSON.stringify({
-        model:modelName(),
-        prompt,
-        stream:false,
-        ...(typeof think === "boolean" ? {think} : {}),
-        options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}
-      })
-    });
-    if(!fallback.ok) return null;
-    const fallbackData=await fallback.json();
-    return cleanReasoningOutput(fallbackData?.response ?? fallbackData?.message?.content) || null;
+    return cleanReasoningOutput(data?.message?.content ?? data?.response ?? data?.output_text) || null;
   }catch{
     return null;
   }finally{
