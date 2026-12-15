@@ -1530,8 +1530,9 @@ http.createServer(async(req,res)=>{
   }
   if(u.pathname==="/api/chat"&&req.method==="POST"){
    const started=performance.now();
+   let body={};
    try{
-    const body=await readBody(req);
+    body=await readBody(req);
     body._requestId=req.isaacRequestId;
     recordInteraction({requestId:req.isaacRequestId,question:body.question||"",sessionId:body.sessionId||"default"});
     log("CHAT","Requisição recebida",{requestId:req.isaacRequestId,sessionId:body.sessionId||"default",question:String(body.question||"").slice(0,1000)});
@@ -1544,7 +1545,7 @@ http.createServer(async(req,res)=>{
     // Uma falha de memória/persistência/revisão não pode transformar uma pergunta
     // válida em HTTP 500. Tenta entregar uma resposta independente e registra o erro.
     try{
-     const bodyForFallback=typeof body==="object"&&body?body:{};
+     const bodyForFallback=body&&typeof body==="object"?body:{};
      const fallbackQuestion=String(bodyForFallback.question||"").trim();
      let fallbackAnswer="";
      if(fallbackQuestion){
