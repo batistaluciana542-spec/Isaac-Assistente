@@ -456,7 +456,7 @@ function resolveContextualQuestion(question,messages){
 
  // Perguntas curtas como "em qual capítulo?" dependem explicitamente
  // da pergunta anterior e não devem virar uma pesquisa independente.
- const vague=/^(?:e|entao|então|mas|ai|aí|isso|aquilo|qual|quais|quem|quando|onde|como|por que|porque|o que|oque|qual e|qual é|quem e|quem é|quando foi|onde fica|em qual|em que|qual capítulo|qual capitulo|em qual capítulo|em qual capitulo|qual versículo|qual versiculo|em qual versículo|em qual versiculo|o que se usa|o que usa|o que precisa|quais coisas|quais materiais|qual material|quanto custa|quanto sai|como faz|como fazer|como funciona|serve para que|serve pra que|pra que serve|e depois|e agora|e esse|e essa|e aquele|e aquela|isso usa|isso precisa|isso custa|tem como)\b/i.test(n);
+ const vague=/^(?:e|entao|então|mas|ai|aí|isso|aquilo|qual|quais|quando|onde|como|por que|porque|o que|oque|qual e|qual é|quando foi|onde fica|em qual|em que|qual capítulo|qual capitulo|em qual capítulo|em qual capitulo|qual versículo|qual versiculo|em qual versículo|em qual versiculo|o que se usa|o que usa|o que precisa|quais coisas|quais materiais|qual material|quanto custa|quanto sai|como faz|como fazer|como funciona|serve para que|serve pra que|pra que serve|e depois|e agora|e esse|e essa|e aquele|e aquela|isso usa|isso precisa|isso custa|tem como)\b/i.test(n);
  if(!vague)return {question:current,used:false,source:""};
 
  const previous=[...messages].reverse().find(m=>m?.role==="user"&&String(m.content||"").trim()&&String(m.content||"").trim()!==current);
