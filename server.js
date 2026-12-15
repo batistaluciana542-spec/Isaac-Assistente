@@ -912,7 +912,7 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
   const severity=["none","minor","critical"].includes(String(grok.severity||"").toLowerCase())?String(grok.severity).toLowerCase():(grok.correct===true?"none":"critical");
   const hints=Array.isArray(grok.hints)?grok.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[];
   const correct=grok.correct===true;
-  const needsIsaacCorrection=!correct&&severity==="critical";
+  const needsIsaacCorrection=!correct;
   const consultantGuidance=[
    "AVALIAÇÃO DO GROQ SOBRE A RESPOSTA DO ISAAC:",
    "Está correta: "+(correct?"SIM":"NÃO/INCOMPLETA"),
@@ -1243,70 +1243,133 @@ async function handleChat(b, progress=()=>{}){
 
  const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages)+"\\n\\nAPRENDIZADOS PERSISTENTES RELEVANTES:\\n"+persistentLearningContext;
  const originalIsaacAnswer=answer;
- const grokResult=await consultGrokBeforeReply({sessionId,question:rawQuestion,draft:answer,intent:analysis.intent||parsedKind,context:grokContext,memory});
- const firstIsaacAnswer=answer;
- let secondIsaacAnswer=firstIsaacAnswer;
+ const groqMustApprove=isGroqEnabled()&&grokConfigured();
+ let grokResult=null;
+ let firstIsaacAnswer=answer;
+ let secondIsaacAnswer="";
  let secondReview=null;
- if(grokResult.consultantGuidance){
-  const isaacContext=String(conversationContext.map(x=>x.role+": "+x.content).join("\n")).slice(-7000);
-  progress("aprendendo","Isaac recebeu a orientação e está corrigindo a própria resposta");
-  const regenerated=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext+"\n\n"+grokResult.consultantGuidance+"\n\n"+isaacContext);
-  // Uma revisão do Groq nunca pode apagar uma resposta factual boa.
-  // Em alguns casos o Qwen recebe a orientação corretamente, mas devolve uma
-  // frase genérica de conversa. Nesse cenário preservamos a primeira resposta
-  // útil e só aceitamos a segunda se ela realmente contiver uma resposta.
-  const weakIsaacAnswer=(value)=>{
-   const s=String(value||"").trim();
-   return !s||/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|não consegui confirmar essa informação agora\.? tente novamente quando o modelo local estiver disponível\.?|não consegui consultar fontes agora.*|não consegui concluir a resposta agora.*|não consegui processar sua mensagem.*|entendi\.?\s*(?:tô|estou) acompanhando você\.?\s*(?:continua|continue) de onde parou\.?|não consegui responder agora.*)$/i.test(s);
-  };
-  if(regenerated&&regenerated.trim()&&!weakIsaacAnswer(regenerated))secondIsaacAnswer=regenerated.trim();
-  answer=secondIsaacAnswer||firstIsaacAnswer;
-  if(weakIsaacAnswer(answer)&&!weakIsaacAnswer(firstIsaacAnswer))answer=firstIsaacAnswer;
-  if(weakIsaacAnswer(answer)&&researchMode){
-   try{
-    const recovered=localKnowledgeFallback(contextualQuestion)||await synthesizeResearch(researchQuestion,r,null);
-    if(recovered&&!weakIsaacAnswer(recovered))answer=recovered;
-   }catch(e){logError(e,{route:"research-post-review-recovery",sessionId});}
-  }
-  if(isGroqEnabled()&&grokConfigured()){
-   progress("revisando","Verificando a segunda resposta do Isaac");
-   try{
-    secondReview=await reviewIsaacSecondAnswer({question:rawQuestion,firstAnswer:firstIsaacAnswer,secondAnswer:secondIsaacAnswer,context:grokContext+"\n\n"+grokResult.consultantGuidance,intent:analysis.intent||parsedKind});
-    if(secondReview){
-     log("GROK","Segunda resposta do Isaac revisada",{sessionId,correct:secondReview.correct,severity:secondReview.severity,confidence:secondReview.confidence,assessment:secondReview.assessment,errors:secondReview.errors,hints:secondReview.hints});
-    }
-   }catch(e){
-    secondReview=null;
-    log("GROK","Falha na segunda revisão; mantendo resposta do Isaac",{sessionId,error:String(e?.message||e)});
-   }
-   if(secondReview&&secondReview.correct!==true&&secondReview.severity==="critical"&&secondReview.confidence>=0.75){
-    const correctionText=("Segunda revisão: "+secondReview.assessment+" | Erros: "+secondReview.errors.join(" ; ")+" | Terceira correção: "+secondReview.hints.join(" ; ")).slice(0,3000);
-    const validCorrection=validateLearningCandidate({type:"correction",content:correctionText,confidence:secondReview.confidence});
-    if(validCorrection){
-     await persistLearning({sessionId,type:"correction",content:correctionText,source:"grok",confidence:secondReview.confidence,metadata:{kind:"second-review",intent:analysis.intent||parsedKind}});
-     memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
-     memory.corrections.push({text:correctionText,source:"grok",confidence:secondReview.confidence});
-     memory.corrections=memory.corrections.slice(-100);
-     saveMemory(memory);
-    }
-    progress("corrigindo","A segunda resposta ainda precisa de correção");
+ 
+ // GATE OBRIGATÓRIO: quando o Groq está configurado, nenhuma resposta factual
+ // do Isaac é liberada antes de receber a avaliação dele.
+ if(groqMustApprove){
+  progress("revisando","Enviando a resposta do Isaac ao Groq para autorização");
+  grokResult=await consultGrokBeforeReply({
+   sessionId,
+   question:rawQuestion,
+   draft:firstIsaacAnswer,
+   intent:analysis.intent||parsedKind,
+   context:grokContext,
+   memory
+  });
+ 
+  const gateReceived=Boolean(grokResult?.grok);
+  const approved=gateReceived&&grokResult.correct===true;
+  log("GROK","GATE DE PERMISSÃO concluído",{
+   sessionId,
+   approved,
+   received:gateReceived,
+   correct:grokResult?.correct===true,
+   confidence:Number(grokResult?.answerConfidence||0),
+   severity:grokResult?.severity||"unknown",
+   question:String(rawQuestion||"").slice(0,1000)
+  });
+ 
+  if(!gateReceived){
+   // Sem avaliação do Groq, o Isaac não publica a resposta. Humanidade criou
+   // burocracia; desta vez ela tem uma função útil.
+   answer="Não posso liberar essa resposta sem a validação do Groq. A resposta foi recebida, mas a revisão externa não retornou.";
+   log("GROK","RESPOSTA BLOQUEADA: Groq não respondeu ao pedido de permissão",{sessionId});
+  }else if(approved){
+   // Permissão explícita recebida.
+   answer=firstIsaacAnswer;
+   log("GROK","PERMISSÃO CONCEDIDA: resposta do Isaac liberada",{sessionId,confidence:Number(grokResult.answerConfidence||0)});
+  }else{
+   // Reprovado: o Isaac recebe a avaliação e precisa escrever novamente.
+   const guidance=String(grokResult.consultantGuidance||"").trim();
+   progress("aprendendo","Groq reprovou a resposta e ensinou o Isaac a corrigi-la");
+   log("GROK","RESPOSTA BLOQUEADA: Groq encontrou erro; Isaac será ensinado antes de tentar novamente",{
+    sessionId,
+    errors:grokResult.errors||[],
+    hints:grokResult.hints||[],
+    assessment:String(grokResult.grok?.assessment||"").slice(0,3000)
+   });
+ 
+   if(guidance){
+    const isaacContext=String(conversationContext.map(x=>x.role+": "+x.content).join("\\n")).slice(-7000);
     try{
-     const finalGroq=await grokFinalCorrection({question:rawQuestion,firstAnswer:firstIsaacAnswer,secondAnswer:secondIsaacAnswer,review:secondReview,context:grokContext});
-     if(finalGroq)answer=finalGroq;
+     const regenerated=await answerAsConversation(
+      contextualQuestion,
+      sessionId,
+      memory,
+      conversationContext,
+      persistentLearningContext+"\\n\\n"+guidance+"\\n\\n"+isaacContext
+     );
+     if(regenerated&&regenerated.trim())secondIsaacAnswer=regenerated.trim();
     }catch(e){
-     log("GROK","Falha na correção final; mantendo resposta do Isaac",{sessionId,error:String(e?.message||e)});
+     logError(e,{route:"grok-gate-isaac-regeneration",sessionId});
     }
    }
-  }
-  if(looksLikeReviewLeak(answer)){
-   try{
-    const cleanSystem="Você é Isaac, assistente pessoal em português do Brasil. Responda diretamente à pergunta do usuário. Escreva somente a resposta final, em suas próprias palavras. Nunca mencione Groq, revisão, avaliação, erros, fontes indisponíveis ou o processo interno. Se souber a resposta, responda com confiança e de forma curta.";
-    const clean=await askLocalModel({messages:[{role:"system",content:cleanSystem},{role:"user",content:String(rawQuestion||"")}],temperature:0.2,maxTokens:350,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
-    if(clean&&clean.trim()&&!looksLikeReviewLeak(clean))answer=clean.trim();
-   }catch(e){log("LOCAL_MODEL","Falha ao limpar resposta meta",{sessionId,error:String(e?.message||e)});}
+ 
+   if(secondIsaacAnswer){
+    progress("revisando","Enviando a nova resposta do Isaac ao Groq para nova autorização");
+    try{
+     secondReview=await reviewIsaacSecondAnswer({
+      question:rawQuestion,
+      firstAnswer:firstIsaacAnswer,
+      secondAnswer:secondIsaacAnswer,
+      context:grokContext+"\\n\\n"+guidance,
+      intent:analysis.intent||parsedKind
+     });
+    }catch(e){
+     log("GROK","Falha na segunda autorização",{sessionId,error:String(e?.message||e)});
+     secondReview=null;
+    }
+ 
+    const secondApproved=Boolean(secondReview?.correct===true);
+    log("GROK","SEGUNDO GATE DE PERMISSÃO concluído",{
+     sessionId,
+     approved:secondApproved,
+     correct:secondReview?.correct===true,
+     severity:secondReview?.severity||"unknown",
+     confidence:Number(secondReview?.confidence||0),
+     errors:secondReview?.errors||[]
+    });
+ 
+    if(secondApproved){
+     answer=secondIsaacAnswer;
+     log("GROK","PERMISSÃO CONCEDIDA: resposta corrigida do Isaac liberada",{sessionId});
+    }else{
+     answer="O Groq ainda não autorizou a resposta corrigida. O Isaac recebeu a correção e não vai enviar uma resposta que não passou pela validação.";
+     log("GROK","RESPOSTA BLOQUEADA: segunda resposta do Isaac não recebeu permissão",{sessionId});
+ 
+     if(secondReview&&!secondReview.correct&&Number(secondReview.confidence||0)>=0.75){
+      const correctionText=("Segunda revisão: "+String(secondReview.assessment||"")+" | Erros: "+(secondReview.errors||[]).join(" ; ")+" | Pistas: "+(secondReview.hints||[]).join(" ; ")).slice(0,3000);
+      if(validateLearningCandidate({type:"correction",content:correctionText,confidence:Number(secondReview.confidence||0)})){
+       await persistLearning({sessionId,type:"correction",content:correctionText,source:"grok",confidence:Number(secondReview.confidence||0),metadata:{kind:"second-gate",intent:analysis.intent||parsedKind}});
+       memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
+       memory.corrections.push({text:correctionText,source:"grok",confidence:Number(secondReview.confidence||0)});
+       memory.corrections=memory.corrections.slice(-100);
+       await saveMemory(memory);
+      }
+     }
+    }
+   }else{
+    answer="O Groq não autorizou a primeira resposta e o Isaac não conseguiu produzir uma nova resposta para validação. Nenhuma resposta não autorizada foi enviada.";
+    log("GROK","RESPOSTA BLOQUEADA: Isaac não produziu uma segunda resposta",{sessionId});
+   }
   }
  }else{
+  // Se o Groq estiver deliberadamente desativado, mantém o comportamento local.
   answer=firstIsaacAnswer;
+  log("GROK","Gate não aplicado porque o Groq está desativado ou sem configuração",{sessionId});
+ }
+ 
+ if(looksLikeReviewLeak(answer)){
+  try{
+   const cleanSystem="Você é Isaac, assistente pessoal em português do Brasil. Responda diretamente à pergunta do usuário. Escreva somente a resposta final, em suas próprias palavras. Nunca mencione Groq, revisão, avaliação, erros, fontes indisponíveis ou o processo interno. Se souber a resposta, responda com confiança e de forma curta.";
+   const clean=await askLocalModel({messages:[{role:"system",content:cleanSystem},{role:"user",content:String(rawQuestion||"")}],temperature:0.2,maxTokens:350,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
+   if(clean&&clean.trim()&&!looksLikeReviewLeak(clean)&&(!groqMustApprove||secondReview?.correct===true||grokResult?.correct===true))answer=clean.trim();
+  }catch(e){log("LOCAL_MODEL","Falha ao limpar resposta meta",{sessionId,error:String(e?.message||e)});}
  }
  const finalConfidence=Number(grokResult.answerConfidence||0);
  if(finalConfidence>0) log("CONFIDENCE","Confiança da resposta final",{sessionId,score:finalConfidence,reviewed:Boolean(grokResult.review)});
