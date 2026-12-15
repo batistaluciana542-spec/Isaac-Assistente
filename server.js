@@ -597,105 +597,58 @@ function researchProfile(question){
 }
 
 async function research(question){
+ // PESQUISA RÁPIDA OBRIGATÓRIA:
+ // uma consulta bem formada + até 2 páginas relevantes. Sem Hyde, sem segunda
+ // passada e sem retry aqui. A revisão do Groq acontece depois da resposta do Isaac.
  const profile=researchProfile(question);
- const keywordQuery=buildSearchQuery(question)||extractMainTerms(question).slice(0,12).join(" ");
- const baseQueries=buildQueries(question);
- const temporalQueries=profile.currentFuture?[
-  keywordQuery+" 2026 2027 2028 planos atuais futuros",
-  keywordQuery+" proximas acoes fonte oficial"
- ]:[];
- const officialQueries=profile.officialDomains.map(domain=>keywordQuery+" site:"+domain);
- const queries=[...new Set([
-  keywordQuery,
-  ...baseQueries,
-  ...temporalQueries,
-  ...officialQueries
- ].filter(Boolean))].map(q=>String(q).replace(/\s+/g," ").trim()).filter(Boolean).slice(0,6);
+ const keywordQuery=buildSearchQuery(question)||String(question||"").trim();
+ const officialQuery=profile.officialDomains.length
+  ? keywordQuery+" site:"+profile.officialDomains[0]
+  : "";
+ const queries=[...new Set([keywordQuery,officialQuery].filter(Boolean))].slice(0,2);
 
  const batches=await Promise.allSettled(queries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
  const unique=[],seen=new Set();
  for(const x of all)try{
-  const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
+  const u=new URL(x.url),key=u.hostname.replace(/^www\\./,"")+u.pathname.replace(/\\/$/,"");
   if(seen.has(key))continue;
-  seen.add(key);unique.push(x);
+  seen.add(key);
+  unique.push(x);
  }catch{}
- const rankedSearch=rankSources(unique,question);
- let pages=await fetchPages(rankedSearch.slice(0,3));
- if(pages.length<2){
-  const extraQueries=[...new Set([...queries.slice(0,3).map(q=>q+" fonte oficial"),keywordQuery+" fonte confiável"])].slice(0,3);
-  const extraBatches=await Promise.allSettled(extraQueries.map(q=>searchWeb(q)));
-  const extra=extraBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
-  const merged=[...rankedSearch,...extra],seenExtra=new Set(),dedup=[];
-  for(const x of merged)try{
-   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
-   if(seen.has(key))continue; seen.add(key); dedup.push(x);
-  }catch{}
-  pages=await fetchPages(rankSources(dedup,question).slice(0,10));
- }
- let usable=pages;
- if(usable.length<2){
-  const wiki=await fallbackKnowledge(question);
-  usable=[...usable,...wiki];
- }
- if(!usable.length)usable=unique;
 
- // SEGUNDA PASSADA: se a primeira busca ficou superficial, procura especificamente o que faltou.
- let r=buildResearchContext(question,usable);
- const qualityBefore={
-  sources:r.sources.length,
-  strongSources:Number(r.analysis?.strongSources||0),
-  concreteData:Boolean(r.evidence?.hasConcreteData)
- };
- const needsSecondPass=Boolean(
-  r.sources.length<4 ||
-  Number(r.analysis?.strongSources||0)<2 ||
-  (!r.evidence?.hasConcreteData && /\\b(quando|data|ano|preço|valor|quanto|quem|onde|número|quantos|qual)\\b/i.test(question))
- );
- const focusedQueries=Array.isArray(r.followups)?r.followups.slice(0,5):[];
- if(needsSecondPass && focusedQueries.length){
-  log("RESEARCH","Primeira busca superficial; iniciando segunda busca focada",{qualityBefore,focusedQueries});
-  const secondBatches=await Promise.allSettled(focusedQueries.map(q=>searchWeb(q)));
-  const secondResults=secondBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
-  const merged=[...usable,...secondResults],seen2=new Set(),dedup2=[];
-  for(const x of merged)try{
-   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
-   if(seen2.has(key))continue;
-   seen2.add(key);dedup2.push(x);
-  }catch{}
-  const secondRanked=rankSources(dedup2,question);
-  const secondPages=await fetchPages(secondRanked.slice(0,3));
-  if(secondPages.length)usable=[...usable,...secondPages];
-  const mergedPages=[],seenPages=new Set();
-  for(const x of usable)try{
-   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
-   if(seenPages.has(key))continue;
-   seenPages.add(key);mergedPages.push(x);
-  }catch{}
-  usable=mergedPages;
-  r=buildResearchContext(question,usable);
-  r.secondPass={used:true,queries:focusedQueries,resultsFound:secondResults.length,pagesRead:secondPages.length,qualityBefore};
- }else{
-  r.secondPass={used:false,queries:focusedQueries,resultsFound:0,pagesRead:0,qualityBefore};
+ const ranked=rankSources(unique,question);
+ const pages=await fetchPages(ranked.slice(0,2));
+ let usable=pages;
+ if(!usable.length){
+  const wiki=await fallbackKnowledge(question);
+  usable=Array.isArray(wiki)?wiki.slice(0,2):[];
  }
- r.searchResultsRanked=rankedSearch.length;
+ if(!usable.length)usable=ranked.slice(0,2);
+
+ const r=buildResearchContext(question,usable);
  r.timeScope=profile.currentFuture?"CURRENT_FUTURE":profile.historical?"HISTORICAL":"TIMELESS";
  r.officialDomains=profile.officialDomains;
  r.queries=queries;
  r.searchQuery=queries.join(" | ");
- r.hyde={used:Boolean(hyde),hypothetical:hyde.slice(0,1200),semanticTerms};
+ r.secondPass={used:false,queries:[],resultsFound:0,pagesRead:0};
+ r.searchResultsRanked=ranked.length;
  r.researchQuality={
   queriesAttempted:queries.length,
   searchResults:unique.length,
-  rankedResults:rankedSearch.length,
+  rankedResults:ranked.length,
   pagesRead:pages.length,
   sourcesUsed:r.sources.length,
-  strongSources:Number(r.analysis?.strongSources||r.sources.filter(s=>Number(s._score)>=8).length),
-  fallbackUsed:pages.length<2,
-  secondPass:Boolean(r.secondPass?.used),
-  secondPassQueries:r.secondPass?.queries||[]
+  strongSources:Number(r.analysis?.strongSources||0),
+  fallbackUsed:pages.length===0,
+  secondPass:false
  };
- log("RESEARCH","Pesquisa finalizada",{used:Boolean(hyde),secondPass:Boolean(r.secondPass?.used),timeScope:r.timeScope,officialDomains:profile.officialDomains,semanticTerms:semanticTerms.slice(0,10),queries:queries.slice(0,8)});
+ log("RESEARCH","Pesquisa rápida finalizada",{
+  timeScope:r.timeScope,
+  queries,
+  searchResults:unique.length,
+  pagesRead:pages.length
+ });
  return r;
 }
 async function synthesizeResearch(question,r,tool){
@@ -1164,13 +1117,10 @@ async function handleChat(b, progress=()=>{}){
  // Frases declarativas comuns continuam sendo conversa. Já afirmações que descrevem
  // um problema concreto em um equipamento/serviço entram na pesquisa para que Isaac
  // possa descobrir o assunto antes de responder, sem exigir que o usuário formule uma pergunta perfeita.
- let researchMode=!memoryIntent&&!isConversationIntent&&(explicitResearch||parsedKind==="PESQUISAR_WEB"||analysis.needsResearch||statementNeedsResearch||knowledgeQuestion);
+ let researchMode=!memoryIntent&&!deterministicAction;
  const stableKnowledge=knowledgeQuestion&&!/\b(atual|atualmente|hoje|agora|presidente atual|últim[oa]|recentemente)\b/i.test(contextualQuestion)
   ?localKnowledgeFallback(contextualQuestion):null;
- if(stableKnowledge){
-  researchMode=false;
-  progress("conhecimento","Resposta encontrada no conhecimento local");
- }
+ if(stableKnowledge)progress("conhecimento","Conhecimento local disponível como fallback");
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
  const interpreted=analysis.resolvedQuestion||contextualQuestion;
@@ -1183,7 +1133,7 @@ async function handleChat(b, progress=()=>{}){
   searched=true;
   progress("pesquisando","Não encontrei uma resposta local suficiente. Pesquisando na web para tentar ajudar");
   log("WEB_FALLBACK","Pesquisa automática acionada por falta de conhecimento local",{question:q.slice(0,1000),reason:explicitResearch?"pesquisa_explicita":statementNeedsResearch?"problema_declarado":needsAnswer?"pergunta_sem_resposta":"resposta_local_indisponivel"});
-  try{ r=await withRetry(()=>research(researchQuestion,conversationContext),{retries:1,timeout:30000,baseDelay:800}); }catch{ r={queries:[researchQuestion],searchQuery:researchQuestion,sources:[],analysis:{totalSources:0},conflicts:[],followups:[],researchQuality:{failed:true}}; }
+  try{ r=await research(researchQuestion,conversationContext); }catch(e){ logError(e,{route:"research-fast",sessionId}); r={queries:[researchQuestion],searchQuery:researchQuestion,sources:[],analysis:{totalSources:0},conflicts:[],followups:[],researchQuality:{failed:true}}; }
   progress("sintetizando","Organizando as informações encontradas");
  } else {
   progress("raciocinando","Construindo a resposta com o conhecimento local");
@@ -1209,11 +1159,8 @@ async function handleChat(b, progress=()=>{}){
   searched=false;
  }
  if(!answer){
-  if(researchMode && !(r.sources||[]).length){
-   answer=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext);
-   if(answer)searched=false;
-  }
-  if(!answer)answer=memoryIntent?initialLocalAnswer:researchMode?await synthesizeResearch(researchQuestion,r,null):initialLocalAnswer;
+  if(researchMode)answer=await synthesizeResearch(researchQuestion,r,null);
+  else answer=memoryIntent?initialLocalAnswer:await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext);
  }
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
 
