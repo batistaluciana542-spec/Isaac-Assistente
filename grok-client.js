@@ -41,7 +41,7 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
     model:model(),
     messages,
     temperature,
-    max_tokens:maxTokens
+    max_completion_tokens:maxTokens
    };
    if(useResponseFormat)payload.response_format={type:"json_object"};
    const response=await fetch(baseUrl(),{
@@ -85,7 +85,33 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
   safeLog("RETRY DO GROQ SEM response_format",{status:400,model:model(),reason:result.error||"HTTP 400"});
   result=await run(false);
  }
+ if(!result.ok&&(result.status===429||result.status>=500)){
+  const waitMs=Math.min(3000,Math.max(250,Number(result.limits?.retryAfter||0)*1000||750));
+  safeLog("RETRY AUTOMÁTICO DO GROQ",{
+   status:result.status,
+   waitMs,
+   reason:result.error||("HTTP "+result.status)
+  });
+  await new Promise(resolve=>setTimeout(resolve,waitMs));
+  result=await run(false);
+ }
  return result;
+}
+export async function testGrokConnection(){
+ if(!enabled())return{ok:false,status:0,reason:"Groq desativado ou GROQ_API_KEY ausente.",model:model(),endpoint:baseUrl()};
+ const result=await groqRequest({
+  timeoutMs:10000,
+  maxTokens:120,
+  temperature:0,
+  messages:[
+   {role:"system",content:"Responda SOMENTE JSON válido: {"ok":true,"message":"teste"}."},
+   {role:"user",content:"Teste de conexão do Isaac."}
+  ]
+ });
+ if(!result.ok)return{ok:false,status:result.status,reason:result.error||("HTTP "+result.status),model:model(),endpoint:baseUrl(),limits:result.limits||{}};
+ const data=(()=>{try{return JSON.parse(result.raw);}catch{return null;}})();
+ const parsed=cleanJson(extractText(data));
+ return{ok:Boolean(parsed?.ok===true),status:result.status,reason:parsed?"":"Groq respondeu, mas o JSON do teste é inválido.",model:model(),endpoint:baseUrl(),limits:result.limits||{}};
 }
 export function grokConfigured(){return enabled();}
 export function grokInfo(){return{configured:enabled(),model:model(),baseUrl:baseUrl(),provider:"groq"};}
