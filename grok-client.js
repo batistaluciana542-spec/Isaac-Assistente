@@ -18,6 +18,88 @@ function cleanJson(text){
  if(start<0||end<=start)return null;
  try{return JSON.parse(raw.slice(start,end+1));}catch{return null;}
 }
+
+function safeLog(message,data={}){
+ try{
+  const logger=globalThis?.logger;
+  if(logger?.info) logger.info(message,data);
+  else if(logger?.log) logger.log(message,data);
+ }catch{}
+}
+
+async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=15000}={}){
+ if(!enabled()) return {ok:false,status:0,error:"Groq desativado ou GROQ_API_KEY ausente.",raw:"",limits:{}};
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),Math.max(3000,Number(timeoutMs)||15000));
+ const input=Array.isArray(messages)?messages:[];
+ const folded=[];
+ let combinedSystem="";
+ for(const m of input){
+  const role=String(m?.role||"user");
+  const content=String(m?.content??"");
+  if(role==="system") combinedSystem+=(combinedSystem?"\n\n":"")+content;
+  else folded.push({role,content});
+ }
+ if(combinedSystem){
+  const firstUser=folded.findIndex(x=>x.role==="user");
+  if(firstUser>=0) folded[firstUser].content=combinedSystem+"\n\n"+folded[firstUser].content;
+  else folded.unshift({role:"user",content:combinedSystem});
+ }
+ const payload={
+  model:model(),
+  messages:folded,
+  temperature:Number.isFinite(Number(temperature))?Number(temperature):0.2,
+  max_completion_tokens:Math.max(1,Number(maxTokens)||900),
+  reasoning_effort:"low",
+  response_format:{type:"json_object"}
+ };
+ const headers={
+  "Content-Type":"application/json",
+  "Authorization":"Bearer "+String(process.env.GROQ_API_KEY||"").trim()
+ };
+ let last={status:0,error:"",raw:"",limits:{}};
+ try{
+  for(let attempt=0;attempt<2;attempt++){
+   safeLog("REQUISIÇÃO ENVIADA AO GROQ",{model:model(),attempt:attempt+1,maxCompletionTokens:payload.max_completion_tokens,timeoutMs:Number(timeoutMs)||15000});
+   let response;
+   try{
+    response=await fetch(baseUrl(),{method:"POST",headers,signal:controller.signal,body:JSON.stringify(payload)});
+   }catch(e){
+    last={status:0,error:e?.name==="AbortError"?"Timeout do Groq":String(e?.message||e),raw:"",limits:{}};
+    safeLog("ERRO DE REDE DO GROQ",{error:last.error,model:model()});
+    if(attempt===0){continue;}
+    return{ok:false,...last};
+   }
+   const raw=await response.text();
+   const limits={};
+   for(const [k,v] of response.headers.entries()){
+    if(k.startsWith("x-ratelimit-")||k==="retry-after") limits[k]=v;
+   }
+   last={status:response.status,error:response.ok?"":raw.slice(0,2000),raw,limits};
+   safeLog("RESULTADO HTTP DO GROQ",{status:response.status,model:model(),limits});
+   if(response.ok){
+    safeLog("RESPOSTA BRUTA DO GROQ RECEBIDA",{status:response.status,bytes:raw.length});
+    return{ok:true,status:response.status,raw,limits};
+   }
+   if(response.status===400 && payload.response_format){
+    delete payload.response_format;
+    safeLog("GROQ 400: repetindo sem response_format",{model:model()});
+    attempt--;
+    continue;
+   }
+   if((response.status===429||response.status>=500)&&attempt===0){
+    const wait=Math.min(2000,Math.max(250,Number(response.headers.get("retry-after"))*1000||500));
+    await new Promise(resolve=>setTimeout(resolve,wait));
+    continue;
+   }
+   return{ok:false,...last};
+  }
+  return{ok:false,...last};
+ }finally{
+  clearTimeout(timeout);
+ }
+}
+
 export async function testGrokConnection(){
  if(!enabled())return{ok:false,status:0,reason:"Groq desativado ou GROQ_API_KEY ausente.",model:model(),endpoint:baseUrl()};
  const result=await groqRequest({
