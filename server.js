@@ -736,12 +736,23 @@ function llamaCanonicalCommand(x, original){
  return null;
 }
 async function scheduleLongTermMemory(memory,sessionId){
- if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return;
+ // O aprendizado de longo prazo é uma capacidade própria do Isaac.
+ // Ele usa a camada local (Llama/Qwen) e NÃO depende do Groq.
+ // Assim, quando o Groq for removido, memória, preferências e projetos
+ // continuam sendo consolidados normalmente.
  try{
   const messages=await recentConversation(sessionId,20,{allSessions:false});
   if(messages.length<4)return;
-  updateLongTermMemory(memory,messages).then(m=>{memoryPromise=Promise.resolve(m);saveMemory(m);}).catch(()=>{});
- }catch{}
+  updateLongTermMemory(memory,messages).then(m=>{
+   memoryPromise=Promise.resolve(m);
+   saveMemory(m);
+   log("MEMORY","Memória de longo prazo atualizada pelo núcleo local",{sessionId});
+  }).catch(e=>{
+   log("MEMORY","Falha ao atualizar memória de longo prazo sem interromper a resposta",{sessionId,error:String(e?.message||e).slice(0,500)});
+  });
+ }catch(e){
+  log("MEMORY","Falha ao agendar memória de longo prazo sem interromper a resposta",{sessionId,error:String(e?.message||e).slice(0,500)});
+ }
 }
 function inputQuality(text){
  const raw=String(text||"").trim();
