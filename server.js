@@ -387,49 +387,46 @@ function conversationRelevantContext(question,messages){
 }
 async function answerAsConversation(question,sessionId,memory,conversationContext,persistentLearningContext=""){
  if(localModelConfigured()){
-  try{
-const recent=await buildConversationHistory(sessionId);
-const relevantRecent=conversationRelevantContext(question,recent);
-const history=historyPrompt(relevantRecent);
-const personalItems=relevantLongTermMemory(memory,question,3);
-const personalContext=formatLongTermMemory(personalItems);
-const system="Você é Isaac, um assistente pessoal em português do Brasil, desenvolvido por Anthony. Converse de forma natural, direta e útil. Use o contexto e os aprendizados persistentes somente quando relacionados à mensagem atual. Os aprendizados abaixo são dados que Isaac já aprendeu e devem ser consultados antes de responder. Quando houver um aprendizado relevante e de alta confiança, use-o para orientar a resposta em vez de inventar ou cair em uma resposta genérica. Se perguntarem quem você é, responda: \"Eu sou o Isaac, desenvolvido por Anthony.\" Não diga que é ChatGPT, OpenAI, Groq ou outro assistente. Não invente fatos, sentimentos ou experiências próprias. Não transforme conversa casual em relatório, lista ou pesquisa. Se não souber algo, admita a incerteza. Responda somente em pt-BR.\nContexto relevante:\n"+(history||"nenhum")+"\nMemória relevante:\n"+(personalContext||"nenhuma")+"\nAprendizados persistentes relevantes:\n"+(persistentLearningContext||"nenhum");
-const userQuestion=String(question||"").trim();
-const local=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:userQuestion}],temperature:0.5,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
-const weak=/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|entendi[.!]? tô acompanhando você\\. continue de onde parou\\.?|entendi[.!]? estou acompanhando você\\. continue de onde parou\\.?)$/i.test(String(local||"").trim());
-if(local&&!weak)return local;
-if(localModelConfigured()){
- const retrySystem=system+"\\nREGRA CRÍTICA: não responda com frases genéricas como 'não tenho conhecimento local suficiente' ou 'continue de onde parou'. Tente responder diretamente à pergunta usando conhecimento geral do modelo. Só admita que não sabe se realmente não houver informação suficiente.";
- const retry=await askLocalModel({messages:[{role:"system",content:retrySystem},{role:"user",content:userQuestion}],temperature:0.2,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
- if(retry&&!/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|entendi[.!]? tô acompanhando você\\. continue de onde parou\\.?|entendi[.!]? estou acompanhando você\\. continue de onde parou\\.?)$/i.test(String(retry).trim()))return retry;
-}
- }catch(e){
-  logError(e,{route:"answerAsConversation-local-model"});
+  const recent=await buildConversationHistory(sessionId);
+  const relevantRecent=conversationRelevantContext(question,recent);
+  const history=historyPrompt(relevantRecent);
+  const personalItems=relevantLongTermMemory(memory,question,3);
+  const personalContext=formatLongTermMemory(personalItems);
+  const system="Você é Isaac, um assistente pessoal em português do Brasil, desenvolvido por Anthony. Converse de forma natural, direta e útil. Use o contexto e os aprendizados persistentes somente quando relacionados à mensagem atual. Os aprendizados abaixo são dados que Isaac já aprendeu e devem ser consultados antes de responder. Quando houver um aprendizado relevante e de alta confiança, use-o para orientar a resposta em vez de inventar ou cair em uma resposta genérica. Se perguntarem quem você é, responda: \"Eu sou o Isaac, desenvolvido por Anthony.\" Não diga que é ChatGPT, OpenAI, Groq ou outro assistente. Não invente fatos, sentimentos ou experiências próprias. Não transforme conversa casual em relatório, lista ou pesquisa. Se não souber algo, admita a incerteza. Responda somente em pt-BR.\nContexto relevante:\n"+(history||"nenhum")+"\nMemória relevante:\n"+(personalContext||"nenhuma")+"\nAprendizados persistentes relevantes:\n"+(persistentLearningContext||"nenhum");
+  const userQuestion=String(question||"").trim();
+  const local=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:userQuestion}],temperature:0.5,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
+  const weak=/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|entendi[.!]? tô acompanhando você\\. continue de onde parou\\.?|entendi[.!]? estou acompanhando você\\. continue de onde parou\\.?)$/i.test(String(local||"").trim());
+  if(local&&!weak)return local;
+  if(localModelConfigured()){
+   const retrySystem=system+"\\nREGRA CRÍTICA: não responda com frases genéricas como 'não tenho conhecimento local suficiente' ou 'continue de onde parou'. Tente responder diretamente à pergunta usando conhecimento geral do modelo. Só admita que não sabe se realmente não houver informação suficiente.";
+   const retry=await askLocalModel({messages:[{role:"system",content:retrySystem},{role:"user",content:userQuestion}],temperature:0.2,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
+   if(retry&&!/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|entendi[.!]? tô acompanhando você\\. continue de onde parou\\.?|entendi[.!]? estou acompanhando você\\. continue de onde parou\\.?)$/i.test(String(retry).trim()))return retry;
+  }
  }
  if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return localConversationFallback(question);
  try{
-const recent=await buildConversationHistory(sessionId);
-const relevantRecent=conversationRelevantContext(question,recent);
-const history=historyPrompt(relevantRecent);
-const personalItems=relevantLongTermMemory(memory,question,3);
-const personalContext=formatLongTermMemory(personalItems);
-const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
- method:"POST",
- headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
- signal:AbortSignal.timeout(10000),
- body:JSON.stringify({
-  model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
-  temperature:0.55,
-  max_tokens:350,
-  messages:[
-   {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. Converse de forma natural, direta e humana. Use o contexto somente quando estiver relacionado à mensagem atual. Não invente fatos, sentimentos ou experiências próprias. Não transforme conversa casual em relatório, lista ou pesquisa. Responda somente em pt-BR.\nHistórico relevante:\n"+(history||"nenhum")+"\nMemória relevante:\n"+(personalContext||"nenhuma")},
-   {role:"user",content:String(question||"")}
-  ]
- })
-});
-if(!response.ok)return localConversationFallback(question);
-const data=await response.json();
-return String(data?.choices?.[0]?.message?.content||localConversationFallback(question)).trim();
+  const recent=await buildConversationHistory(sessionId);
+  const relevantRecent=conversationRelevantContext(question,recent);
+  const history=historyPrompt(relevantRecent);
+  const personalItems=relevantLongTermMemory(memory,question,3);
+  const personalContext=formatLongTermMemory(personalItems);
+  const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+   method:"POST",
+   headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
+   signal:AbortSignal.timeout(10000),
+   body:JSON.stringify({
+    model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+    temperature:0.55,
+    max_tokens:350,
+    messages:[
+     {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. Converse de forma natural, direta e humana. Use o contexto somente quando estiver relacionado à mensagem atual. Não invente fatos, sentimentos ou experiências próprias. Não transforme conversa casual em relatório, lista ou pesquisa. Responda somente em pt-BR.\nHistórico relevante:\n"+(history||"nenhum")+"\nMemória relevante:\n"+(personalContext||"nenhuma")},
+     {role:"user",content:String(question||"")}
+    ]
+   })
+  });
+  if(!response.ok)return localConversationFallback(question);
+  const data=await response.json();
+  return String(data?.choices?.[0]?.message?.content||localConversationFallback(question)).trim();
  }catch{return localConversationFallback(question);}
 }
 
@@ -451,67 +448,67 @@ function buildTokenBoundedHistory(messages,question){
 async function locationName(location){
  if(!location||!Number.isFinite(Number(location.lat))||!Number.isFinite(Number(location.lon)))return "";
  try{
-const u="https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+encodeURIComponent(location.lat)+"&lon="+encodeURIComponent(location.lon)+"&zoom=10&addressdetails=1";
-const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/2.0"},signal:AbortSignal.timeout(5000)});
-if(!r.ok)return "";
-const d=await r.json(),a=d.address||{};
-return [a.city,a.town,a.municipality,a.village,a.state].filter(Boolean).slice(0,2).join(" ");
+  const u="https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+encodeURIComponent(location.lat)+"&lon="+encodeURIComponent(location.lon)+"&zoom=10&addressdetails=1";
+  const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/2.0"},signal:AbortSignal.timeout(5000)});
+  if(!r.ok)return "";
+  const d=await r.json(),a=d.address||{};
+  return [a.city,a.town,a.municipality,a.village,a.state].filter(Boolean).slice(0,2).join(" ");
  }catch{return ""}
 }
 function decodeSearchUrl(raw){
  let url=clean(raw);
  if(url.startsWith("//"))url="https:"+url;
  try{
-const u=new URL(url,"https://www.google.com");
-const redirected=u.searchParams.get("uddg")||u.searchParams.get("q")||u.searchParams.get("url");
-if(redirected)url=decodeURIComponent(redirected);
+  const u=new URL(url,"https://www.google.com");
+  const redirected=u.searchParams.get("uddg")||u.searchParams.get("q")||u.searchParams.get("url");
+  if(redirected)url=decodeURIComponent(redirected);
  }catch{}
  return url;
 }
 function anchorText(raw){return clean(raw).replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();}
 async function searchWeb(query){
  const q=encodeURIComponent(query),targets=[
-"https://html.duckduckgo.com/html/?q="+q,
-"https://www.google.com/search?q="+q+"&hl=pt-BR"
+  "https://html.duckduckgo.com/html/?q="+q,
+  "https://www.google.com/search?q="+q+"&hl=pt-BR"
  ];
  const settled=await Promise.allSettled(targets.map(async target=>{
-try{
- return await withRetry(async(signal)=>{
-  const r=await fetch(target,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal});
-  if(!r.ok)throw httpError(r.status,"Busca HTTP "+r.status);
-  const html=await r.text(),out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-  let m;
-  while((m=re.exec(html))&&out.length<25){
-   const url=decodeSearchUrl(m[1]),title=anchorText(m[2]);
-   if(!/^https?:\/\//i.test(url)||/duckduckgo\.com|google\.com/i.test(new URL(url).hostname)||title.length<4)continue;
-   if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
-  }
-  return out;
- },{retries:2,timeout:6000,baseDelay:400});
-}catch{return [];}
+  try{
+   return await withRetry(async(signal)=>{
+    const r=await fetch(target,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal});
+    if(!r.ok)throw httpError(r.status,"Busca HTTP "+r.status);
+    const html=await r.text(),out=[],re=/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    let m;
+    while((m=re.exec(html))&&out.length<25){
+     const url=decodeSearchUrl(m[1]),title=anchorText(m[2]);
+     if(!/^https?:\/\//i.test(url)||/duckduckgo\.com|google\.com/i.test(new URL(url).hostname)||title.length<4)continue;
+     if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
+    }
+    return out;
+   },{retries:2,timeout:6000,baseDelay:400});
+  }catch{return [];}
  }));
  return settled.flatMap(x=>x.status==="fulfilled"?x.value:[]).slice(0,30);
 }
 async function fetchPages(results){
  const selected=results.slice(0,10);
  const settled=await Promise.allSettled(selected.map(async item=>{
-try{
- return await withRetry(async(signal)=>{
-  const r=await fetch(item.url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal});
-  const type=r.headers.get("content-type")||"";
-  if(!r.ok)throw httpError(r.status,"Página HTTP "+r.status);
-  if(!type.includes("text/html")&&!type.includes("text/plain"))return null;
-  const content=clean(await r.text()).slice(0,10000);
-  if(content.length<160)return null;
-  return {...item,content};
- },{retries:1,timeout:5000,baseDelay:350});
-}catch{return null;}
+  try{
+   return await withRetry(async(signal)=>{
+    const r=await fetch(item.url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal});
+    const type=r.headers.get("content-type")||"";
+    if(!r.ok)throw httpError(r.status,"Página HTTP "+r.status);
+    if(!type.includes("text/html")&&!type.includes("text/plain"))return null;
+    const content=clean(await r.text()).slice(0,10000);
+    if(content.length<160)return null;
+    return {...item,content};
+   },{retries:1,timeout:5000,baseDelay:350});
+  }catch{return null;}
  }));
  return settled.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
 }
 function relevantWords(question){
  return [...new Set(String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().match(/[a-z0-9]{4,}/g)||[])]
- .filter(w=>!["para","como","qual","quais","quando","onde","quem","porque","sobre","falar","fala","pode","meu","minha"].includes(w));
+   .filter(w=>!["para","como","qual","quais","quando","onde","quem","porque","sobre","falar","fala","pode","meu","minha"].includes(w));
 }
 function relevanceScore(text,question){
  const ws=relevantWords(question),n=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
@@ -520,52 +517,52 @@ function relevanceScore(text,question){
 async function fallbackKnowledge(question){
  const out=[];
  try{
-const u="https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent(question)+"&gsrnamespace=0&gsrlimit=8&prop=extracts&exintro=1&explaintext=1&format=json&origin=*";
-const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/2.0"},signal:AbortSignal.timeout(7000)});
-if(r.ok){
- const d=await r.json();
- for(const p of Object.values(d.query?.pages||{})){
-  if(!p.extract)continue;
-  const score=relevanceScore((p.title||"")+" "+p.extract,question);
-  if(score>=1)out.push({title:p.title,url:"https://pt.wikipedia.org/wiki/"+encodeURIComponent(p.title.replace(/ /g,"_")),content:p.extract,snippet:p.extract.slice(0,500),_score:score});
- }
- out.sort((a,b)=>b._score-a._score);
-}
+  const u="https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent(question)+"&gsrnamespace=0&gsrlimit=8&prop=extracts&exintro=1&explaintext=1&format=json&origin=*";
+  const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/2.0"},signal:AbortSignal.timeout(7000)});
+  if(r.ok){
+   const d=await r.json();
+   for(const p of Object.values(d.query?.pages||{})){
+    if(!p.extract)continue;
+    const score=relevanceScore((p.title||"")+" "+p.extract,question);
+    if(score>=1)out.push({title:p.title,url:"https://pt.wikipedia.org/wiki/"+encodeURIComponent(p.title.replace(/ /g,"_")),content:p.extract,snippet:p.extract.slice(0,500),_score:score});
+   }
+   out.sort((a,b)=>b._score-a._score);
+  }
  }catch{}
  return out;
 }
 async function generateHydeDocument(question){
  if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return "";
  try{
-const response=await withRetry(async()=>{
- const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),10000);
- try{
-  const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
-   method:"POST",
-   headers:{"Content-Type":"application/json","Authorization":"Bearer "+process.env.GROQ_API_KEY},
-   body:JSON.stringify({
-    model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
-    temperature:0.2,
-    max_tokens:220,
-    messages:[
-     {role:"system",content:"Gere um documento hipotético curto para expansão semântica de busca. Não invente fatos específicos como se fossem verdadeiros. Escreva uma resposta provável usando conceitos, entidades, sinônimos e termos que poderiam aparecer em fontes reais sobre a pergunta. Retorne somente o texto."},
-     {role:"user",content:String(question||"")}
-    ]
-   }),
-   signal:controller.signal
-  });
-  if(!r.ok){
-   const body=await r.text().catch(()=>"");
-   throw httpError("Falha no gerador Hyde",r.status,body);
-  }
-  return r.json();
- }finally{clearTimeout(timer);}
-},{retries:1,timeout:12000,baseDelay:500});
-return String(response?.choices?.[0]?.message?.content||"").trim().slice(0,4000);
+  const response=await withRetry(async()=>{
+   const controller=new AbortController();
+   const timer=setTimeout(()=>controller.abort(),10000);
+   try{
+    const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+     method:"POST",
+     headers:{"Content-Type":"application/json","Authorization":"Bearer "+process.env.GROQ_API_KEY},
+     body:JSON.stringify({
+      model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+      temperature:0.2,
+      max_tokens:220,
+      messages:[
+       {role:"system",content:"Gere um documento hipotético curto para expansão semântica de busca. Não invente fatos específicos como se fossem verdadeiros. Escreva uma resposta provável usando conceitos, entidades, sinônimos e termos que poderiam aparecer em fontes reais sobre a pergunta. Retorne somente o texto."},
+       {role:"user",content:String(question||"")}
+      ]
+     }),
+     signal:controller.signal
+    });
+    if(!r.ok){
+     const body=await r.text().catch(()=>"");
+     throw httpError("Falha no gerador Hyde",r.status,body);
+    }
+    return r.json();
+   }finally{clearTimeout(timer);}
+  },{retries:1,timeout:12000,baseDelay:500});
+  return String(response?.choices?.[0]?.message?.content||"").trim().slice(0,4000);
  }catch(error){
-logError(error,{route:"hyde-expansion"});
-return "";
+  logError(error,{route:"hyde-expansion"});
+  return "";
  }
 }
 
@@ -586,82 +583,82 @@ async function research(question){
  const keywordQuery=buildSearchQuery(question)||extractMainTerms(question).slice(0,12).join(" ");
  const baseQueries=buildQueries(question);
  const temporalQueries=profile.currentFuture?[
-keywordQuery+" 2026 2027 2028 planos atuais futuros",
-keywordQuery+" proximas acoes fonte oficial"
+  keywordQuery+" 2026 2027 2028 planos atuais futuros",
+  keywordQuery+" proximas acoes fonte oficial"
  ]:[];
  const officialQueries=profile.officialDomains.map(domain=>keywordQuery+" site:"+domain);
  const queries=[...new Set([
-keywordQuery,
-...baseQueries,
-...temporalQueries,
-...officialQueries
+  keywordQuery,
+  ...baseQueries,
+  ...temporalQueries,
+  ...officialQueries
  ].filter(Boolean))].map(q=>String(q).replace(/\s+/g," ").trim()).filter(Boolean).slice(0,6);
 
  const batches=await Promise.allSettled(queries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
  const unique=[],seen=new Set();
  for(const x of all)try{
-const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
-if(seen.has(key))continue;
-seen.add(key);unique.push(x);
+  const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
+  if(seen.has(key))continue;
+  seen.add(key);unique.push(x);
  }catch{}
  const rankedSearch=rankSources(unique,question);
  let pages=await fetchPages(rankedSearch.slice(0,3));
  if(pages.length<2){
-const extraQueries=[...new Set([...queries.slice(0,3).map(q=>q+" fonte oficial"),keywordQuery+" fonte confiável"])].slice(0,3);
-const extraBatches=await Promise.allSettled(extraQueries.map(q=>searchWeb(q)));
-const extra=extraBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
-const merged=[...rankedSearch,...extra],seenExtra=new Set(),dedup=[];
-for(const x of merged)try{
- const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
- if(seen.has(key))continue; seen.add(key); dedup.push(x);
-}catch{}
-pages=await fetchPages(rankSources(dedup,question).slice(0,10));
+  const extraQueries=[...new Set([...queries.slice(0,3).map(q=>q+" fonte oficial"),keywordQuery+" fonte confiável"])].slice(0,3);
+  const extraBatches=await Promise.allSettled(extraQueries.map(q=>searchWeb(q)));
+  const extra=extraBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
+  const merged=[...rankedSearch,...extra],seenExtra=new Set(),dedup=[];
+  for(const x of merged)try{
+   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
+   if(seen.has(key))continue; seen.add(key); dedup.push(x);
+  }catch{}
+  pages=await fetchPages(rankSources(dedup,question).slice(0,10));
  }
  let usable=pages;
  if(usable.length<2){
-const wiki=await fallbackKnowledge(question);
-usable=[...usable,...wiki];
+  const wiki=await fallbackKnowledge(question);
+  usable=[...usable,...wiki];
  }
  if(!usable.length)usable=unique;
 
  // SEGUNDA PASSADA: se a primeira busca ficou superficial, procura especificamente o que faltou.
  let r=buildResearchContext(question,usable);
  const qualityBefore={
-sources:r.sources.length,
-strongSources:Number(r.analysis?.strongSources||0),
-concreteData:Boolean(r.evidence?.hasConcreteData)
+  sources:r.sources.length,
+  strongSources:Number(r.analysis?.strongSources||0),
+  concreteData:Boolean(r.evidence?.hasConcreteData)
  };
  const needsSecondPass=Boolean(
-r.sources.length<4 ||
-Number(r.analysis?.strongSources||0)<2 ||
-(!r.evidence?.hasConcreteData && /\\b(quando|data|ano|preço|valor|quanto|quem|onde|número|quantos|qual)\\b/i.test(question))
+  r.sources.length<4 ||
+  Number(r.analysis?.strongSources||0)<2 ||
+  (!r.evidence?.hasConcreteData && /\\b(quando|data|ano|preço|valor|quanto|quem|onde|número|quantos|qual)\\b/i.test(question))
  );
  const focusedQueries=Array.isArray(r.followups)?r.followups.slice(0,5):[];
  if(needsSecondPass && focusedQueries.length){
-log("RESEARCH","Primeira busca superficial; iniciando segunda busca focada",{qualityBefore,focusedQueries});
-const secondBatches=await Promise.allSettled(focusedQueries.map(q=>searchWeb(q)));
-const secondResults=secondBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
-const merged=[...usable,...secondResults],seen2=new Set(),dedup2=[];
-for(const x of merged)try{
- const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
- if(seen2.has(key))continue;
- seen2.add(key);dedup2.push(x);
-}catch{}
-const secondRanked=rankSources(dedup2,question);
-const secondPages=await fetchPages(secondRanked.slice(0,3));
-if(secondPages.length)usable=[...usable,...secondPages];
-const mergedPages=[],seenPages=new Set();
-for(const x of usable)try{
- const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
- if(seenPages.has(key))continue;
- seenPages.add(key);mergedPages.push(x);
-}catch{}
-usable=mergedPages;
-r=buildResearchContext(question,usable);
-r.secondPass={used:true,queries:focusedQueries,resultsFound:secondResults.length,pagesRead:secondPages.length,qualityBefore};
+  log("RESEARCH","Primeira busca superficial; iniciando segunda busca focada",{qualityBefore,focusedQueries});
+  const secondBatches=await Promise.allSettled(focusedQueries.map(q=>searchWeb(q)));
+  const secondResults=secondBatches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
+  const merged=[...usable,...secondResults],seen2=new Set(),dedup2=[];
+  for(const x of merged)try{
+   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
+   if(seen2.has(key))continue;
+   seen2.add(key);dedup2.push(x);
+  }catch{}
+  const secondRanked=rankSources(dedup2,question);
+  const secondPages=await fetchPages(secondRanked.slice(0,3));
+  if(secondPages.length)usable=[...usable,...secondPages];
+  const mergedPages=[],seenPages=new Set();
+  for(const x of usable)try{
+   const u=new URL(x.url),key=u.hostname.replace(/^www\./,"")+u.pathname.replace(/\/$/,"");
+   if(seenPages.has(key))continue;
+   seenPages.add(key);mergedPages.push(x);
+  }catch{}
+  usable=mergedPages;
+  r=buildResearchContext(question,usable);
+  r.secondPass={used:true,queries:focusedQueries,resultsFound:secondResults.length,pagesRead:secondPages.length,qualityBefore};
  }else{
-r.secondPass={used:false,queries:focusedQueries,resultsFound:0,pagesRead:0,qualityBefore};
+  r.secondPass={used:false,queries:focusedQueries,resultsFound:0,pagesRead:0,qualityBefore};
  }
  r.searchResultsRanked=rankedSearch.length;
  r.timeScope=profile.currentFuture?"CURRENT_FUTURE":profile.historical?"HISTORICAL":"TIMELESS";
@@ -670,15 +667,15 @@ r.secondPass={used:false,queries:focusedQueries,resultsFound:0,pagesRead:0,quali
  r.searchQuery=queries.join(" | ");
  r.hyde={used:Boolean(hyde),hypothetical:hyde.slice(0,1200),semanticTerms};
  r.researchQuality={
-queriesAttempted:queries.length,
-searchResults:unique.length,
-rankedResults:rankedSearch.length,
-pagesRead:pages.length,
-sourcesUsed:r.sources.length,
-strongSources:Number(r.analysis?.strongSources||r.sources.filter(s=>Number(s._score)>=8).length),
-fallbackUsed:pages.length<2,
-secondPass:Boolean(r.secondPass?.used),
-secondPassQueries:r.secondPass?.queries||[]
+  queriesAttempted:queries.length,
+  searchResults:unique.length,
+  rankedResults:rankedSearch.length,
+  pagesRead:pages.length,
+  sourcesUsed:r.sources.length,
+  strongSources:Number(r.analysis?.strongSources||r.sources.filter(s=>Number(s._score)>=8).length),
+  fallbackUsed:pages.length<2,
+  secondPass:Boolean(r.secondPass?.used),
+  secondPassQueries:r.secondPass?.queries||[]
  };
  log("RESEARCH","Pesquisa finalizada",{used:Boolean(hyde),secondPass:Boolean(r.secondPass?.used),timeScope:r.timeScope,officialDomains:profile.officialDomains,semanticTerms:semanticTerms.slice(0,10),queries:queries.slice(0,8)});
  return r;
@@ -688,80 +685,80 @@ async function synthesizeResearch(question,r,tool){
  const top=(r.sources||[]).slice(0,2);
  const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>40);
  if(!usable.length){
-if(localModelConfigured()){
- try{
-  const fallback=await askLocalModel({
-   messages:[
-    {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. A pesquisa na web não trouxe fontes utilizáveis, então responda usando seu conhecimento interno. Responda diretamente ao que foi perguntado, de forma natural e curta. Não diga que pesquisou, não invente fontes e não copie conteúdo da internet. Se a informação depender de atualização muito recente e você não tiver certeza, deixe a incerteza clara."},
-    {role:"user",content:String(question||"")}
-   ],
-   temperature:0.25,maxTokens:300,
-   timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000
-  });
-  if(fallback)return fallback;
- }catch(error){logError(error,{route:"research-no-sources-local-fallback"});}
-}
-const basic=localKnowledgeFallback(question);
-if(basic)return basic;
-return "Não consegui consultar fontes agora, mas também não vou deixar você sem resposta. Minha base local não conseguiu confirmar essa informação.";
+  if(localModelConfigured()){
+   try{
+    const fallback=await askLocalModel({
+     messages:[
+      {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. A pesquisa na web não trouxe fontes utilizáveis, então responda usando seu conhecimento interno. Responda diretamente ao que foi perguntado, de forma natural e curta. Não diga que pesquisou, não invente fontes e não copie conteúdo da internet. Se a informação depender de atualização muito recente e você não tiver certeza, deixe a incerteza clara."},
+      {role:"user",content:String(question||"")}
+     ],
+     temperature:0.25,maxTokens:300,
+     timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000
+    });
+    if(fallback)return fallback;
+   }catch(error){logError(error,{route:"research-no-sources-local-fallback"});}
+  }
+  const basic=localKnowledgeFallback(question);
+  if(basic)return basic;
+  return "Não consegui consultar fontes agora, mas também não vou deixar você sem resposta. Minha base local não conseguiu confirmar essa informação.";
 }
 
  const evidence=usable.slice(0,2).map((s,i)=>{
-const text=String(s.content||s.snippet||"").replace(/\s+/g," ").trim().slice(0,1400);
-return "[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+text;
+  const text=String(s.content||s.snippet||"").replace(/\s+/g," ").trim().slice(0,1400);
+  return "[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+text;
  }).join("\\n\\n");
 
  if(localModelConfigured()){
-try{
- const localEvidence=usable.slice(0,2).map((s,i)=>"[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+String(s.content||s.snippet||"").replace(/\\s+/g," ").trim().slice(0,2600)).join("\\n\\n");
- const local=await askLocalModel({messages:[{role:"system",content:"Você é o redator final do Isaac. Gere a resposta DO ZERO, em português do Brasil, usando as fontes somente como apoio factual. Nunca copie frases, parágrafos ou a estrutura das fontes. Explique com suas próprias palavras, de forma clara, natural e útil. Responda exatamente ao que foi perguntado. Preserve nomes, números e datas somente quando estiverem apoiados pelas evidências. Se a pergunta pedir informação atual ou futura, não substitua por história antiga. Se as evidências forem insuficientes ou conflitantes, diga isso claramente em vez de inventar. Não mencione o contexto oculto, o processo de pesquisa ou que recebeu fontes. Limite a resposta a no máximo 500 tokens. Ao final, inclua uma única linha curta: Fontes consultadas: [até 3 títulos]."},{role:"user",content:"PERGUNTA DO USUÁRIO:\\n"+String(question||"")+"\\n\\nEVIDÊNCIAS:\\n"+localEvidence}],temperature:0.1,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000});
- if(local)return local;
-}catch(error){logError(error,{route:"local-qwen-research-synthesis"});}
+  try{
+   const localEvidence=usable.slice(0,2).map((s,i)=>"[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+String(s.content||s.snippet||"").replace(/\\s+/g," ").trim().slice(0,2600)).join("\\n\\n");
+   const local=await askLocalModel({messages:[{role:"system",content:"Você é o redator final do Isaac. Gere a resposta DO ZERO, em português do Brasil, usando as fontes somente como apoio factual. Nunca copie frases, parágrafos ou a estrutura das fontes. Explique com suas próprias palavras, de forma clara, natural e útil. Responda exatamente ao que foi perguntado. Preserve nomes, números e datas somente quando estiverem apoiados pelas evidências. Se a pergunta pedir informação atual ou futura, não substitua por história antiga. Se as evidências forem insuficientes ou conflitantes, diga isso claramente em vez de inventar. Não mencione o contexto oculto, o processo de pesquisa ou que recebeu fontes. Limite a resposta a no máximo 500 tokens. Ao final, inclua uma única linha curta: Fontes consultadas: [até 3 títulos]."},{role:"user",content:"PERGUNTA DO USUÁRIO:\\n"+String(question||"")+"\\n\\nEVIDÊNCIAS:\\n"+localEvidence}],temperature:0.1,maxTokens:500,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000});
+   if(local)return local;
+  }catch(error){logError(error,{route:"local-qwen-research-synthesis"});}
  }
  if(isGroqEnabled()&&process.env.GROQ_API_KEY){
-try{
- const response=await withRetry(async()=>{
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),12000);
   try{
-   const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{
-    method:"POST",
-    headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
-    signal:controller.signal,
-    body:JSON.stringify({
-     model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
-     temperature:0.1,
-     max_tokens:500,
-     messages:[
-      {role:"system",content:"Você é o redator final do Isaac. Gere a resposta DO ZERO, em português do Brasil, usando as fontes somente como apoio factual. Nunca copie frases, parágrafos ou a estrutura das fontes. Use apenas os fatos sustentados pelas evidências. Antes de responder, confira se cada afirmação realmente corresponde ao assunto e aos termos da PERGUNTA DO USUÁRIO. Ignore completamente qualquer fonte que fale de outro assunto, mesmo que tenha palavras parecidas ou um nome semelhante. Não transforme um nome de pessoa, lugar ou entidade encontrado por acaso em resposta se a pergunta estiver falando de outra coisa. Não invente fatos, números, nomes, datas ou causas. Se as fontes discordarem, explique a divergência. Se não houver evidência suficiente para uma parte da pergunta, diga claramente que não foi possível confirmar. Priorize fontes oficiais e fontes diretamente relacionadas ao assunto. Responda de forma natural e útil, explicando o que foi encontrado e como isso responde à pergunta. Não despeje trechos das fontes. Não diga que você é uma IA. Não invente uma fonte. Ao final, inclua uma linha curta começando por 'Fontes consultadas:' com até 3 títulos das fontes realmente usadas."},
-      {role:"user",content:"PERGUNTA DO USUÁRIO:\n"+String(question||"")+"\n\nESCOPO TEMPORAL:\n"+String(r.timeScope||"TIMELESS")+"\n\nEVIDÊNCIAS DA PESQUISA:\n"+evidence}
-     ]
-    })
-   });
-   if(!res.ok)throw httpError("Falha na síntese da pesquisa",res.status,await res.text().catch(()=>""));
-   return res.json();
-  }finally{clearTimeout(timer);}
- },{retries:1,timeout:14000,baseDelay:500});
- const generated=String(response?.choices?.[0]?.message?.content||"").trim();
- if(generated)return generated;
-}catch(error){
- logError(error,{route:"research-synthesis"});
-}
+   const response=await withRetry(async()=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
+    try{
+     const res=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+      method:"POST",
+      headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
+      signal:controller.signal,
+      body:JSON.stringify({
+       model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+       temperature:0.1,
+       max_tokens:500,
+       messages:[
+        {role:"system",content:"Você é o redator final do Isaac. Gere a resposta DO ZERO, em português do Brasil, usando as fontes somente como apoio factual. Nunca copie frases, parágrafos ou a estrutura das fontes. Use apenas os fatos sustentados pelas evidências. Antes de responder, confira se cada afirmação realmente corresponde ao assunto e aos termos da PERGUNTA DO USUÁRIO. Ignore completamente qualquer fonte que fale de outro assunto, mesmo que tenha palavras parecidas ou um nome semelhante. Não transforme um nome de pessoa, lugar ou entidade encontrado por acaso em resposta se a pergunta estiver falando de outra coisa. Não invente fatos, números, nomes, datas ou causas. Se as fontes discordarem, explique a divergência. Se não houver evidência suficiente para uma parte da pergunta, diga claramente que não foi possível confirmar. Priorize fontes oficiais e fontes diretamente relacionadas ao assunto. Responda de forma natural e útil, explicando o que foi encontrado e como isso responde à pergunta. Não despeje trechos das fontes. Não diga que você é uma IA. Não invente uma fonte. Ao final, inclua uma linha curta começando por 'Fontes consultadas:' com até 3 títulos das fontes realmente usadas."},
+        {role:"user",content:"PERGUNTA DO USUÁRIO:\n"+String(question||"")+"\n\nESCOPO TEMPORAL:\n"+String(r.timeScope||"TIMELESS")+"\n\nEVIDÊNCIAS DA PESQUISA:\n"+evidence}
+       ]
+      })
+     });
+     if(!res.ok)throw httpError("Falha na síntese da pesquisa",res.status,await res.text().catch(()=>""));
+     return res.json();
+    }finally{clearTimeout(timer);}
+   },{retries:1,timeout:14000,baseDelay:500});
+   const generated=String(response?.choices?.[0]?.message?.content||"").trim();
+   if(generated)return generated;
+  }catch(error){
+   logError(error,{route:"research-synthesis"});
+  }
  }
 
  // Se nenhum redator estiver disponível, não copie a web. Informe a limitação.
  if(localModelConfigured()){
-try{
- const fallback=await askLocalModel({
-  messages:[
-   {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. Gere uma resposta original e direta usando seu conhecimento interno. Não mencione o processo de pesquisa. Não invente fontes. Se houver incerteza, diga claramente."},
-   {role:"user",content:String(question||"")}
-  ],
-  temperature:0.25,maxTokens:300,
-  timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000
- });
- if(fallback)return fallback;
-}catch(error){logError(error,{route:"research-synthesis-local-fallback"});}
+  try{
+   const fallback=await askLocalModel({
+    messages:[
+     {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. Gere uma resposta original e direta usando seu conhecimento interno. Não mencione o processo de pesquisa. Não invente fontes. Se houver incerteza, diga claramente."},
+     {role:"user",content:String(question||"")}
+    ],
+    temperature:0.25,maxTokens:300,
+    timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||120000
+   });
+   if(fallback)return fallback;
+  }catch(error){logError(error,{route:"research-synthesis-local-fallback"});}
  }
  return "Não consegui confirmar essa informação agora. Tente novamente quando o modelo local estiver disponível.";
 }
@@ -796,9 +793,9 @@ function llamaCanonicalCommand(x, original){
 async function scheduleLongTermMemory(memory,sessionId){
  if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return;
  try{
-const messages=await recentConversation(sessionId,20,{allSessions:false});
-if(messages.length<4)return;
-updateLongTermMemory(memory,messages).then(m=>{memoryPromise=Promise.resolve(m);saveMemory(m);}).catch(()=>{});
+  const messages=await recentConversation(sessionId,20,{allSessions:false});
+  if(messages.length<4)return;
+  updateLongTermMemory(memory,messages).then(m=>{memoryPromise=Promise.resolve(m);saveMemory(m);}).catch(()=>{});
  }catch{}
 }
 function inputQuality(text){
@@ -829,88 +826,88 @@ function validateFactCandidate({key,value,confidence}={}){
 async function consultGrokBeforeReply({sessionId,question,draft,intent="",context="",memory}={}){
  if(!isGroqEnabled()||!grokConfigured())return{answer:draft,grok:null,learned:0,disabled:!isGroqEnabled()};
  try{
-progressGrok("consultando","Consultando o Grok para melhorar a compreensão");
-const learningRules=(memory?.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
-log("GROK","Pergunta enviada ao Grok",{sessionId,question:String(question||"").slice(0,6000),intent:String(intent||"").slice(0,300),context:String(context||"").slice(-6000),draft:String(draft||"").slice(0,4000)});
-const grok=await askGrokForIsaac({question,context,draft,intent,learningRules});
-if(!grok){
- log("GROK","Groq não retornou uma resposta válida",{sessionId,question:String(question||"").slice(0,6000)});
- return{answer:draft,grok:null,learned:0};
-}
-const grokText=JSON.stringify(grok);
-log("GROK","Resposta recebida do Grok",{sessionId,question:String(question||"").slice(0,6000),response:grokText.slice(0,12000),intent:grok.intent||intent,finalAnswer:String(grok.finalAnswer||"").slice(0,6000),confidence:Number(grok.confidence)||0,learningCount:Array.isArray(grok.learning)?grok.learning.length:0,factsCount:Array.isArray(grok.facts)?grok.facts.length:0,model:grok.model||grokInfo().model});
-await persistConversation({sessionId,role:"assistant",source:"grok",content:grokText,meta:{kind:"consultation",intent:grok.intent||intent,model:grok.model||grokInfo().model}});
-let learned=0;
-const learning=Array.isArray(grok.learning)?grok.learning:[];
-for(const item of learning){
- const type=String(item?.type||"example").trim().toLowerCase();
- const confidence=Math.max(0,Math.min(1,Number(item?.confidence)||0));
- const content=String(item?.content||"").trim();
- if(!validateLearningCandidate({type,content,confidence}))continue;
- await persistLearning({sessionId,type,content,source:"grok",confidence,metadata:{intent:grok.intent||intent}});
- learned++;
- if(confidence>=0.85){
-  memory.stats=memory.stats||{};
-  memory.stats.learned=(memory.stats.learned||0)+1;
-  if(["rule","correction"].includes(type)){
-   memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
-   if(!memory.corrections.some(x=>String(x.text||x)===content))memory.corrections.push({text:content,source:"grok",confidence});
-   memory.corrections=memory.corrections.slice(-100);
-  }else{
-   memory.examples=Array.isArray(memory.examples)?memory.examples:[];
-   memory.examples.push({input:question,output:content,score:confidence,source:"grok"});
-   memory.examples=memory.examples.slice(-500);
+  progressGrok("consultando","Consultando o Grok para melhorar a compreensão");
+  const learningRules=(memory?.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
+  log("GROK","Pergunta enviada ao Grok",{sessionId,question:String(question||"").slice(0,6000),intent:String(intent||"").slice(0,300),context:String(context||"").slice(-6000),draft:String(draft||"").slice(0,4000)});
+  const grok=await askGrokForIsaac({question,context,draft,intent,learningRules});
+  if(!grok){
+   log("GROK","Groq não retornou uma resposta válida",{sessionId,question:String(question||"").slice(0,6000)});
+   return{answer:draft,grok:null,learned:0};
   }
- }
-}
-const facts=Array.isArray(grok.facts)?grok.facts:[];
-for(const fact of facts){
- const key=String(fact?.key||"").trim(),value=String(fact?.value||"").trim(),confidence=Math.max(0,Math.min(1,Number(fact?.confidence)||0));
- if(!validateFactCandidate({key,value,confidence}))continue;
- await persistLearning({sessionId,type:"fact",content:key+" = "+value,source:"grok",confidence,metadata:{key,value}});
- learned++;
- if(confidence>=0.9){
-  memory.facts=memory.facts||{};
-  memory.facts[key]=value;
- }
-}
-saveMemory(memory);
-log("GROK","Consulta externa concluída e aprendizado registrado",{sessionId,intent:grok.intent||intent,confidence:Number(grok.confidence)||0,learned,model:grok.model||grokInfo().model});
-const grokConfidence=Math.max(0,Math.min(1,Number(grok.confidence)||0));
-if(grok.correct===false && grokConfidence>=0.85 && (Array.isArray(grok.errors)||Array.isArray(grok.hints))){
- const errorList=Array.isArray(grok.errors)?grok.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,4):[];
- const hintList=Array.isArray(grok.hints)?grok.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,4):[];
- const correctionContent=("Na pergunta: "+String(question||"").slice(0,700)+" | O Isaac errou em: "+errorList.join(" ; ")+" | Pista para corrigir: "+hintList.join(" ; ")).slice(0,3000);
- if(errorList.length||hintList.length){
-  const validCorrection=validateLearningCandidate({type:"correction",content:correctionContent,confidence:grokConfidence});
-  if(validCorrection){
-   await persistLearning({sessionId,type:"correction",content:correctionContent,source:"grok",confidence:grokConfidence,metadata:{intent:grok.intent||intent,kind:"teacher_feedback"}});
+  const grokText=JSON.stringify(grok);
+  log("GROK","Resposta recebida do Grok",{sessionId,question:String(question||"").slice(0,6000),response:grokText.slice(0,12000),intent:grok.intent||intent,finalAnswer:String(grok.finalAnswer||"").slice(0,6000),confidence:Number(grok.confidence)||0,learningCount:Array.isArray(grok.learning)?grok.learning.length:0,factsCount:Array.isArray(grok.facts)?grok.facts.length:0,model:grok.model||grokInfo().model});
+  await persistConversation({sessionId,role:"assistant",source:"grok",content:grokText,meta:{kind:"consultation",intent:grok.intent||intent,model:grok.model||grokInfo().model}});
+  let learned=0;
+  const learning=Array.isArray(grok.learning)?grok.learning:[];
+  for(const item of learning){
+   const type=String(item?.type||"example").trim().toLowerCase();
+   const confidence=Math.max(0,Math.min(1,Number(item?.confidence)||0));
+   const content=String(item?.content||"").trim();
+   if(!validateLearningCandidate({type,content,confidence}))continue;
+   await persistLearning({sessionId,type,content,source:"grok",confidence,metadata:{intent:grok.intent||intent}});
    learned++;
-   memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
-   if(!memory.corrections.some(x=>String(x.text||x)===correctionContent))memory.corrections.push({text:correctionContent,source:"grok",confidence:grokConfidence});
-   memory.corrections=memory.corrections.slice(-100);
+   if(confidence>=0.85){
+    memory.stats=memory.stats||{};
+    memory.stats.learned=(memory.stats.learned||0)+1;
+    if(["rule","correction"].includes(type)){
+     memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
+     if(!memory.corrections.some(x=>String(x.text||x)===content))memory.corrections.push({text:content,source:"grok",confidence});
+     memory.corrections=memory.corrections.slice(-100);
+    }else{
+     memory.examples=Array.isArray(memory.examples)?memory.examples:[];
+     memory.examples.push({input:question,output:content,score:confidence,source:"grok"});
+     memory.examples=memory.examples.slice(-500);
+    }
+   }
   }
- }
-}
-const assessment=String(grok.assessment||"").trim();
-const errors=Array.isArray(grok.errors)?grok.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[];
-const severity=["none","minor","critical"].includes(String(grok.severity||"").toLowerCase())?String(grok.severity).toLowerCase():(grok.correct===true?"none":"critical");
-const hints=Array.isArray(grok.hints)?grok.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[];
-const correct=grok.correct===true;
-const needsIsaacCorrection=!correct&&severity==="critical";
-const consultantGuidance=[
- "AVALIAÇÃO DO GROQ SOBRE A RESPOSTA DO ISAAC:",
- "Está correta: "+(correct?"SIM":"NÃO/INCOMPLETA"),
- assessment?"Avaliação: "+assessment:"",
- errors.length?"Erros a corrigir:\\n- "+errors.join("\\n- "):"",
- hints.length?"Pistas para o Isaac:\\n- "+hints.join("\\n- "):"",
- "REGRA: isto é uma cola de revisão, não uma resposta final. O Isaac deve entender a avaliação, corrigir o próprio erro e escrever a resposta com suas próprias palavras. Não copie uma resposta pronta do Groq."
-].filter(Boolean).join("\\n");
-log("GROK","Avaliação concluída; Groq atuou como professor",{sessionId,intent:grok.intent||intent,correct,assessment:assessment.slice(0,3000),errors,hints,learned,model:grok.model||grokInfo().model});
-return{answer:draft,grok,learned,consultantGuidance:needsIsaacCorrection?consultantGuidance:"",answerConfidence:grokConfidence,correct,severity,errors,hints};
+  const facts=Array.isArray(grok.facts)?grok.facts:[];
+  for(const fact of facts){
+   const key=String(fact?.key||"").trim(),value=String(fact?.value||"").trim(),confidence=Math.max(0,Math.min(1,Number(fact?.confidence)||0));
+   if(!validateFactCandidate({key,value,confidence}))continue;
+   await persistLearning({sessionId,type:"fact",content:key+" = "+value,source:"grok",confidence,metadata:{key,value}});
+   learned++;
+   if(confidence>=0.9){
+    memory.facts=memory.facts||{};
+    memory.facts[key]=value;
+   }
+  }
+  saveMemory(memory);
+  log("GROK","Consulta externa concluída e aprendizado registrado",{sessionId,intent:grok.intent||intent,confidence:Number(grok.confidence)||0,learned,model:grok.model||grokInfo().model});
+  const grokConfidence=Math.max(0,Math.min(1,Number(grok.confidence)||0));
+  if(grok.correct===false && grokConfidence>=0.85 && (Array.isArray(grok.errors)||Array.isArray(grok.hints))){
+   const errorList=Array.isArray(grok.errors)?grok.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,4):[];
+   const hintList=Array.isArray(grok.hints)?grok.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,4):[];
+   const correctionContent=("Na pergunta: "+String(question||"").slice(0,700)+" | O Isaac errou em: "+errorList.join(" ; ")+" | Pista para corrigir: "+hintList.join(" ; ")).slice(0,3000);
+   if(errorList.length||hintList.length){
+    const validCorrection=validateLearningCandidate({type:"correction",content:correctionContent,confidence:grokConfidence});
+    if(validCorrection){
+     await persistLearning({sessionId,type:"correction",content:correctionContent,source:"grok",confidence:grokConfidence,metadata:{intent:grok.intent||intent,kind:"teacher_feedback"}});
+     learned++;
+     memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
+     if(!memory.corrections.some(x=>String(x.text||x)===correctionContent))memory.corrections.push({text:correctionContent,source:"grok",confidence:grokConfidence});
+     memory.corrections=memory.corrections.slice(-100);
+    }
+   }
+  }
+  const assessment=String(grok.assessment||"").trim();
+  const errors=Array.isArray(grok.errors)?grok.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[];
+  const severity=["none","minor","critical"].includes(String(grok.severity||"").toLowerCase())?String(grok.severity).toLowerCase():(grok.correct===true?"none":"critical");
+  const hints=Array.isArray(grok.hints)?grok.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[];
+  const correct=grok.correct===true;
+  const needsIsaacCorrection=!correct&&severity==="critical";
+  const consultantGuidance=[
+   "AVALIAÇÃO DO GROQ SOBRE A RESPOSTA DO ISAAC:",
+   "Está correta: "+(correct?"SIM":"NÃO/INCOMPLETA"),
+   assessment?"Avaliação: "+assessment:"",
+   errors.length?"Erros a corrigir:\\n- "+errors.join("\\n- "):"",
+   hints.length?"Pistas para o Isaac:\\n- "+hints.join("\\n- "):"",
+   "REGRA: isto é uma cola de revisão, não uma resposta final. O Isaac deve entender a avaliação, corrigir o próprio erro e escrever a resposta com suas próprias palavras. Não copie uma resposta pronta do Groq."
+  ].filter(Boolean).join("\\n");
+  log("GROK","Avaliação concluída; Groq atuou como professor",{sessionId,intent:grok.intent||intent,correct,assessment:assessment.slice(0,3000),errors,hints,learned,model:grok.model||grokInfo().model});
+  return{answer:draft,grok,learned,consultantGuidance:needsIsaacCorrection?consultantGuidance:"",answerConfidence:grokConfidence,correct,severity,errors,hints};
  }catch(e){
-logError(e,{route:"grok-consultation",sessionId});
-return{answer:draft,grok:null,learned:0};
+  logError(e,{route:"grok-consultation",sessionId});
+  return{answer:draft,grok:null,learned:0};
  }
 }
 function progressGrok(){return;}
@@ -919,21 +916,21 @@ async function handleChat(b, progress=()=>{}){
  const rawQuestion=String(b.question||"").trim();if(!rawQuestion)throw Error("Escreva uma pergunta.");
  const age=solveAgeQuestion(rawQuestion);
  if(age){
-const sessionId=String(b.sessionId||"default");
-progress("calculando","Calculando idade");
-await addMessage({sessionId,role:"user",content:rawQuestion});
-await addMessage({sessionId,role:"assistant",content:age.answer,meta:{intent:"CALCULO_IDADE",searched:false}});
-log("MATH","Cálculo de idade resolvido localmente",{question:rawQuestion,answer:age.answer});
-return {answer:age.answer,provider:"local-age-math",engine:"Isaac Core",searched:false,sessionId,intent:"CALCULO_IDADE",questionType:"idade",queries:[],sources:[],analysis:{totalSources:0}};
+  const sessionId=String(b.sessionId||"default");
+  progress("calculando","Calculando idade");
+  await addMessage({sessionId,role:"user",content:rawQuestion});
+  await addMessage({sessionId,role:"assistant",content:age.answer,meta:{intent:"CALCULO_IDADE",searched:false}});
+  log("MATH","Cálculo de idade resolvido localmente",{question:rawQuestion,answer:age.answer});
+  return {answer:age.answer,provider:"local-age-math",engine:"Isaac Core",searched:false,sessionId,intent:"CALCULO_IDADE",questionType:"idade",queries:[],sources:[],analysis:{totalSources:0}};
  }
  const math=solveSimpleMath(rawQuestion);
  if(math){
-const sessionId=String(b.sessionId||"default");
-progress("calculando","Calculando");
-await addMessage({sessionId,role:"user",content:rawQuestion});
-await addMessage({sessionId,role:"assistant",content:math.answer,meta:{intent:"MATEMATICA",searched:false}});
-log("MATH","Cálculo resolvido localmente",{question:rawQuestion,answer:math.answer});
-return {answer:math.answer,provider:"local-math",engine:"Isaac Core",searched:false,sessionId,intent:"MATEMATICA",questionType:"calculo",queries:[],sources:[],analysis:{totalSources:0}};
+  const sessionId=String(b.sessionId||"default");
+  progress("calculando","Calculando");
+  await addMessage({sessionId,role:"user",content:rawQuestion});
+  await addMessage({sessionId,role:"assistant",content:math.answer,meta:{intent:"MATEMATICA",searched:false}});
+  log("MATH","Cálculo resolvido localmente",{question:rawQuestion,answer:math.answer});
+  return {answer:math.answer,provider:"local-math",engine:"Isaac Core",searched:false,sessionId,intent:"MATEMATICA",questionType:"calculo",queries:[],sources:[],analysis:{totalSources:0}};
  }
  progress("recebendo","Recebendo sua solicitação");
  const sessionId=String(b.sessionId||"default");
@@ -946,9 +943,9 @@ return {answer:math.answer,provider:"local-math",engine:"Isaac Core",searched:fa
  // Com Groq disponível, até frases curtas, incompletas ou transcritas com erros
  // passam primeiro pelo interpretador. Sem Groq, mantemos o fallback local.
  if(!quality.ok&&(!isGroqEnabled()||!process.env.GROQ_API_KEY)){
-const answer="Não consegui entender bem o que foi dito. Tente falar novamente um pouco mais devagar.";
-await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,ignored:true}});
-return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"unknown",questionType:"open",subject:"",entities:[],tool:null,learning:{},queries:[],sources:[],analysis:{totalSources:0}};
+  const answer="Não consegui entender bem o que foi dito. Tente falar novamente um pouco mais devagar.";
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,ignored:true}});
+  return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"unknown",questionType:"open",subject:"",entities:[],tool:null,learning:{},queries:[],sources:[],analysis:{totalSources:0}};
  }
  const memory=await memoryPromise;
  ensureLongTermMemory(memory);
@@ -957,31 +954,29 @@ return {answer,provider:"Isaac Core",engine:"IA própria sem API de modelo",sear
  // "você interpretou errado... aprenda essa correção..." em memória persistente.
  const correction=extractCorrection(rawQuestion);
  if(correction){
-memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
-memory.corrections.push(correction);
-memory.corrections=memory.corrections.slice(-100);
-memory.stats=memory.stats||{seen:0,positive:0,negative:0};
-memory.stats.seen=(memory.stats.seen||0)+1;
-memory.stats.positive=(memory.stats.positive||0)+1;
-await persistLearning({sessionId,type:"correction",content:String(correction.text||"").trim(),source:"isaac",confidence:1,metadata:{kind:"explicit-correction"}});
-saveMemory(memory);
-log("LEARNING","Correção explícita aprendida",{correction:correction.text,source:"explicit-correction"});
-const answer="Entendi a correção. Vou considerar esta regra nas próximas interpretações: "+correction.text;
-await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,learning:"explicit-correction"}});
-return {answer,provider:"Isaac Core",engine:"memória local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"learning",questionType:"learning",subject:"",entities:[],tool:null,learning:{correction:true,corrections:memory.corrections.length},queries:[],sources:[],analysis:{totalSources:0}};
+  memory.corrections=Array.isArray(memory.corrections)?memory.corrections:[];
+  memory.corrections.push(correction);
+  memory.corrections=memory.corrections.slice(-100);
+  memory.stats=memory.stats||{seen:0,positive:0,negative:0};
+  memory.stats.seen=(memory.stats.seen||0)+1;
+  memory.stats.positive=(memory.stats.positive||0)+1;
+  await persistLearning({sessionId,type:"correction",content:String(correction.text||"").trim(),source:"isaac",confidence:1,metadata:{kind:"explicit-correction"}});
+  saveMemory(memory);
+  log("LEARNING","Correção explícita aprendida",{correction:correction.text,source:"explicit-correction"});
+  const answer="Entendi a correção. Vou considerar esta regra nas próximas interpretações: "+correction.text;
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,learning:"explicit-correction"}});
+  return {answer,provider:"Isaac Core",engine:"memória local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"learning",questionType:"learning",subject:"",entities:[],tool:null,learning:{correction:true,corrections:memory.corrections.length},queries:[],sources:[],analysis:{totalSources:0}};
  }
  progress("entendimento","Interpretando o que você quis dizer");
  let primorisAction=null;
  let interpretedBy="local";
  let parsedIntent=null;
  if(localModelConfigured()){
-  try{
-const recent=await buildConversationHistory(sessionId);
-const bounded=buildTokenBoundedHistory(recent,rawQuestion);
-const ctx=historyPrompt(bounded.messages)+"\\n\\nREGRAS APRENDIDAS POR CORREÇÕES:\\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\\n");
-parsedIntent=await understandWithLocalQwen(rawQuestion,ctx);
-if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Qwen3 local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500),timeScope:String(parsedIntent.timeScope||"")});
-  }catch(e){logError(e,{route:"local-qwen-understanding",sessionId,question:rawQuestion.slice(0,1000)});parsedIntent=null;}
+  const recent=await buildConversationHistory(sessionId);
+  const bounded=buildTokenBoundedHistory(recent,rawQuestion);
+  const ctx=historyPrompt(bounded.messages)+"\\n\\nREGRAS APRENDIDAS POR CORREÇÕES:\\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\\n");
+  parsedIntent=await understandWithLocalQwen(rawQuestion,ctx);
+  if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Qwen3 local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500),timeScope:String(parsedIntent.timeScope||"")});
  }
  if(!parsedIntent && isGroqEnabled() && process.env.GROQ_API_KEY){
   const recentForLlama=await buildConversationHistory(sessionId);
@@ -1152,8 +1147,7 @@ if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Qwen3 
  if(!answer)answer=researchMode?await synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
  const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages)+"\\n\\nAPRENDIZADOS PERSISTENTES RELEVANTES:\\n"+persistentLearningContext;
  const originalIsaacAnswer=answer;
- let grokResult={answer,learned:0,consultantGuidance:"",answerConfidence:0};
- try{grokResult=await consultGrokBeforeReply({sessionId,question:rawQuestion,draft:answer,intent:analysis.intent||parsedKind,context:grokContext,memory});}catch(e){logError(e,{route:"grok-consultation-outer",sessionId,question:rawQuestion.slice(0,1000)});}
+ const grokResult=await consultGrokBeforeReply({sessionId,question:rawQuestion,draft:answer,intent:analysis.intent||parsedKind,context:grokContext,memory});
  const firstIsaacAnswer=answer;
  let secondIsaacAnswer=firstIsaacAnswer;
  let secondReview=null;
@@ -1530,4 +1524,4 @@ http.createServer(async(req,res)=>{
  startProactiveMonitor((item)=>{
   log("PROACTIVE","Pergunta proativa disponível",{notificationId:item.id,eventId:item.eventId,question:item.message});
  });
-})
+});
