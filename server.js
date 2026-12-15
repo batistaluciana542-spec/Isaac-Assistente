@@ -1180,6 +1180,13 @@ async function handleChat(b, progress=()=>{}){
  if(isConversationIntent||(!researchMode&&semanticQuestion)){
   progress("conversa","Construindo a resposta com o conhecimento local e o contexto recente");
   answer=await answerAsConversation(contextualQuestion,sessionId,memory,conversationContext,persistentLearningContext);
+  // Perguntas factuais não podem terminar em uma resposta genérica só porque
+  // o modelo local ou o revisor externo falhou naquele instante. Mantemos um
+  // pequeno núcleo determinístico para conhecimentos básicos e conhecidos.
+  if(knowledgeQuestion&&/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|entendi[.!]?\s*(?:tô|estou) acompanhando você\. continue de onde parou\.?|não consegui concluir a resposta agora, mas o isaac continua disponível\.?|nao consegui concluir a resposta agora, mas o isaac continua disponivel\.?)$/i.test(String(answer||"").trim())){
+   const deterministicKnowledge=localKnowledgeFallback(contextualQuestion);
+   if(deterministicKnowledge)answer=deterministicKnowledge;
+  }
   searched=false;
  }
  if(!answer){
