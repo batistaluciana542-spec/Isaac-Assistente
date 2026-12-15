@@ -1563,7 +1563,12 @@
    const groqNotice=grokLogs.length?[
     {time:new Date().toLocaleTimeString('pt-BR'),type:'GROQ',text:'Consultas do Groq carregadas: '+grokLogs.length+' registros.'}
    ]:[];
-   entries=[...serverEntries,...telemetry,...learning,...resources,...groqNotice,...local].slice(-100);
+   // Mistura logs do servidor e do navegador pela data. Antes, os logs locais
+   // entravam por último e podiam expulsar todos os logs GROQ do painel.
+   const merged=[...serverEntries,...telemetry,...learning,...resources,...groqNotice,...local]
+    .filter(x=>x&&x.time)
+    .sort((a,b)=>new Date(a.time)-new Date(b.time));
+   entries=merged.slice(-100);
    render();
   }catch(_){ }
  }
