@@ -1670,8 +1670,10 @@ http.createServer(async(req,res)=>{
     // completo falhar, entrega a mesma resposta de emergência usada pelo chat.
     try{
      const emergencyQuestion=String(b?.question||"").trim();
+     // O fallback de streaming precisa ser independente do Qwen/Groq e nunca
+     // pode chamar uma função que não esteja definida no servidor.
      const emergencyAnswer=emergencyQuestion
-      ? await emergencyLocalAnswer(emergencyQuestion)
+      ? (localKnowledgeFallback(emergencyQuestion)||localConversationFallback(emergencyQuestion)||"Não consegui concluir a resposta agora, mas o Isaac continua disponível.")
       : "Não consegui processar sua mensagem.";
      const fallbackResult={
       answer:String(emergencyAnswer||"Não consegui processar sua mensagem."),
