@@ -7,10 +7,17 @@ const SESSION="full-tester-"+Date.now();
 
 let failures=0, warnings=0;
 function headers(extra={}){const h={"Content-Type":"application/json",...extra};if(API_KEY)h["x-api-key"]=API_KEY;return h;}
-async function request(path,{method="GET",body,headers:extra={}}={}){
+async function request(path,{method="GET",body,headers:extra={},retry429=true}={}){
  const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),TIMEOUT_MS);
  try{const r=await fetch(BASE_URL+path,{method,headers:headers(extra),body:body===undefined?undefined:JSON.stringify(body),signal:controller.signal});
- const text=await r.text();let data=null;try{data=JSON.parse(text);}catch{} return{status:r.status,data,text};
+ const text=await r.text();let data=null;try{data=JSON.parse(text);}catch{}
+ if(r.status===429&&retry429){
+  const wait=Math.min(65000,Math.max(1000,(Number(r.headers.get("retry-after"))||60)*1000));
+  console.log(`[INFO] Rate limit do servidor em ${path}; aguardando ${Math.ceil(wait/1000)}s e tentando novamente.`);
+  await new Promise(resolve=>setTimeout(resolve,wait));
+  return request(path,{method,body,headers:extra,retry429:false});
+ }
+ return{status:r.status,data,text};
  }finally{clearTimeout(timer);}
 }
 function check(name,ok,detail=""){console.log(`[${ok?"PASS":"FAIL"}] ${name}${detail?" | "+detail:""}`);if(!ok)failures++;}
