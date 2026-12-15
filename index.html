@@ -1285,11 +1285,13 @@
             let isaacCameraChunks=[];
             let isaacCameraTimer=null;
             let isaacCameraRecordingBlob=null;
+            let isaacCameraStopPromise=Promise.resolve(null);
 
             function stopIsaacCameraRecording(discard=false){
                 if(isaacCameraTimer){clearTimeout(isaacCameraTimer);isaacCameraTimer=null}
                 const recorder=isaacCameraRecorder;
                 isaacCameraRecorder=null;
+                const waitForStop=isaacCameraStopPromise;
                 if(recorder&&recorder.state!=='inactive'){
                     try{recorder.stop()}catch(_){}
                 }
@@ -1300,6 +1302,7 @@
                 const indicator=document.getElementById('isaacCameraRecording');
                 if(indicator)indicator.classList.remove('open');
                 if(discard)isaacCameraRecordingBlob=null;
+                return discard?Promise.resolve(null):waitForStop;
             }
 
             async function uploadIsaacCameraRecording(){
@@ -1374,13 +1377,16 @@
                     recorder.onerror=e=>{
                         if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CÂMERA',e?.error?.message||'Falha na gravação da câmera.');
                     };
-                    recorder.onstop=()=>{
-                        if(isaacCameraChunks.length){
-                            const type=recorder.mimeType||'video/webm';
-                            isaacCameraRecordingBlob=new Blob(isaacCameraChunks,{type});
-                            window.isaacCameraRecordingBlob=isaacCameraRecordingBlob;
-                        }
-                    };
+                    isaacCameraStopPromise=new Promise(resolve=>{
+                        recorder.onstop=()=>{
+                            if(isaacCameraChunks.length){
+                                const type=recorder.mimeType||'video/webm';
+                                isaacCameraRecordingBlob=new Blob(isaacCameraChunks,{type});
+                                window.isaacCameraRecordingBlob=isaacCameraRecordingBlob;
+                            }
+                            resolve(isaacCameraRecordingBlob||null);
+                        };
+                    });
 
                     recorder.start(5000);
                     const indicator=document.getElementById('isaacCameraRecording');
@@ -1409,7 +1415,7 @@
                 if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Usuário escolheu SIM em "Enviar Perguntas?".');
                 const modal=document.getElementById('isaacCameraQuestion');
                 if(modal){modal.classList.remove('open');modal.setAttribute('aria-hidden','true');}
-                stopIsaacCameraRecording(false);
+                await stopIsaacCameraRecording(false);
                 const activity=document.getElementById('isaacActivity');
                 if(activity)activity.textContent='ENVIANDO VÍDEO';
                 const sent=await uploadIsaacCameraRecording();
