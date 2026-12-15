@@ -1558,6 +1558,8 @@ http.createServer(async(req,res)=>{
    const tests=[];
    const push=(name,ok,detail="")=>tests.push({name,ok,detail});
    try{push("math 30 x 25",solveSimpleMath("trinta vezes vinte e cinco")?.value===750,"");}catch(e){push("math 30 x 25",false,e.message);}
+   try{push("local knowledge AI",Boolean(localKnowledgeFallback("Oque seria uma IA?")),"");}catch(e){push("local knowledge AI",false,e.message);}
+   try{push("local knowledge sky",Boolean(localKnowledgeFallback("Explique em uma frase por que o céu parece azul.")),"");}catch(e){push("local knowledge sky",false,e.message);}
    try{push("input quality",inputQuality("compromisso amanhã às 15 horas com João").ok,"");}catch(e){push("input quality",false,e.message);}
    try{push("learning validation",validateLearningCore({type:"correction",content:"O horário correto é 15 horas.",confidence:1,source:"isaac"}).ok,"");}catch(e){push("learning validation",false,e.message);}
    try{push("fact validation",validateFactCore({key:"Einstein_Nobel_Year",value:"1921",confidence:.99}).ok,"");}catch(e){push("fact validation",false,e.message);}
