@@ -115,7 +115,7 @@ function protectApi(req,res){
 }
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
 function json(res,status,data){if(res.headersSent||res.writableEnded||res.destroyed)return false;res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type, X-API-Key, Authorization","Access-Control-Allow-Methods":"GET,POST,OPTIONS"});res.end(JSON.stringify(data));return true;}
-async async function readRawBody(req,maxBytes=25*1024*1024){
+async function readRawBody(req,maxBytes=25*1024*1024){
  const chunks=[];
  let size=0;
  for await(const chunk of req){
