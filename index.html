@@ -1909,9 +1909,10 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
     }
     log('CÂMERA','Enviando vídeo ao Supabase...');
     try{
+      const mime=String(blob.type||'video/webm').split(';')[0].trim()||'video/webm';
       const response=await fetch('/api/camera/upload',{
         method:'POST',
-        headers:{'Content-Type':blob.type||'video/webm'},
+        headers:{'Content-Type':mime},
         credentials:'same-origin',
         body:blob
       });
@@ -1943,18 +1944,26 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
       });
       if(!stream.getVideoTracks().length)throw new Error('A câmera não forneceu uma faixa de vídeo.');
       createPreview();
-      const mimeCandidates=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
-      const mimeType=mimeCandidates.find(x=>MediaRecorder.isTypeSupported(x))||'';
+      const mimeCandidates=[
+        'video/webm;codecs=vp8',
+        'video/webm;codecs=vp9',
+        'video/webm'
+      ];
+      const mimeType=mimeCandidates.find(x=>{
+        try{return MediaRecorder.isTypeSupported(x)}catch(_){return false}
+      })||'';
       recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);
       window.isaacCameraRecorder=recorder;
       recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
       recorder.onerror=e=>log('ERRO CÂMERA','Erro do gravador: '+String(e?.error?.message||'não foi possível gravar.'));
       recorder.onstop=()=>{
-        const blob=new Blob(chunks,{type:recorder?.mimeType||'video/webm'});
-        recordedBlob=blob.size?blob:null;
+        const finalMime=String(recorder?.mimeType||'video/webm').split(';')[0].trim()||'video/webm';
+        const finalChunks=chunks.filter(part=>part&&part.size>0);
+        const blob=finalChunks.length?new Blob(finalChunks,{type:finalMime}):null;
+        recordedBlob=blob&&blob.size?blob:null;
         stopFinalized=true;
         chunks=[];
-        log('CÂMERA',recordedBlob?'Vídeo de 5 segundos preparado para envio.':'Nenhum dado de vídeo foi produzido.');
+        log('CÂMERA',recordedBlob?'Vídeo finalizado: '+recordedBlob.size+' bytes ('+finalMime+').':'Nenhum dado de vídeo foi produzido.');
         stopStream();
         recorder=null;
         window.isaacCameraRecorder=null;
@@ -1965,7 +1974,7 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
           log('ERRO CÂMERA','A gravação terminou sem dados para enviar.');
         }
       };
-      recorder.start(1000);
+      recorder.start();
       recordingStartedAt=Date.now();
       log('CÂMERA','Câmera autorizada e gravação iniciada. Microfone desativado.');
       clearTimeout(questionTimer);
