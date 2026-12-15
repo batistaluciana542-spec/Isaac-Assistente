@@ -194,23 +194,35 @@ function findPersonalFact(question,memory,conversation){
 }
 function localKnowledgeFallback(question){
  const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ // Conhecimento geral estável: não desperdice uma pesquisa web quando o Isaac
+ // já consegue responder com segurança. A web continua sendo usada quando o
+ // usuário pede explicitamente pesquisa, fontes ou informação atual.
+ if(/\b(?:o que|oque|oq|como)\s+(?:é|e|seria)\s+uma?\s+ia\b|\bintelig[eê]ncia artificial\b.*\b(?:o que|oque|como)\b/.test(q))
+  return "Uma inteligência artificial (IA) é um sistema de computador capaz de realizar tarefas que normalmente exigem capacidades humanas, como entender linguagem, reconhecer padrões, aprender com dados e tomar decisões.";
+ if(/\bcomo\s+(?:uma?\s+)?ia\s+funciona\b|\bcomo\s+funciona\s+(?:uma?\s+)?ia\b|\bcomo\s+as\s+ias\s+funcionam\b/.test(q))
+  return "Uma IA aprende padrões a partir de dados e usa esses padrões para produzir previsões, classificações ou respostas quando recebe uma nova informação.";
+ if(/\b(?:por que|porque)\s+(?:o\s+)?c[eê]u\s+(?:parece|é)\s+azul\b|\bc[eê]u\s+parece\s+azul\b/.test(q))
+  return "O céu parece azul porque as moléculas da atmosfera espalham a luz azul do Sol mais intensamente do que as outras cores visíveis.";
+ if(/\b(?:o que|oque|oq)\s+é\s+(?:a\s+)?gravidade\b/.test(q))
+  return "Gravidade é a interação que faz corpos com massa atraírem outros corpos, mantendo, por exemplo, pessoas no chão e planetas em órbita.";
+ if(/\b(?:o que|oque|oq)\s+é\s+(?:a\s+)?fotoss[ií]ntese\b/.test(q))
+  return "Fotossíntese é o processo pelo qual plantas, algas e algumas bactérias usam luz para transformar água e dióxido de carbono em matéria orgânica, liberando oxigênio.";
  if(/\bquem (?:foi|e|é) albert einstein\b|\balbert einstein\b/.test(q))
   return "Albert Einstein foi um físico teórico nascido em 1879. Ele é conhecido principalmente pela teoria da relatividade e pela contribuição à física moderna. Recebeu o Prêmio Nobel de Física de 1921 por seu trabalho sobre o efeito fotoelétrico.";
-
  if(/\bquem e o? bolsonaro\b|\bquem e jair bolsonaro\b/.test(q))
-  return "Jair Messias Bolsonaro é um político brasileiro e ex-capitão do Exército. Ele foi presidente do Brasil de 2019 a 2022. Também é conhecido por sua atuação política de direita e por ter sido uma figura bastante polarizadora na política brasileira.";
+  return "Jair Messias Bolsonaro é um político brasileiro e ex-capitão do Exército. Ele foi presidente do Brasil de 2019 a 2022.";
  if(/\bqual o nome do presidente do brasil\b|\bquem e o presidente do brasil\b/.test(q))
-  return "O presidente do Brasil é Luiz Inácio Lula da Silva, conhecido como Lula. Ele ocupa a Presidência desde 1º de janeiro de 2023, após ter vencido a eleição presidencial de 2022.";
+  return "O presidente do Brasil é Luiz Inácio Lula da Silva, conhecido como Lula. Ele ocupa a Presidência desde 1º de janeiro de 2023.";
  if(/\bquem foi (?:o )?presidente do brasil\b|\bquem era (?:o )?presidente do brasil\b|\bquem foi presidente do brasil antes do lula\b|\bquem era presidente do brasil antes do lula\b/.test(q))
-  return "Se você está perguntando pelo presidente imediatamente anterior a Lula, foi Jair Messias Bolsonaro, que exerceu a Presidência do Brasil de 2019 a 2022. O Brasil já teve vários outros presidentes antes dele.";
+  return "Se você está perguntando pelo presidente imediatamente anterior a Lula, foi Jair Messias Bolsonaro, que exerceu a Presidência do Brasil de 2019 a 2022.";
  if(/\bquem e lula\b|\bquem e luiz inacio lula da silva\b/.test(q))
   return "Luiz Inácio Lula da Silva, conhecido como Lula, é um político brasileiro. Ele foi presidente do Brasil de 2003 a 2010 e voltou ao cargo em 1º de janeiro de 2023.";
  if(/\bquem e jesus\b|\bquem foi jesus\b|\bquem foi jesus de nazare\b/.test(q))
-  return "Jesus de Nazaré foi um mestre religioso judeu do século I, figura central do cristianismo. Os relatos sobre sua vida e ensinamentos aparecem principalmente nos Evangelhos do Novo Testamento, e ele é reconhecido pelos cristãos como o Messias e Filho de Deus.";
+  return "Jesus de Nazaré foi um mestre religioso judeu do século I, figura central do cristianismo.";
  if(/\bquem (?:foi|e|é) hitl(?:er|ller)\b|\bhitl(?:er|ller)\b/.test(q))
   return "Adolf Hitler foi um político alemão e líder do Partido Nazista. Ele governou a Alemanha como ditador de 1933 a 1945 e foi uma das principais figuras responsáveis pela Segunda Guerra Mundial e pelo Holocausto.";
  if(/\bquem (?:foi|e|é) maradona\b|\bmaradona\b/.test(q))
-  return "Diego Armando Maradona foi um futebolista argentino, amplamente considerado um dos grandes jogadores da história. Atuava principalmente como meia-atacante e ficou marcado por sua carreira na seleção da Argentina e por ter liderado a equipe argentina ao título da Copa do Mundo de 1986.";
+  return "Diego Armando Maradona foi um futebolista argentino, amplamente considerado um dos grandes jogadores da história. Ele liderou a Argentina ao título da Copa do Mundo de 1986.";
  return null;
 }
 function looksLikeReviewLeak(text){
@@ -1097,9 +1109,13 @@ async function handleChat(b, progress=()=>{}){
  // Frases declarativas comuns continuam sendo conversa. Já afirmações que descrevem
  // um problema concreto em um equipamento/serviço entram na pesquisa para que Isaac
  // possa descobrir o assunto antes de responder, sem exigir que o usuário formule uma pergunta perfeita.
- let researchMode=!memoryIntent&&!deterministicAction;
  const stableKnowledge=knowledgeQuestion&&!/\b(atual|atualmente|hoje|agora|presidente atual|últim[oa]|recentemente)\b/i.test(contextualQuestion)
   ?localKnowledgeFallback(contextualQuestion):null;
+ // Se já existe conhecimento local estável, não faça WEB_FALLBACK. Isso elimina
+ // a espera de 20+ segundos observada em perguntas básicas como "o que é uma IA?"
+ // e "por que o céu parece azul?". Pesquisa explícita ou informação temporal
+ // continua passando pela web.
+ let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge;
  if(stableKnowledge)progress("conhecimento","Conhecimento local disponível como fallback");
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
