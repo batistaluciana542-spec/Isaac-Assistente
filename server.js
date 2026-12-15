@@ -745,55 +745,74 @@ async function research(question){
 }
 async function synthesizeResearch(question,r,tool){
  if(tool)return formatToolResult(tool);
- const top=(r.sources||[]).slice(0,2);
- const usable=top.filter(s=>(s.content||s.snippet||"").trim().length>40);
- if(!usable.length){
+ const sources=Array.isArray(r?.sources)?r.sources:[];
+ const usable=sources.filter(s=>String(s?.content||s?.snippet||"").trim().length>40).slice(0,4);
+ if(usable.length){
+  const evidence=usable.map((s,i)=>{
+   const text=String(s.content||s.snippet||"").replace(/\s+/g," ").trim().slice(0,3200);
+   return "[FONTE "+(i+1)+"]\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\nURL: "+String(s.url||"")+"\nConteúdo: "+text;
+  }).join("\n\n");
+  if(localModelConfigured()){
+   const prompts=[
+    {
+     system:"Você é o redator factual do Isaac. Responda diretamente à pergunta do usuário em português do Brasil usando as evidências fornecidas. Escreva a resposta do zero, com suas próprias palavras. Não mencione pesquisa, fontes, Groq, modelo, ferramentas ou processo interno. Não invente fatos. Preserve nomes, datas e números somente quando apoiados pelas evidências. Se a pergunta pedir um período passado, responda sobre esse período. Se as evidências forem suficientes, responda normalmente; não diga que o modelo local está indisponível. Ao final, inclua uma linha curta começando por 'Fontes consultadas:' com no máximo 3 títulos.",
+     user:"PERGUNTA DO USUÁRIO:\n"+String(question||"")+"\n\nEVIDÊNCIAS:\n"+evidence
+    },
+    {
+     system:"Você é Isaac. Produza somente uma resposta factual e direta em português do Brasil para a pergunta abaixo. Use os dados das evidências. Não fale sobre o processo interno, não diga que não conseguiu responder e não invente informações. Se houver conflito, deixe claro qual informação não pôde ser confirmada.",
+     user:"PERGUNTA:\n"+String(question||"")+"\n\nEVIDÊNCIAS:\n"+evidence
+    }
+   ];
+   for(let attempt=0;attempt<prompts.length;attempt++){
+    try{
+     const local=String(await askLocalModel({
+      messages:[{role:"system",content:prompts[attempt].system},{role:"user",content:prompts[attempt].user}],
+      temperature:0.1,
+      maxTokens:attempt===0?600:450,
+      timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000,45000)
+     })||"").trim();
+     const invalid=/^(não consegui|nao consegui|não posso|nao posso|ainda não tenho|ainda nao tenho|não consegui confirmar|nao consegui confirmar|não consegui consultar|nao consegui consultar)\b/i.test(local);
+     if(local&&!invalid&&local.length>=40)return local;
+     log("LOCAL_MODEL","Síntese da pesquisa não produziu resposta factual; tentando novamente",{attempt:attempt+1,chars:local.length,question:String(question||"").slice(0,500)});
+    }catch(error){
+     logError(error,{route:"local-qwen-research-synthesis",attempt:attempt+1});
+    }
+   }
+  }
   if(localModelConfigured()){
    try{
-    const fallback=await askLocalModel({
+    const fallback=String(await askLocalModel({
      messages:[
-      {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. A pesquisa na web não trouxe fontes utilizáveis, então responda usando seu conhecimento interno. Responda diretamente ao que foi perguntado, de forma natural e curta. Não diga que pesquisou, não invente fontes e não copie conteúdo da internet. Se a informação depender de atualização muito recente e você não tiver certeza, deixe a incerteza clara."},
-      {role:"user",content:String(question||"")}
+      {role:"system",content:"Responda diretamente em português do Brasil. Use as evidências abaixo para responder à pergunta. Não mencione o processo de pesquisa, não invente fatos e não diga que o modelo está indisponível."},
+      {role:"user",content:"PERGUNTA:\n"+String(question||"")+"\n\nEVIDÊNCIAS:\n"+evidence}
      ],
-     temperature:0.25,maxTokens:300,
-     timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||25000,25000)
-    });
-    if(fallback)return fallback;
-   }catch(error){logError(error,{route:"research-no-sources-local-fallback"});}
+     temperature:0.15,maxTokens:500,
+     timeoutMs:45000
+    })||"").trim();
+    if(fallback&&fallback.length>=40&&!/^(não consegui|nao consegui|não posso|nao posso)\b/i.test(fallback))return fallback;
+   }catch(error){logError(error,{route:"research-evidence-final-retry"});}
   }
-  const basic=localKnowledgeFallback(question);
-  if(basic)return basic;
-  return "Não consegui consultar fontes agora, mas também não vou deixar você sem resposta. Minha base local não conseguiu confirmar essa informação.";
-}
-
- const evidence=usable.slice(0,2).map((s,i)=>{
-  const text=String(s.content||s.snippet||"").replace(/\s+/g," ").trim().slice(0,1400);
-  return "[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+text;
- }).join("\\n\\n");
-
- if(localModelConfigured()){
-  try{
-   const localEvidence=usable.slice(0,2).map((s,i)=>"[FONTE "+(i+1)+"]\\nTítulo: "+String(s.title||"Fonte consultada").trim()+"\\nURL: "+String(s.url||"")+"\\nConteúdo: "+String(s.content||s.snippet||"").replace(/\\s+/g," ").trim().slice(0,2600)).join("\\n\\n");
-   const local=await askLocalModel({messages:[{role:"system",content:"Você é o redator final do Isaac. Gere a resposta DO ZERO, em português do Brasil, usando as fontes somente como apoio factual. Nunca copie frases, parágrafos ou a estrutura das fontes. Explique com suas próprias palavras, de forma clara, natural e útil. Responda exatamente ao que foi perguntado. Preserve nomes, números e datas somente quando estiverem apoiados pelas evidências. Se a pergunta pedir informação atual ou futura, não substitua por história antiga. Se as evidências forem insuficientes ou conflitantes, diga isso claramente em vez de inventar. Não mencione o contexto oculto, o processo de pesquisa ou que recebeu fontes. Limite a resposta a no máximo 500 tokens. Ao final, inclua uma única linha curta: Fontes consultadas: [até 3 títulos]."},{role:"user",content:"PERGUNTA DO USUÁRIO:\\n"+String(question||"")+"\\n\\nEVIDÊNCIAS:\\n"+localEvidence}],temperature:0.1,maxTokens:500,timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||25000,25000)});
-   if(local)return local;
-  }catch(error){logError(error,{route:"local-qwen-research-synthesis"});}
  }
- // Se nenhum redator estiver disponível, não copie a web. Informe a limitação.
- if(localModelConfigured()){
+ if(!usable.length&&localModelConfigured()){
   try{
    const fallback=await askLocalModel({
     messages:[
-     {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. Gere uma resposta original e direta usando seu conhecimento interno. Não mencione o processo de pesquisa. Não invente fontes. Se houver incerteza, diga claramente."},
+     {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. A pesquisa na web não trouxe fontes utilizáveis, então responda usando seu conhecimento interno. Responda diretamente ao que foi perguntado, de forma natural e curta. Não diga que pesquisou, não invente fontes e não copie conteúdo da internet. Se a informação depender de atualização muito recente e você não tiver certeza, deixe a incerteza clara."},
      {role:"user",content:String(question||"")}
     ],
     temperature:0.25,maxTokens:300,
-    timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||25000,25000)
+    timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000,45000)
    });
    if(fallback)return fallback;
-  }catch(error){logError(error,{route:"research-synthesis-local-fallback"});}
+  }catch(error){logError(error,{route:"research-no-sources-local-fallback"});}
  }
- return "Não consegui confirmar essa informação agora. Tente novamente quando o modelo local estiver disponível.";
+ const basic=localKnowledgeFallback(question);
+ if(basic)return basic;
+ return usable.length
+  ?"Encontrei informações sobre isso, mas não consegui montar uma resposta confiável agora."
+  :"Não consegui consultar fontes agora, mas também não vou deixar você sem resposta. Minha base local não conseguiu confirmar essa informação.";
 }
+
 let memoryPromise=loadMemory();
 function llamaCanonicalCommand(x, original){
  const intent=String(x?.intent||"").toUpperCase();
