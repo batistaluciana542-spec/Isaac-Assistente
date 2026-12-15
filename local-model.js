@@ -31,7 +31,7 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
       body:JSON.stringify({
         model:modelName(),
         messages:[
-          ...(reasoningEnabled() ? [{role:"system",content:"Use reasoning internally before answering. Do not expose chain-of-thought, hidden analysis or <think> blocks. Return only the final answer in Portuguese do Brasil."}] : []),
+          ...(reasoningEnabled() && think !== false ? [{role:"system",content:"Use reasoning internally before answering. Do not expose chain-of-thought, hidden analysis or <think> blocks. Return only the final answer in Portuguese do Brasil."}] : []),
           ...(Array.isArray(messages)?messages:[])
         ],
         stream:false,
