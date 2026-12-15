@@ -207,6 +207,8 @@ function localKnowledgeFallback(question){
   return "Gravidade é a interação que faz corpos com massa atraírem outros corpos, mantendo, por exemplo, pessoas no chão e planetas em órbita.";
  if(/\b(?:o que|oque|oq)\s+é\s+(?:a\s+)?fotoss[ií]ntese\b/.test(q))
   return "Fotossíntese é o processo pelo qual plantas, algas e algumas bactérias usam luz para transformar água e dióxido de carbono em matéria orgânica, liberando oxigênio.";
+ if(/\b(?:por que|porque)\s+(?:a\s+)?(?:água|agua)\s+(?:do\s+)?mar\s+(?:é|e|fica|parece)\s+azul\b|\b(?:água|agua)\s+do\s+mar\s+(?:é|e|fica|parece)\s+azul\b/.test(q))
+  return "A água do mar parece azul principalmente porque a água absorve mais as cores de maior comprimento de onda, como vermelho, laranja e amarelo, enquanto a luz azul penetra mais profundamente e é espalhada de volta. O reflexo do céu pode contribuir para a aparência da superfície, mas não é a principal causa.";
  if(/\bquem (?:foi|e|é) albert einstein\b|\balbert einstein\b/.test(q))
   return "Albert Einstein foi um físico teórico nascido em 1879. Ele é conhecido principalmente pela teoria da relatividade e pela contribuição à física moderna. Recebeu o Prêmio Nobel de Física de 1921 por seu trabalho sobre o efeito fotoelétrico.";
  if(/\bquem e o? bolsonaro\b|\bquem e jair bolsonaro\b/.test(q))
