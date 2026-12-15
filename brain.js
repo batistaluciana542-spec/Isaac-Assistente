@@ -57,7 +57,7 @@ export function extractCorrection(q){
  const raw=String(q||"").trim();
  const patterns=[
   /correção\s*[:,-]\s*(.*?)\s*aprenda\s+(?:essa\s+)?correção(?:\s+para\s+não\s+repetir(?:\s+o\s+erro)?)?\.?$/i,
-  /você\s+(?:entendeu|interpretou)\s+(?:esta\s+)?correção\s*[:,-]?\s*(.*?)\s*aprenda\s+(?:essa\s+)?correção(?:\s+para\s+não\s+repetir(?:\s+o\s+erro)?)?\.?$/i,
+  /você\s+(?:entendeu|interpretou)\s+(?:esta\s+)?correção\s*[:,-]?\s*(.*?)(?:\s*aprenda\s+(?:essa\s+)?correção(?:\s+para\s+não\s+repetir(?:\s+o\s+erro)?)?)?\.?$/i,
   /você\s+interpretou\s+errado\s*[,.:;]?\s*(.*?)\s*aprenda\s+(?:essa\s+)?correção(?:\s+para\s+não\s+repetir(?:\s+o\s+erro)?)?\.?$/i,
   /(?:não|nao)\s+era\s+(.+?)\s*[,.;:]?\s*(?:era|queria dizer|quis dizer)\s+(.+?)[.!?]*$/i,
   /(?:eu\s+queria|eu\s+quis)\s+dizer\s+(.+?)[.!?]*$/i
