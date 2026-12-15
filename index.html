@@ -1537,11 +1537,15 @@
  }
  async function syncServerLogs(){
   try{
-   const r=await fetch('/api/monitor?limit=100&telemetryLimit=100&learningLimit=100',{cache:'no-store',credentials:'same-origin'});
+   const r=await fetch('/api/monitor?limit=500&telemetryLimit=300&learningLimit=200',{cache:'no-store',credentials:'same-origin'});
    if(!r.ok){ add('ERRO','Não foi possível carregar o monitor do servidor (HTTP '+r.status+').'); return; }
    const data=await r.json();
+   // Mantém o timestamp real para ordenar. Converter ISO para "10:46:37" e depois
+   // tentar fazer new Date("10:46:37") é inconsistente no navegador e fazia logs
+   // GROQ desaparecerem do recorte final.
    const stamp=x=>new Date(x.time||x.at||x.createdAt||Date.now()).toLocaleTimeString('pt-BR');
-   const pack=(x,tag)=>({time:stamp(x),type:tag||x.type||'INFO',text:String(x.message||x.event||'')+' '+Object.entries(x).filter(([k])=>!['id','time','at','createdAt','type','event','message'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ')});
+   const sortTime=x=>{const n=new Date(x.time||x.at||x.createdAt||0).getTime();return Number.isFinite(n)&&n>0?n:Date.now();};
+   const pack=(x,tag)=>({_sort:sortTime(x),time:stamp(x),type:tag||x.type||'INFO',text:String(x.message||x.event||'')+' '+Object.entries(x).filter(([k])=>!['id','time','at','createdAt','type','event','message'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ')});
    const serverLogs=Array.isArray(data.logs)?data.logs:[];
    const grokLogs=serverLogs.filter(x=>String(x.type||'').toUpperCase()==='GROK');
    const serverEntries=serverLogs.map(x=>{
@@ -1559,7 +1563,7 @@
    if(data.memory)resources.push({time:new Date().toLocaleTimeString('pt-BR'),type:'MEMÓRIA',text:JSON.stringify(data.memory)});
    if(data.conversation)resources.push({time:new Date().toLocaleTimeString('pt-BR'),type:'CONVERSA',text:JSON.stringify(data.conversation)});
    if(data.primoris)resources.push({time:new Date().toLocaleTimeString('pt-BR'),type:'PRIMORIS',text:JSON.stringify(data.primoris)});
-   const local=entries.filter(x=>x.local);
+   const local=entries.filter(x=>x.local).map(x=>({...x,_sort:Number(x._sort)||Date.now()}));
    const groqNotice=grokLogs.length?[
     {time:new Date().toLocaleTimeString('pt-BR'),type:'GROQ',text:'Consultas do Groq carregadas: '+grokLogs.length+' registros.'}
    ]:[];
@@ -1567,8 +1571,8 @@
    // entravam por último e podiam expulsar todos os logs GROQ do painel.
    const merged=[...serverEntries,...telemetry,...learning,...resources,...groqNotice,...local]
     .filter(x=>x&&x.time)
-    .sort((a,b)=>new Date(a.time)-new Date(b.time));
-   entries=merged.slice(-100);
+    .sort((a,b)=>(Number(a._sort)||0)-(Number(b._sort)||0));
+   entries=merged.slice(-300);
    render();
   }catch(_){ }
  }
