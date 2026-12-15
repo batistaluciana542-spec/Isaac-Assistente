@@ -1226,7 +1226,12 @@ async function handleChat(b, progress=()=>{}){
      const regenerated=await askLocalModel({
       messages:[
        {role:"system",content:factualSystem},
-       {role:"user",content:String(rawQuestion||"").slice(0,6000)}
+       {role:"user",content:[
+ "PERGUNTA ORIGINAL DO USUÁRIO:\n"+String(rawQuestion||"").slice(0,6000),
+ "CONTEXTO E PESQUISA DISPONÍVEL:\n"+String(grokContext||"").slice(-12000),
+ "ENSINAMENTO OBRIGATÓRIO DO GROQ:\n"+String(guidance||"").slice(0,9000),
+ "INSTRUÇÃO: escreva agora uma nova resposta DIRETA à pergunta original. Use o ensinamento acima para corrigir a resposta anterior. Não repita a mensagem de indisponibilidade. Não fale sobre Groq, revisão ou processo interno. Se a pergunta puder ser respondida com conhecimento geral confiável, responda usando esse conhecimento. Português do Brasil."
+].join("\n\n")}
       ],
       temperature:0.1,
       maxTokens:700,
