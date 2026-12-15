@@ -133,51 +133,65 @@ export async function testGrokConnection(){
 
 export function grokConfigured(){return enabled();}
 export function grokInfo(){return{configured:enabled(),model:model(),baseUrl:baseUrl(),provider:"groq"};}
-export async function reviewGrokAnswer({question,answer="",context="",intent="",sources=0}={}){
+export async function reviewGrokAnswer({question,answer="",context="",intent="",sources=0}={}) {
  if(!enabled()||!String(answer||"").trim())return{approved:true,answer:String(answer||""),confidence:0};
- const controller=new AbortController();
- const timeoutId=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||15000));
+ const schema={
+  type:"object",additionalProperties:false,
+  properties:{
+   approved:{type:"boolean"},
+   answer:{type:"string"},
+   confidence:{type:"number"},
+   issues:{type:"array",items:{type:"string"}}
+  },
+  required:["approved","answer","confidence","issues"]
+ };
+ const result=await groqRequest({
+  timeoutMs:Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||15000,
+  maxTokens:700,temperature:0,responseSchema:schema,
+  messages:[
+   {role:"system",content:"Você é o revisor final do Isaac. O assistente é ISAAC, desenvolvido por Anthony. Revise a resposta já produzida. Corrija erros claros, não invente informação, preserve nomes, datas e números apoiados pelo contexto e mantenha português do Brasil. Retorne somente o JSON solicitado."},
+   {role:"user",content:"PERGUNTA:\n"+String(question||"").slice(0,5000)+"\n\nRESPOSTA:\n"+String(answer||"").slice(0,5000)+"\n\nCONTEXTO:\n"+String(context||"").slice(-7000)+"\n\nINTENÇÃO:"+String(intent||"")+"\nFONTES:"+String(sources||0)}
+  ]
+ });
+ if(!result.ok){
+  safeLog("REVISÃO DO GROQ INDISPONÍVEL",{status:result.status,error:result.error||"",limits:result.limits||{}});
+  return{approved:true,answer:String(answer||""),confidence:0,groqUnavailable:true};
+ }
  try{
-  const response=await fetch(baseUrl(),{
-   method:"POST",
-   headers:{"Content-Type":"application/json","Authorization":"Bearer "+String(process.env.GROQ_API_KEY).trim()},
-   signal:controller.signal,
-   body:JSON.stringify({
-    model:model(),temperature:0,max_tokens:700,
-    messages:[
-     {role:"system",content:"Você é o revisor final do Isaac. IDENTIDADE OBRIGATÓRIA: o assistente é ISAAC, desenvolvido por Anthony. Se a resposta disser que Isaac é ChatGPT, OpenAI, Groq ou outro assistente, corrija para Isaac desenvolvido por Anthony. Revise uma resposta já produzida. Retorne SOMENTE JSON válido: {approved:boolean,answer:string,confidence:number,issues:string[]}. Preserve fatos, nomes e números apoiados pelo contexto. Corrija erros claros, não invente informação, não exponha raciocínio interno e mantenha português do Brasil."},
-     {role:"user",content:"PERGUNTA:\n"+String(question||"").slice(0,5000)+"\n\nRESPOSTA:\n"+String(answer||"").slice(0,5000)+"\n\nCONTEXTO:\n"+String(context||"").slice(-7000)+"\n\nINTENÇÃO:"+String(intent||"")+"\nFONTES:"+String(sources||0)}
-    ]
-   })
-  });
-  if(!response.ok)return{approved:true,answer:String(answer||""),confidence:0};
-  const data=await response.json(), text=extractText(data), parsed=cleanJson(text);
-  if(!parsed||typeof parsed.answer!=="string")return{approved:true,answer:String(answer||""),confidence:0};
+  const data=JSON.parse(result.raw||"{}"),parsed=cleanJson(extractText(data));
+  if(!parsed||typeof parsed.answer!=="string")return{approved:true,answer:String(answer||""),confidence:0,groqUnavailable:true};
   return{approved:parsed.approved!==false,answer:parsed.answer.trim()||String(answer||""),confidence:Math.max(0,Math.min(1,Number(parsed.confidence)||0)),issues:Array.isArray(parsed.issues)?parsed.issues.slice(0,8):[]};
- }catch{return{approved:true,answer:String(answer||""),confidence:0}}
- finally{clearTimeout(timeoutId);}
+ }catch{
+  return{approved:true,answer:String(answer||""),confidence:0,groqUnavailable:true};
+ }
 }
 
-export async function reviewIsaacSecondAnswer({question,firstAnswer,secondAnswer,context="",intent=""}={}){
+export async function reviewIsaacSecondAnswer({question,firstAnswer,secondAnswer,context="",intent=""}={}) {
  if(!enabled()||!String(secondAnswer||"").trim())return{correct:true,confidence:0,assessment:"",errors:[],hints:[]};
- const controller=new AbortController();
- const timeoutId=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||12000));
+ const schema={
+  type:"object",additionalProperties:false,
+  properties:{
+   correct:{type:"boolean"},
+   severity:{type:"string",enum:["none","minor","critical"]},
+   confidence:{type:"number"},
+   assessment:{type:"string"},
+   errors:{type:"array",items:{type:"string"}},
+   hints:{type:"array",items:{type:"string"}}
+  },
+  required:["correct","severity","confidence","assessment","errors","hints"]
+ };
+ const result=await groqRequest({
+  timeoutMs:Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||12000,
+  maxTokens:450,temperature:0,responseSchema:schema,
+  messages:[
+   {role:"system",content:"Você é o professor/revisor do Isaac. Avalie SOMENTE a segunda resposta depois da primeira orientação. severity=minor para estilo, gramática ou pequena omissão que não muda a resposta. severity=critical somente quando muda sentido, conclusão, fato importante, nome, data, número, cálculo, identidade ou torna a resposta enganosa. Erros minor NÃO interrompem o Isaac. Retorne somente JSON válido."},
+   {role:"user",content:"PERGUNTA:\n"+String(question||"").slice(0,5000)+"\n\nPRIMEIRA RESPOSTA:\n"+String(firstAnswer||"").slice(0,5000)+"\n\nSEGUNDA RESPOSTA:\n"+String(secondAnswer||"").slice(0,5000)+"\n\nCONTEXTO:\n"+String(context||"").slice(-6000)+"\n\nINTENÇÃO:"+String(intent||"")}
+  ]
+ });
+ if(!result.ok)return{correct:true,confidence:0,assessment:"",errors:[],hints:[],groqUnavailable:true};
  try{
-  const response=await fetch(baseUrl(),{
-   method:"POST",
-   headers:{"Content-Type":"application/json","Authorization":"Bearer "+String(process.env.GROQ_API_KEY).trim()},
-   signal:controller.signal,
-   body:JSON.stringify({
-    model:model(),temperature:0,max_tokens:450,
-    messages:[
-     {role:"system",content:"Você é o professor/revisor do Isaac. Avalie SOMENTE a segunda resposta que o Isaac escreveu depois de receber sua primeira orientação. Não escreva uma resposta completa para o usuário. Diga se está correta. Classifique o problema como severity=minor quando for apenas detalhe de redação, gramática, estilo ou pequena omissão que não muda a resposta principal; use severity=critical somente quando o erro muda o sentido, a conclusão, um fato importante, nome/data/número essencial, cálculo, identidade ou torna a resposta enganosa. Erros minor NÃO devem interromper o Isaac. Se severity=critical, aponte o erro e dê uma terceira correção curta. Retorne SOMENTE JSON válido no formato {correct:boolean,severity:<none|minor|critical>,confidence:number,assessment:string,errors:string[],hints:string[]}. severity deve ser exatamente none, minor ou critical. Não invente fatos. Preserve nomes, datas e números apoiados pelo contexto. Português do Brasil."},
-     {role:"user",content:"PERGUNTA:\n"+String(question||"").slice(0,5000)+"\n\nPRIMEIRA RESPOSTA DO ISAAC:\n"+String(firstAnswer||"").slice(0,5000)+"\n\nSEGUNDA RESPOSTA DO ISAAC:\n"+String(secondAnswer||"").slice(0,5000)+"\n\nCONTEXTO:\n"+String(context||"").slice(-6000)+"\n\nINTENÇÃO:"+String(intent||"")}
-    ]
-   })
-  });
-  if(!response.ok)return{correct:true,confidence:0,assessment:"",errors:[],hints:[]};
-  const data=await response.json(), parsed=cleanJson(extractText(data));
-  if(!parsed)return{correct:true,confidence:0,assessment:"",errors:[],hints:[]};
+  const data=JSON.parse(result.raw||"{}"),parsed=cleanJson(extractText(data));
+  if(!parsed)return{correct:true,confidence:0,assessment:"",errors:[],hints:[],groqUnavailable:true};
   return{
    correct:parsed.correct===true,
    severity:["none","minor","critical"].includes(String(parsed.severity||"").toLowerCase())?String(parsed.severity).toLowerCase():(parsed.correct===true?"none":"critical"),
@@ -186,57 +200,50 @@ export async function reviewIsaacSecondAnswer({question,firstAnswer,secondAnswer
    errors:Array.isArray(parsed.errors)?parsed.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5):[],
    hints:Array.isArray(parsed.hints)?parsed.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5):[]
   };
- }catch{return{correct:true,confidence:0,assessment:"",errors:[],hints:[]}}
- finally{clearTimeout(timeoutId);}
+ }catch{return{correct:true,confidence:0,assessment:"",errors:[],hints:[],groqUnavailable:true};}
 }
 
-export async function grokFinalCorrection({question,firstAnswer,secondAnswer,review,context=""}={}){
+export async function grokFinalCorrection({question,firstAnswer,secondAnswer,review,context=""}={}) {
  if(!enabled())return"";
- const controller=new AbortController();
- const timeoutId=setTimeout(()=>controller.abort(),Math.max(5000,Number(process.env.ISAAC_GROK_FINAL_TIMEOUT_MS)||10000));
+ const result=await groqRequest({
+  timeoutMs:Number(process.env.ISAAC_GROK_FINAL_TIMEOUT_MS)||10000,
+  maxTokens:450,temperature:0.15,
+  messages:[
+   {role:"system",content:"Você é o revisor final do Isaac. O Isaac tentou responder duas vezes e continuou errado. Dê a correção final em poucas frases, em português do Brasil. Não diga que é ChatGPT, OpenAI ou Groq. Não exponha processos internos. Não invente fatos."},
+   {role:"user",content:"PERGUNTA:\n"+String(question||"").slice(0,5000)+"\n\nPRIMEIRA RESPOSTA:\n"+String(firstAnswer||"").slice(0,5000)+"\n\nSEGUNDA RESPOSTA:\n"+String(secondAnswer||"").slice(0,5000)+"\n\nAVALIAÇÃO:\n"+JSON.stringify(review||{}).slice(0,5000)+"\n\nCONTEXTO:\n"+String(context||"").slice(-5000)}
+  ]
+ });
+ if(!result.ok){
+  safeLog("CORREÇÃO FINAL DO GROQ INDISPONÍVEL",{status:result.status,error:result.error||"",limits:result.limits||{}});
+  return"";
+ }
  try{
-  const response=await fetch(baseUrl(),{
-   method:"POST",
-   headers:{"Content-Type":"application/json","Authorization":"Bearer "+String(process.env.GROQ_API_KEY).trim()},
-   signal:controller.signal,
-   body:JSON.stringify({
-    model:model(),temperature:0.15,max_tokens:450,
-    messages:[
-     {role:"system",content:"Você é o revisor final do Isaac. O Isaac tentou responder duas vezes e continuou errado. Agora você pode responder no lugar dele. Comece naturalmente com 'Não, espera... Errei aqui.' Explique em poucas frases onde a resposta do Isaac estava errada e dê a resposta correta. Você pode mencionar a primeira resposta do Isaac se isso ajudar. Não diga que é ChatGPT, OpenAI ou Groq. Diga que a correção veio da revisão, sem expor processos internos. Português do Brasil. Não use markdown excessivo."},
-     {role:"user",content:"PERGUNTA:\n"+String(question||"").slice(0,5000)+"\n\nPRIMEIRA RESPOSTA:\n"+String(firstAnswer||"").slice(0,5000)+"\n\nSEGUNDA RESPOSTA:\n"+String(secondAnswer||"").slice(0,5000)+"\n\nAVALIAÇÃO FINAL:\n"+JSON.stringify(review||{}).slice(0,5000)+"\n\nCONTEXTO:\n"+String(context||"").slice(-5000)}
-    ]
-   })
-  });
-  if(!response.ok)return"";
-  const data=await response.json();
+  const data=JSON.parse(result.raw||"{}");
   return String(extractText(data)||"").trim();
- }catch{return""}
- finally{clearTimeout(timeoutId);}
+ }catch{return"";}
 }
 
-export async function askGrokForIsaac({question,context="",draft="",intent="",learningRules=""}={}){
+export async function askGrokForIsaac({question,context="",draft="",intent="",learningRules=""}={}) {
  if(!enabled())return null;
  const system=[
-  "Você é o GATE DE PERMISSÃO do Isaac, usando o mesmo provedor e modelo do PRIMORIS.",
+  "Você é o GATE DE PERMISSÃO do Isaac.",
   "IDENTIDADE: o assistente avaliado é ISAAC, desenvolvido por Anthony.",
-  "O Isaac JÁ PRODUZIU UMA RESPOSTA. Sua função é decidir se essa resposta pode ser liberada ao usuário.",
-  "Se estiver correta, dê correct=true. Se estiver errada ou enganosa, dê correct=false. Quando correct=false, não responda pelo Isaac: ensine-o com erros e pistas.",
-  "Avalie fatos, nomes, datas, números, cálculos, identidade e aderência à pergunta. Erros pequenos de estilo não devem bloquear uma resposta factual correta.",
-  "Nunca invente fatos. Responda SOMENTE JSON válido, sem markdown, em português do Brasil.",
-  'Formato: {"intent":"...","correct":true,"assessment":"...","errors":["..."],"hints":["..."],"learning":[{"type":"rule|fact|correction|example","content":"...","confidence":0.0}],"facts":[{"key":"...","value":"...","confidence":0.0}],"confidence":0.0}',
-  "Nunca inclua finalAnswer, resposta pronta ou solução completa."
+  "O Isaac JÁ PRODUZIU UMA RESPOSTA. Decida se ela pode ser liberada.",
+  "Se estiver correta, correct=true. Se estiver errada ou enganosa, correct=false.",
+  "Quando correct=false, ensine Isaac com erros, pistas e aprendizados, mas NÃO escreva uma resposta final para o usuário.",
+  "Avalie fatos, nomes, datas, números, cálculos, identidade e aderência à pergunta.",
+  "Erros pequenos de estilo não devem bloquear uma resposta factual correta.",
+  "Nunca invente fatos. Responda somente pelo schema estruturado."
  ].join("\n");
  const user=[
   "MENSAGEM DO USUÁRIO:\n"+String(question||"").slice(0,6000),
   "CONTEXTO RECENTE:\n"+String(context||"").slice(-12000),
-  "INTENÇÃO DETECTADA PELO ISAAC:\n"+String(intent||""),
-  "RESPOSTA JÁ GERADA PELO ISAAC:\n"+String(draft||"").slice(0,5000),
-  "REGRAS JÁ APRENDIDAS:\n"+String(learningRules||"").slice(-5000),
-  "Avalie a resposta do Isaac. Se estiver errada, dê somente correções e pistas, não uma resposta final para o usuário."
+  "INTENÇÃO DETECTADA:\n"+String(intent||""),
+  "RESPOSTA DO ISAAC:\n"+String(draft||"").slice(0,5000),
+  "REGRAS JÁ APRENDIDAS:\n"+String(learningRules||"").slice(-5000)
  ].join("\n\n");
  const gateSchema={
-  type:"object",
-  additionalProperties:false,
+  type:"object",additionalProperties:false,
   properties:{
    intent:{type:"string"},
    correct:{type:"boolean"},
@@ -263,22 +270,27 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
  };
  const result=await groqRequest({
   timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||30000,
-  maxTokens:900,
-  temperature:0.2,
-  // O gate usa JSON Object Mode para máxima compatibilidade com o GPT-OSS 120B.
-  // O Isaac valida e normaliza o objeto recebido antes de usar qualquer decisão.
-  responseSchema:null,
+  maxTokens:900,temperature:0,responseSchema:gateSchema,
   messages:[{role:"system",content:system},{role:"user",content:user}]
  });
- if(!result.ok){safeLog("GATE DO GROQ SEM RESPOSTA",{status:result.status,error:result.error||"",model:model()});return null;}
+ if(!result.ok){
+  safeLog("GATE DO GROQ SEM RESPOSTA",{
+   status:result.status,
+   error:result.error||"",
+   model:model(),
+   limits:result.limits||{}
+  });
+  return null;
+ }
  try{
-  const data=JSON.parse(result.raw||"{}");
-  const rawText=extractText(data);
-  const parsed=cleanJson(rawText);
+  const data=JSON.parse(result.raw||"{}"),rawText=extractText(data),parsed=cleanJson(rawText);
   if(!parsed){
-   safeLog("GATE DO GROQ COM JSON INVÁLIDO",{status:result.status,contentPreview:String(rawText||"").slice(0,1200),responsePreview:String(result.raw||"").slice(0,1800)});
+   safeLog("GATE DO GROQ COM JSON INVÁLIDO",{status:result.status,contentPreview:String(rawText||"").slice(0,1200)});
    return null;
   }
   return{...parsed,model:model(),provider:"groq"};
- }catch(e){safeLog("ERRO AO INTERPRETAR GATE DO GROQ",{error:String(e?.message||e).slice(0,500)});return null;}
+ }catch(e){
+  safeLog("ERRO AO INTERPRETAR GATE DO GROQ",{error:String(e?.message||e).slice(0,500)});
+  return null;
+ }
 }
