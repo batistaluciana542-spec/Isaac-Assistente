@@ -1582,7 +1582,27 @@ http.createServer(async(req,res)=>{
     const result=await handleChat(b,(state,message)=>send("status",{state,message}));
     send("done",result);
    }catch(e){
-    send("error",{error:e.message||"Erro interno."});
+    logError(e,{route:"chat-stream",sessionId:String(b?.sessionId||"default")});
+    // O streaming nunca deve terminar sem uma resposta final. Se o pipeline
+    // completo falhar, entrega a mesma resposta de emergência usada pelo chat.
+    try{
+     const emergencyQuestion=String(b?.question||"").trim();
+     const emergencyAnswer=emergencyQuestion
+      ? await emergencyLocalAnswer(emergencyQuestion)
+      : "Não consegui processar sua mensagem.";
+     const fallbackResult={
+      answer:String(emergencyAnswer||"Não consegui processar sua mensagem."),
+      provider:"Isaac Core",
+      engine:"fallback de streaming",
+      searched:false,
+      sessionId:String(b?.sessionId||"default"),
+      intent:"fallback"
+     };
+     send("done",fallbackResult);
+    }catch(fallbackError){
+     logError(fallbackError,{route:"chat-stream-fallback",sessionId:String(b?.sessionId||"default")});
+     send("done",{answer:"Não consegui processar sua mensagem no momento.",provider:"Isaac Core",engine:"stream-fallback",searched:false,sessionId:String(b?.sessionId||"default"),intent:"fallback"});
+    }
    }finally{
     res.end();
    }
