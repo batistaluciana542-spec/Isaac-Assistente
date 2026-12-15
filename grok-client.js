@@ -58,7 +58,7 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
   temperature:Number.isFinite(Number(temperature))?Number(temperature):0.2,
   max_completion_tokens:Math.max(1,Number(maxTokens)||900),
   reasoning_effort:"low",
-  include_reasoning:false,
+  reasoning_format:"hidden",
   response_format:responseSchema
    ? {type:"json_schema",json_schema:{name:"isaac_gate",strict:true,schema:responseSchema}}
    : {type:"json_object"}
@@ -265,7 +265,7 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
   temperature:0.2,
   // O gate usa JSON Object Mode para máxima compatibilidade com o GPT-OSS 120B.
   // O Isaac valida e normaliza o objeto recebido antes de usar qualquer decisão.
-  responseSchema:gateSchema,
+  responseSchema:null,
   messages:[{role:"system",content:system},{role:"user",content:user}]
  });
  if(!result.ok){safeLog("GATE DO GROQ SEM RESPOSTA",{status:result.status,error:result.error||"",model:model()});return null;}
