@@ -211,6 +211,12 @@ function localKnowledgeFallback(question){
   return "Adolf Hitler foi um político alemão e líder do Partido Nazista. Ele governou a Alemanha como ditador de 1933 a 1945 e foi uma das principais figuras responsáveis pela Segunda Guerra Mundial e pelo Holocausto.";
  return null;
 }
+function looksLikeReviewLeak(text){
+ const s=String(text||"").toLowerCase().trim();
+ if(!s)return true;
+ return /(?:\b(?:groq|grok)\b|\b(?:revis[aã]o|avalia[cç][aã]o|autoriza[cç][aã]o|gate de permiss[aã]o)\b|\b(?:confian[cç]a|severity|assessment|hints|learning|facts)\s*:)/i.test(s);
+}
+
 function isNonAnswerResponse(text){
  const s=String(text||"").replace(/\\s+/g," ").trim().toLowerCase();
  if(!s)return true;
@@ -556,7 +562,7 @@ async function research(question){
  // e distribuídos entre sites diferentes antes da síntese.
  const profile=researchProfile(question);
  const keywordQuery=buildSearchQuery(question)||String(question||"").trim();
- const n=normalize(String(question||""));
+ const n=String(question||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
  const subject=extractMainTerms(String(question||""))
   .filter(x=>!["causa","definição","como funciona","quem","data","localização","preço","atual","comparação"].includes(x))
   .slice(0,10).join(" ")||keywordQuery;
