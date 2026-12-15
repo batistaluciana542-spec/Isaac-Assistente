@@ -1612,7 +1612,11 @@ http.createServer(async(req,res)=>{
    if(!item)return json(res,404,{ok:false,error:"Exemplo não encontrado."});
    return json(res,200,{ok:true,item});
   }
-  if(u.pathname==="/api/memory"&&req.method==="GET"){const m=await memoryPromise;return json(res,200,{facts:m.facts,learnedExamples:m.examples.length,stats:m.stats,conversation:await conversationStats()});}
+  if(u.pathname==="/api/memory"&&req.method==="GET"){
+   const m=await loadMemory();
+   memoryPromise=Promise.resolve(m);
+   return json(res,200,{facts:m.facts,learnedExamples:m.examples.length,stats:m.stats,corrections:m.corrections||[],conversation:await conversationStats()});
+  }
   if(u.pathname==="/api/conversation"&&req.method==="GET"){const sessionId=u.searchParams.get("sessionId")||"default",q=u.searchParams.get("q")?.trim(),all=u.searchParams.get("all")==="1";if(q)return json(res,200,{sessionId,allSessions:all,results:await searchConversation(q,{sessionId,limit:50,allSessions:all})});return json(res,200,{sessionId,allSessions:all,messages:await recentConversation(sessionId,100,{allSessions:all})});}
   if(u.pathname==="/"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");if(!hasValidBrowserSession(req))issueBrowserSession(res);res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});return res.end(html);}
   if(u.pathname==="/index.html"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");if(!hasValidBrowserSession(req))issueBrowserSession(res);res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});return res.end(html);}
