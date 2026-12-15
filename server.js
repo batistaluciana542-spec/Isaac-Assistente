@@ -115,7 +115,17 @@ function protectApi(req,res){
 }
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
 function json(res,status,data){if(res.headersSent||res.writableEnded||res.destroyed)return false;res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Content-Type, X-API-Key, Authorization","Access-Control-Allow-Methods":"GET,POST,OPTIONS"});res.end(JSON.stringify(data));return true;}
-async function readBody(req){
+async async function readRawBody(req,maxBytes=25*1024*1024){
+ const chunks=[];
+ let size=0;
+ for await(const chunk of req){
+  size+=Buffer.byteLength(chunk);
+  if(size>maxBytes)throw Object.assign(new Error("Vídeo muito grande."),{status:413,code:"video_too_large"});
+  chunks.push(Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk));
+ }
+ return Buffer.concat(chunks);
+}
+function readBody(req){
  let raw="",size=0;
  for await(const c of req){
   size+=Buffer.byteLength(c);
@@ -1556,6 +1566,40 @@ http.createServer(async(req,res)=>{
    if(typeof body.enabled!=="boolean")return json(res,400,{ok:false,error:"Informe enabled como true ou false."});
    groqEnabled=body.enabled;
    return json(res,200,{ok:true,...groqStatus()});
+  }
+  if(u.pathname==="/api/camera/upload"&&req.method==="POST"){
+   try{
+    const supabaseUrl=String(process.env.SUPABASE_URL||"").replace(/\/$/,"");
+    const serviceKey=String(process.env.SUPABASE_SERVICE_ROLE_KEY||"").trim();
+    const bucket=String(process.env.SUPABASE_STORAGE_BUCKET||"isaac-camera").trim();
+    if(!supabaseUrl||!serviceKey)return json(res,503,{ok:false,error:"Supabase Storage não está configurado no servidor."});
+    const contentType=String(req.headers["content-type"]||"video/webm").split(";")[0].trim()||"video/webm";
+    const ext=contentType.includes("mp4")?"mp4":"webm";
+    const objectPath="isaac/"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+crypto.randomUUID()+"."+ext;
+    const video=await readRawBody(req,25*1024*1024);
+    if(!video.length)return json(res,400,{ok:false,error:"Vídeo vazio."});
+    const upload=await fetch(supabaseUrl+"/storage/v1/object/"+encodeURIComponent(bucket)+"/"+objectPath,{
+     method:"POST",
+     headers:{
+      "Authorization":"Bearer "+serviceKey,
+      "apikey":serviceKey,
+      "Content-Type":contentType,
+      "x-upsert":"false"
+     },
+     body:video,
+     signal:AbortSignal.timeout(30000)
+    });
+    const payload=await upload.json().catch(()=>({}));
+    if(!upload.ok){
+     log("CÂMERA","Falha no upload para o Supabase",{status:upload.status,error:payload?.message||payload?.error||"erro desconhecido"});
+     return json(res,502,{ok:false,error:payload?.message||payload?.error||"Falha ao enviar vídeo para o Supabase."});
+    }
+    log("CÂMERA","Vídeo enviado ao Supabase",{bucket,path:objectPath,bytes:video.length,contentType});
+    return json(res,200,{ok:true,bucket,path:objectPath,bytes:video.length});
+   }catch(e){
+    logError(e,{route:"/api/camera/upload"});
+    return json(res,Number(e?.status)||500,{ok:false,error:String(e?.message||"Falha no upload do vídeo.")});
+   }
   }
   if(u.pathname==="/api/export"&&req.method==="GET"){
    try{
