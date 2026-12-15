@@ -745,6 +745,29 @@ async function research(question){
  });
  return r;
 }
+function researchDeterministicFallback(question,sources){
+ const list=Array.isArray(sources)?sources:[];
+ const usable=list.filter(s=>String(s?.content||s?.snippet||"").trim().length>40).slice(0,2);
+ if(!usable.length)return "";
+ const q=String(question||"").trim();
+ const pieces=[];
+ for(const s of usable){
+  const title=String(s?.title||"Fonte consultada").replace(/\\s+/g," ").trim();
+  const raw=String(s?.content||s?.snippet||"").replace(/\\s+/g," ").trim();
+  const sentences=raw.split(/(?<=[.!?])\\s+/).filter(x=>x.length>35);
+  const selected=sentences.slice(0,2).join(" ");
+  if(selected)pieces.push(selected);
+  if(pieces.join(" ").length>900)break;
+ }
+ if(!pieces.length)return "";
+ const body=pieces.join(" ").slice(0,1200).trim();
+ log("LOCAL_MODEL","Qwen indisponível; resposta montada pelo fallback do Isaac",{
+  question:q.slice(0,300),
+  sourcesUsed:usable.length,
+  chars:body.length
+ });
+ return "Com base nas informações encontradas: "+body;
+}
 async function synthesizeResearch(question,r,tool){
  if(tool)return formatToolResult(tool);
  const sources=Array.isArray(r?.sources)?r.sources:[];
@@ -812,6 +835,8 @@ async function synthesizeResearch(question,r,tool){
  }
  const basic=localKnowledgeFallback(question);
  if(basic)return basic;
+ const deterministic=researchDeterministicFallback(question,usable);
+ if(deterministic)return deterministic;
  return usable.length
   ?"Encontrei informações sobre isso, mas não consegui montar uma resposta confiável agora."
   :"Não consegui consultar fontes agora, mas também não vou deixar você sem resposta. Minha base local não conseguiu confirmar essa informação.";
