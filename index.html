@@ -1954,7 +1954,7 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
     e.preventDefault();
     e.stopPropagation();
     log('CÂMERA','Usuário escolheu NÃO. O vídeo não será enviado.');
-    await finish(false);
+    await finish(true);
   });
 
   question.addEventListener('click',e=>{
