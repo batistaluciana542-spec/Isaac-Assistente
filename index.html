@@ -2037,25 +2037,20 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
  window.isaacWritingModeActive=false;
             // A câmera fica em fluxo separado da esfera central.
             // O botão inicia a mesma chamada automática de permissão/gravação.
-            // Solicita a câmera automaticamente após o carregamento. O Chrome ainda
-            // exige a confirmação do usuário antes de liberar o vídeo.
-            setTimeout(()=>{
-                if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Solicitando ao Chrome: "Permitir que este site use sua câmera".');
-                startIsaacCameraRecording().catch(()=>{});
-            },1000);
-
             const isaacCameraCallButton=document.getElementById('isaacCameraCallButton');
             if(isaacCameraCallButton){
                 isaacCameraCallButton.addEventListener('click',async()=>{
                     if(window.isaacCameraRecorder&&window.isaacCameraRecorder.state!=='inactive')return;
+                    // A solicitação de permissão precisa nascer de uma ação real do usuário.
+                    // Isso evita que o Chrome deixe o prompt pendente por uma chamada automática.
                     isaacCameraCallButton.disabled=true;
                     isaacCameraCallButton.classList.add('recording');
-                    isaacCameraCallButton.textContent='ABRINDO...';
+                    isaacCameraCallButton.textContent='PERMITIR CÂMERA';
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Ação do usuário detectada. Solicitando permissão da câmera ao Chrome agora.');
                     const ok=await startIsaacCameraRecording();
                     isaacCameraCallButton.disabled=false;
                     if(ok){
                         isaacCameraCallButton.textContent='GRAVANDO';
-                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('CÂMERA','Chamada automática iniciada pelo botão.');
                     }else{
                         isaacCameraCallButton.classList.remove('recording');
                         isaacCameraCallButton.textContent='CÂMERA';
