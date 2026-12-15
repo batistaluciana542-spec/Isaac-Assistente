@@ -1551,7 +1551,7 @@ http.createServer(async(req,res)=>{
     "Access-Control-Allow-Methods":"GET,POST,OPTIONS",
     "X-Accel-Buffering":"no"
    });
-   const send=(event,data)=>{if(res.writableEnded||res.destroyed)return false;try{res.write("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n");return true}catch(_){return false}};
+   const send=(event,data)=>{if(res.writableEnded||res.destroyed)return false;try{let payload;try{payload=JSON.stringify(data??{});}catch(_){payload=JSON.stringify({error:"Falha ao serializar resposta do streaming."});}res.write("event: "+event+"\ndata: "+payload+"\n\n");return true}catch(_){return false}};
    send("status",{state:"recebendo",message:"Recebendo sua solicitação"});
    try{
     const result=await handleChat(b,(state,message)=>send("status",{state,message}));
