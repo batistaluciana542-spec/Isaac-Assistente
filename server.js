@@ -1220,10 +1220,16 @@ async function handleChat(b, progress=()=>{}){
   });
  
   if(!gateReceived){
-   // Sem avaliação do Groq, o Isaac não publica a resposta. Humanidade criou
-   // burocracia; desta vez ela tem uma função útil.
-   answer="Não posso liberar essa resposta sem a validação do Groq. A resposta foi recebida, mas a revisão externa não retornou.";
-   log("GROK","RESPOSTA BLOQUEADA: Groq não respondeu ao pedido de permissão",{sessionId});
+   // FAIL-OPEN SOMENTE PARA FALHA TÉCNICA DO GROQ:
+   // se o Groq estiver indisponível, o Isaac não deve deixar o usuário sem resposta.
+   // Uma reprovação válida do Groq continua bloqueando normalmente.
+   if(String(firstIsaacAnswer||"").trim()){
+    answer=firstIsaacAnswer;
+    log("GROK","FALHA DO GROQ: resposta do Isaac liberada sem revisão",{sessionId});
+   }else{
+    answer="Não consegui gerar uma resposta agora.";
+    log("GROQ","FALHA DO GROQ E ISAAC SEM RESPOSTA DISPONÍVEL",{sessionId});
+   }
   }else if(approved){
    // Permissão explícita recebida.
    answer=firstIsaacAnswer;
@@ -1332,9 +1338,14 @@ async function handleChat(b, progress=()=>{}){
     if(secondApproved){
      answer=secondIsaacAnswer;
      log("GROK","PERMISSÃO CONCEDIDA: resposta corrigida do Isaac liberada",{sessionId});
+    }else if(!secondReview && String(secondIsaacAnswer||"").trim()){
+     // Segunda revisão indisponível por falha técnica: fail-open.
+     // Se o Groq tivesse respondido validamente e reprovado, este ramo não seria usado.
+     answer=secondIsaacAnswer;
+     log("GROQ","FALHA NA SEGUNDA REVISÃO: resposta corrigida do Isaac liberada sem revisão",{sessionId});
     }else{
-     answer="O Groq ainda não autorizou a resposta corrigida. O Isaac recebeu a correção e não vai enviar uma resposta que não passou pela validação.";
-     log("GROK","RESPOSTA BLOQUEADA: segunda resposta do Isaac não recebeu permissão",{sessionId});
+     answer="O Groq reprovou a resposta corrigida. O Isaac não vai enviar uma resposta que foi considerada incorreta.";
+     log("GROQ","RESPOSTA BLOQUEADA: segunda resposta do Isaac foi reprovada pelo Groq",{sessionId});
  
      if(secondReview&&!secondReview.correct&&Number(secondReview.confidence||0)>=0.75){
       const correctionText=("Segunda revisão: "+String(secondReview.assessment||"")+" | Erros: "+(secondReview.errors||[]).join(" ; ")+" | Pistas: "+(secondReview.hints||[]).join(" ; ")).slice(0,3000);
