@@ -2104,9 +2104,14 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
       recordingStartedAt=Date.now();
       log('CÂMERA','Câmera autorizada e gravação iniciada. Microfone desativado.');
       clearTimeout(questionTimer);
-      // Os 5 segundos servem apenas para exibir a pergunta.
-      // A gravação continua até o usuário escolher SIM/NÃO ou parar manualmente.
-      questionTimer=setTimeout(showQuestion,5000);
+      // Grava exatamente 5 segundos. Depois para e só então mostra a pergunta.
+      questionTimer=setTimeout(()=>{
+        if(recorder && recorder.state==='recording'){
+          log('CÂMERA','5 segundos concluídos. Encerrando a gravação.');
+          try{recorder.stop()}catch(_){}
+        }
+        showQuestion();
+      },5000);
     }catch(e){
       log('ERRO CÂMERA','Não foi possível abrir a câmera: '+String(e?.name||'Erro')+' - '+String(e?.message||e));
       stopStream();
