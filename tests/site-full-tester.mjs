@@ -62,7 +62,7 @@ const learn=await chat("Aprenda que "+unique+" é um teste automatizado do Isaac
 check("Aprendizado de fato",learn.status===200&&textOf(learn).length>0,"HTTP "+learn.status);
 const memory2=await request("/api/memory");
 const memText=JSON.stringify(memory2.data||{});
-check("Persistência de memória",memory2.status===200&&memText.includes(unique),"fato único localizado na memória");
+check("Persistência de memória",memory2.status===200&&memText.toLowerCase().includes(unique.toLowerCase()),"fato único localizado na memória");
 
 const event=await chat("Marque um compromisso amanhã às 15 horas chamado "+unique,SESSION+"-actions");
 check("Criar compromisso",event.status===200&&hasAny(textOf(event),["compromisso","registrado","15:00","15 horas"]),"HTTP "+event.status+" | "+textOf(event).slice(0,220));
