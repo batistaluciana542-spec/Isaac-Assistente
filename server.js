@@ -880,7 +880,7 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
     memory.facts[key]=value;
    }
   }
-  saveMemory(memory);
+  await saveMemory(memory);
   log("GROK","Consulta externa concluída e aprendizado registrado",{sessionId,intent:grok.intent||intent,confidence:Number(grok.confidence)||0,learned,model:grok.model||grokInfo().model});
   const grokConfidence=Math.max(0,Math.min(1,Number(grok.confidence)||0));
   if(grok.correct===false && grokConfidence>=0.85 && (Array.isArray(grok.errors)||Array.isArray(grok.hints))){
@@ -1198,6 +1198,13 @@ async function handleChat(b, progress=()=>{}){
     const finalGroq=await grokFinalCorrection({question:rawQuestion,firstAnswer:firstIsaacAnswer,secondAnswer:secondIsaacAnswer,review:secondReview,context:grokContext});
     if(finalGroq)answer=finalGroq;
    }
+  }
+  if(looksLikeReviewLeak(answer)){
+   try{
+    const cleanSystem="Você é Isaac, assistente pessoal em português do Brasil. Responda diretamente à pergunta do usuário. Escreva somente a resposta final, em suas próprias palavras. Nunca mencione Groq, revisão, avaliação, erros, fontes indisponíveis ou o processo interno. Se souber a resposta, responda com confiança e de forma curta.";
+    const clean=await askLocalModel({messages:[{role:"system",content:cleanSystem},{role:"user",content:String(rawQuestion||"")}],temperature:0.2,maxTokens:350,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
+    if(clean&&clean.trim()&&!looksLikeReviewLeak(clean))answer=clean.trim();
+   }catch(e){log("LOCAL_MODEL","Falha ao limpar resposta meta",{sessionId,error:String(e?.message||e)});}
   }
  }else{
   answer=firstIsaacAnswer;
