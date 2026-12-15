@@ -1327,48 +1327,12 @@
                     try{
                         voiceAbortController=new AbortController();
                         const voiceTimeout=setTimeout(()=>{try{voiceAbortController?.abort()}catch(_){}},180000);
-                        const response=await fetch('/api/chat/stream',{
-                            method:'POST',
-                            headers:{'Content-Type':'application/json'},
-                            credentials:'same-origin',
-                            signal:voiceAbortController.signal,
-                            body:JSON.stringify({question,candidates:[question],sessionId:voiceSessionId})
-                        });
-                        if(!response.ok)throw Error('Falha ao conectar com o núcleo de IA (HTTP '+response.status+').');
-                        if(!response.body)throw Error('O servidor não abriu o canal de resposta.');
-                        const reader=response.body.getReader(),decoder=new TextDecoder();
-                        let buffer='',data=null;
-                        const processBlock=block=>{
-                            const eventName=(block.match(/^event:\s*(.+)$/m)||[])[1];
-                            const raw=(block.match(/^data:\s*(.+)$/m)||[])[1];
-                            if(!raw)return;
-                            const payload=JSON.parse(raw);
-                            if(eventName==='status'&&payload.message){
-                                if(activity)activity.textContent=payload.message.toUpperCase();
-                                if(window.isaacMonitorAdd)window.isaacMonitorAdd('ATIVIDADE',payload.message);
-                            }else if(eventName==='done'){
-                                data=payload;
-                                if(window.isaacMonitorAdd){
-                                    window.isaacMonitorAdd('RESPOSTA',payload.answer||'');
-                                    if(payload.queries?.length)window.isaacMonitorAdd('PESQUISA','Consultas: '+payload.queries.join(' | '));
-                                    if(payload.sources?.length)window.isaacMonitorAdd('FONTES','Fontes encontradas:',payload.sources);
-                                }
-                            }else if(eventName==='error'){
-                                if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',payload.error||'Erro interno.');
-                                throw Error(payload.error||'Erro interno.');
-                            }
-                        };
-                        while(true){
-                            const part=await reader.read();
-                            if(part.done)break;
-                            buffer+=decoder.decode(part.value,{stream:true});
-                            const blocks=buffer.split(/\r?\n\r?\n/);
-                            buffer=blocks.pop()||'';
-                            for(const block of blocks)if(block.trim())processBlock(block);
+                        const data=await requestIsaacJson(question,voiceAbortController.signal,voiceSessionId);
+                        if(window.isaacMonitorAdd){
+                            window.isaacMonitorAdd('RESPOSTA',data.answer||'');
+                            if(data.queries?.length)window.isaacMonitorAdd('PESQUISA','Consultas: '+data.queries.join(' | '));
+                            if(data.sources?.length)window.isaacMonitorAdd('FONTES','Fontes encontradas:',data.sources);
                         }
-                        buffer+=decoder.decode();
-                        if(buffer.trim())processBlock(buffer);
-                        if(!data)throw Error('O servidor encerrou sem enviar a resposta final.');
                         clearTimeout(voiceTimeout);
                         voiceAbortController=null;
                         voiceBusy=false;
@@ -1412,6 +1376,21 @@
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err?.message||'Não foi possível iniciar o reconhecimento.');
                 }
             }
+            async function requestIsaacJson(question, signal, sessionId){
+                const response=await fetch('/api/chat',{
+                    method:'POST',
+                    headers:{'Content-Type':'application/json'},
+                    credentials:'same-origin',
+                    signal,
+                    body:JSON.stringify({question,candidates:[question],sessionId:sessionId||'default'})
+                });
+                let data=null;
+                try{data=await response.json()}catch(_){}
+                if(!response.ok)throw Error(data?.error||('Falha ao conectar com o núcleo de IA (HTTP '+response.status+').'));
+                if(!data)throw Error('O servidor não retornou uma resposta válida.');
+                return data;
+            }
+
             async function sendTextToIsaac(question){
                 const text=cleanVoiceText(question);
                 if(!text)return;
@@ -1423,47 +1402,16 @@
                 try{
                     const controller=new AbortController();
                     const textTimeout=setTimeout(()=>controller.abort(),180000);
-                    const response=await fetch('/api/chat/stream',{
-                        method:'POST',
-                        headers:{'Content-Type':'application/json'},
-                        credentials:'same-origin',
-                        signal:controller.signal,
-                        body:JSON.stringify({question:text,candidates:[text],sessionId:voiceSessionId})
-                    });
-                    if(!response.ok)throw Error('Falha ao conectar com o núcleo de IA (HTTP '+response.status+').');
-                    if(!response.body)throw Error('O servidor não abriu o canal de resposta.');
-                    const reader=response.body.getReader(),decoder=new TextDecoder();
-                    let buffer='',data=null;
-                    const processBlock=block=>{
-                        const eventName=(block.match(/^event:\s*(.+)$/m)||[])[1];
-                        const raw=(block.match(/^data:\s*(.+)$/m)||[])[1];
-                        if(!raw)return;
-                        const payload=JSON.parse(raw);
-                        if(eventName==='status'&&payload.message){
-                            if(activity)activity.textContent=payload.message.toUpperCase();
-                            if(window.isaacMonitorAdd)window.isaacMonitorAdd('ATIVIDADE',payload.message);
-                        }else if(eventName==='done'){
-                            data=payload;
-                            if(window.isaacMonitorAdd)window.isaacMonitorAdd('RESPOSTA',payload.answer||'');
-                        }else if(eventName==='error'){
-                            throw Error(payload.error||'Erro interno.');
-                        }
-                    };
-                    while(true){
-                        const part=await reader.read();
-                        if(part.done)break;
-                        buffer+=decoder.decode(part.value,{stream:true});
-                        const blocks=buffer.split(/\r?\n\r?\n/);
-                        buffer=blocks.pop()||'';
-                        for(const block of blocks)if(block.trim())processBlock(block);
+                    const data=await requestIsaacJson(text,controller.signal,voiceSessionId);
+                    if(window.isaacMonitorAdd){
+                        window.isaacMonitorAdd('RESPOSTA',data.answer||'');
+                        if(data.queries?.length)window.isaacMonitorAdd('PESQUISA','Consultas: '+data.queries.join(' | '));
+                        if(data.sources?.length)window.isaacMonitorAdd('FONTES','Fontes encontradas:',data.sources);
                     }
-                    buffer+=decoder.decode();
-                    if(buffer.trim())processBlock(buffer);
-                    if(!data)throw Error('O servidor encerrou sem enviar a resposta final.');
                     clearTimeout(textTimeout);
                     if(activity)activity.textContent='PRONTO';
                     if(input)input.classList.remove('open');
-                    speakVoice(data.answer||'Não consegui gerar uma resposta.');
+                    speakVoice(data.speechText||data.answer||'Não consegui gerar uma resposta.');
                 }catch(err){
                     try{clearTimeout(textTimeout)}catch(_){}
                     if(activity)activity.textContent='ERRO';
@@ -1763,44 +1711,10 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
   try{
    const controller=new AbortController();
    const timeout=setTimeout(()=>controller.abort(),180000);
-   const response=await fetch('/api/chat/stream',{
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    credentials:'same-origin',
-    signal:controller.signal,
-    body:JSON.stringify({question,candidates:[question],sessionId})
-   });
-   if(!response.ok)throw Error('Falha ao conectar com o núcleo de IA (HTTP '+response.status+').');
-   if(!response.body)throw Error('O servidor não abriu o canal de resposta.');
-   const reader=response.body.getReader(),decoder=new TextDecoder();
-   let buffer='',data=null;
-   const processBlock=block=>{
-    const eventName=(block.match(/^event:\s*(.+)$/m)||[])[1];
-    const raw=(block.match(/^data:\s*(.+)$/m)||[])[1];
-    if(!raw)return;
-    const payload=JSON.parse(raw);
-    if(eventName==='status'&&payload.message){
-     status.textContent=String(payload.message).toUpperCase();
-     if(window.isaacMonitorAdd)window.isaacMonitorAdd('ATIVIDADE ESCRITA',payload.message);
-    }else if(eventName==='done'){
-     data=payload;
-    }else if(eventName==='error'){
-     throw Error(payload.error||'Erro interno.');
-    }
-   };
-   while(true){
-    const part=await reader.read();
-    if(part.done)break;
-    buffer+=decoder.decode(part.value,{stream:true});
-    const blocks=buffer.split(/\r?\n\r?\n/);
-    buffer=blocks.pop()||'';
-    for(const block of blocks)if(block.trim())processBlock(block);
-   }
-   buffer+=decoder.decode();
-   if(buffer.trim())processBlock(buffer);
+   const data=await requestIsaacJson(text,controller.signal,sessionId);
    clearTimeout(timeout);
    status.remove();
-   if(!data)throw Error('O servidor encerrou sem enviar a resposta final.');
+   if(!data)throw Error('O servidor não retornou uma resposta válida.');
    addMessage('assistant',data.answer||'Não consegui gerar uma resposta.');
    if(window.isaacMonitorAdd)window.isaacMonitorAdd('RESPOSTA ESCRITA',data.answer||'');
   }catch(err){
