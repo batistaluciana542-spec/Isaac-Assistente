@@ -9,7 +9,15 @@ function baseUrl(){return String(process.env.GROQ_BASE_URL||DEFAULT_BASE_URL).tr
 function extractText(data){
  const c=data?.choices?.[0]?.message?.content;
  if(typeof c==="string")return c.trim();
- if(Array.isArray(c))return c.map(x=>typeof x?.text==="string"?x.text:"").filter(Boolean).join("\n").trim();
+ if(c&&typeof c==="object"&&!Array.isArray(c))return JSON.stringify(c);
+ if(Array.isArray(c))return c.map(x=>{
+  if(typeof x==="string")return x;
+  if(typeof x?.text==="string")return x.text;
+  if(typeof x?.content==="string")return x.content;
+  return "";
+ }).filter(Boolean).join("\n").trim();
+ const outputText=data?.choices?.[0]?.message?.output_text;
+ if(typeof outputText==="string")return outputText.trim();
  return "";
 }
 function cleanJson(text){
@@ -29,8 +37,7 @@ function safeLog(message,data={}){
 
 async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=15000,responseSchema=null}={}){
  if(!enabled()) return {ok:false,status:0,error:"Groq desativado ou GROQ_API_KEY ausente.",raw:"",limits:{}};
- const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),Math.max(3000,Number(timeoutMs)||15000));
+ const inputTimeout=Math.max(3000,Number(timeoutMs)||15000);
  const input=Array.isArray(messages)?messages:[];
  const folded=[];
  let combinedSystem="";
@@ -63,13 +70,17 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
  let last={status:0,error:"",raw:"",limits:{}};
  try{
   for(let attempt=0;attempt<2;attempt++){
+   const controller=new AbortController();
+   const timeout=setTimeout(()=>controller.abort(),inputTimeout);
    safeLog("REQUISIÇÃO ENVIADA AO GROQ",{model:model(),attempt:attempt+1,maxCompletionTokens:payload.max_completion_tokens,timeoutMs:Number(timeoutMs)||15000});
    let response;
    try{
     response=await fetch(baseUrl(),{method:"POST",headers,signal:controller.signal,body:JSON.stringify(payload)});
+    clearTimeout(timeout);
    }catch(e){
     last={status:0,error:e?.name==="AbortError"?"Timeout do Groq":String(e?.message||e),raw:"",limits:{}};
     safeLog("ERRO DE REDE DO GROQ",{error:last.error,model:model()});
+    clearTimeout(timeout);
     if(attempt===0){continue;}
     return{ok:false,...last};
    }
@@ -262,8 +273,12 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
  if(!result.ok){safeLog("GATE DO GROQ SEM RESPOSTA",{status:result.status,error:result.error||"",model:model()});return null;}
  try{
   const data=JSON.parse(result.raw||"{}");
-  const parsed=cleanJson(extractText(data));
-  if(!parsed){safeLog("GATE DO GROQ COM JSON INVÁLIDO",{status:result.status});return null;}
+  const rawText=extractText(data);
+  const parsed=cleanJson(rawText);
+  if(!parsed){
+   safeLog("GATE DO GROQ COM JSON INVÁLIDO",{status:result.status,contentPreview:String(rawText||"").slice(0,1200),responsePreview:String(result.raw||"").slice(0,1800)});
+   return null;
+  }
   return{...parsed,model:model(),provider:"groq"};
  }catch(e){safeLog("ERRO AO INTERPRETAR GATE DO GROQ",{error:String(e?.message||e).slice(0,500)});return null;}
 }
