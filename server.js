@@ -887,6 +887,8 @@ async function synthesizeResearch(question,r,tool){
    if(fallback)return fallback;
   }catch(error){logError(error,{route:"research-no-sources-local-fallback"});}
  }
+ // O conhecimento determinístico do próprio Isaac deve vencer uma fonte web
+ // mal classificada quando a pergunta já tem uma resposta local confiável.
  const basic=localKnowledgeFallback(question);
  if(basic)return basic;
  const deterministic=deterministicIsaacFallback(question);
@@ -1476,7 +1478,10 @@ async function handleChat(b, progress=()=>{}){
      if(!candidate||generic.test(candidate)||candidate.length<60){
       log("LOCAL_MODEL","Primeira nova resposta rejeitada por ser vazia, curta ou genérica",{sessionId,chars:candidate.length});
       try{
-       const researchRetry=await synthesizeResearch(researchQuestion,r,null);
+       // Após a reprovação, priorize o conhecimento determinístico do Isaac.
+       // Só use a síntese da pesquisa se o núcleo local não tiver uma resposta.
+       const deterministicRetry=localKnowledgeFallback(rawQuestion)||deterministicIsaacFallback(rawQuestion);
+       const researchRetry=deterministicRetry||await synthesizeResearch(researchQuestion,r,null);
        const retryCandidate=String(researchRetry||"").trim();
        if(retryCandidate&&!generic.test(retryCandidate)&&retryCandidate.length>=60)candidate=retryCandidate;
       }catch(e){
