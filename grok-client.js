@@ -1,4 +1,4 @@
-const GROQ_CLIENT_REVISION="2026-12-16-groq-clarification-gate-v1";
+const GROQ_CLIENT_REVISION="2026-12-16-groq-teaching-normalization-v2";
 const DEFAULT_MODEL="openai/gpt-oss-120b";
 const DEFAULT_BASE_URL="https://api.groq.com/openai/v1/chat/completions";
 
@@ -313,7 +313,25 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
  }
  try{
   const data=JSON.parse(result.raw||"{}"),rawText=extractText(data),parsed=cleanJson(rawText);
-  if(parsed)return{...parsed,model:model(),provider:"groq"};
+  if(parsed){
+   // O GPT-OSS pode devolver a avaliação em um envelope "teaching" mesmo quando
+   // o conteúdo lógico do gate está correto. Normalizamos os dois formatos para
+   // que o Isaac não perca o ensinamento e tente regenerar com guidance vazio.
+   const teaching=parsed?.teaching&&typeof parsed.teaching==="object"?parsed.teaching:{};
+   const normalized={
+    ...parsed,
+    correct:typeof parsed.correct==="boolean"?parsed.correct:Boolean(parsed?.approved===true),
+    assessment:String(parsed.assessment||teaching.explanation||"").trim(),
+    errors:Array.isArray(parsed.errors)?parsed.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[],
+    hints:Array.isArray(parsed.hints)?parsed.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):(
+     Array.isArray(teaching.guidance)?teaching.guidance.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[]
+    ),
+    needs_clarification:typeof parsed.needs_clarification==="boolean"?parsed.needs_clarification:Boolean(teaching.needs_clarification===true),
+    clarification_question:String(parsed.clarification_question||teaching.clarification_question||"").trim()
+   };
+   if(!normalized.errors.length&&Array.isArray(teaching.errors))normalized.errors=teaching.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8);
+   return{...normalized,model:model(),provider:"groq"};
+  }
   safeLog("GATE DO GROQ COM JSON INVÁLIDO",{status:result.status,contentPreview:String(rawText||"").slice(0,1200)});
  }catch(e){
   safeLog("ERRO AO INTERPRETAR GATE DO GROQ",{error:String(e?.message||e).slice(0,500)});
