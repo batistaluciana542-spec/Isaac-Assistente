@@ -1077,6 +1077,17 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
   return{answer:draft,grok:null,learned:0,error:String(e?.message||e).slice(0,1000)};
  }
 }
+function groqClarificationFallback(question){
+ const q=String(question||"").trim();
+ const n=q.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ // Perguntas causais com verbo incompleto/ambíguo não devem virar uma resposta inventada.
+ // Ex.: "Por que Neymar vai tanto?" pode significar coisas diferentes.
+ if(/^\\s*por que\\s+[^?!.]{2,80}\\s+vai\\s+tanto[?!.]*\\s*$/i.test(n)){
+  const entity=(n.match(/^\\s*por que\\s+(.+?)\\s+vai\\s+tanto/i)||[])[1]||"isso";
+  return "Você quis dizer por que "+entity+" vai tanto a algum lugar, ou por que essa pessoa faz determinada ação com tanta frequência?";
+ }
+ return "";
+}
 function progressGrok(){return;}
 
 async function handleChat(b, progress=()=>{}){
@@ -1449,7 +1460,14 @@ async function handleChat(b, progress=()=>{}){
     assessment:String(grokResult.grok?.assessment||"").slice(0,3000)
    });
  
-   if(guidance){
+   const needsClarification=Boolean(grokResult?.grok?.needs_clarification===true);
+   if(needsClarification){
+    const clarification=String(grokResult?.grok?.clarification_question||"").trim()||groqClarificationFallback(rawQuestion);
+    if(clarification){
+     secondIsaacAnswer=clarification;
+     log("GROK","Groq identificou ambiguidade; Isaac vai pedir esclarecimento em vez de inventar uma interpretação",{sessionId,clarification});
+    }
+   }else if(guidance){
     // CORREÇÃO FACTUAL OBRIGATÓRIA:
     // Depois de uma reprovação, não usamos answerAsConversation(), porque ele pode
     // interpretar a situação como conversa casual e devolver frases genéricas.
@@ -1471,21 +1489,19 @@ async function handleChat(b, progress=()=>{}){
       timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||25000,25000)
      });
      let candidate=String(regenerated||"").trim();
-     // Respostas de acompanhamento não são respostas. Também rejeitamos respostas
-     // curtas demais, porque o Qwen às vezes devolve uma frase social quando recebe
-     // contexto de conversa junto com uma pergunta factual.
+     // Nunca reutilize automaticamente a mesma síntese da pesquisa que acabou de ser
+     // reprovada. Se o Qwen falhar, só aceitamos um conhecimento determinístico que
+     // seja realmente do núcleo do Isaac. Isso impede o ciclo "mesma resposta -> reprova
+     // -> mesma resposta -> reprova" observado nos testes.
      const generic=/^(entendi|ok|certo|beleza|tô acompanhando|estou acompanhando|continue de onde parou|não consegui|nao consegui|não posso|nao posso|ainda não tenho|ainda nao tenho|não entendi|nao entendi)\\b/i;
      if(!candidate||generic.test(candidate)||candidate.length<60){
       log("LOCAL_MODEL","Primeira nova resposta rejeitada por ser vazia, curta ou genérica",{sessionId,chars:candidate.length});
       try{
-       // Após a reprovação, priorize o conhecimento determinístico do Isaac.
-       // Só use a síntese da pesquisa se o núcleo local não tiver uma resposta.
        const deterministicRetry=localKnowledgeFallback(rawQuestion)||deterministicIsaacFallback(rawQuestion);
-       const researchRetry=deterministicRetry||await synthesizeResearch(researchQuestion,r,null);
-       const retryCandidate=String(researchRetry||"").trim();
+       const retryCandidate=String(deterministicRetry||"").trim();
        if(retryCandidate&&!generic.test(retryCandidate)&&retryCandidate.length>=60)candidate=retryCandidate;
       }catch(e){
-       logError(e,{route:"grok-gate-research-regeneration",sessionId});
+       logError(e,{route:"grok-gate-deterministic-regeneration",sessionId});
       }
      }
      if(candidate&&!generic.test(candidate)&&candidate.length>=60){
