@@ -1532,7 +1532,15 @@ async function handleChat(b, progress=()=>{}){
       hints:Array.isArray(secondReview.hints)?secondReview.hints.slice(0,12):[]
      });
     }
-    const secondApproved=Boolean(secondReview?.correct===true&&!isNonAnswerResponse(secondIsaacAnswer));
+    // A segunda revisão deve validar somente a nova resposta gerada após o ensinamento.
+    // Nunca reutilizamos a primeira resposta rejeitada.
+    const secondCandidate=String(secondIsaacAnswer||"").trim();
+    const secondApproved=Boolean(
+     secondCandidate &&
+     secondReview &&
+     secondReview.correct===true &&
+     !isNonAnswerResponse(secondCandidate)
+    );
     log("GROK","SEGUNDO GATE DE PERMISSÃO concluído",{
      sessionId,
      approved:secondApproved,
@@ -1543,12 +1551,12 @@ async function handleChat(b, progress=()=>{}){
     });
  
     if(secondApproved){
-     answer=secondIsaacAnswer;
+     answer=secondCandidate;
      log("GROK","PERMISSÃO CONCEDIDA: resposta corrigida do Isaac liberada",{sessionId});
-    }else if(!secondReview && String(secondIsaacAnswer||"").trim()){
+    }else if(!secondReview && secondCandidate){
      // Segunda revisão indisponível por falha técnica: fail-open.
      // Se o Groq tivesse respondido validamente e reprovado, este ramo não seria usado.
-     answer=secondIsaacAnswer;
+     answer=secondCandidate;
      log("GROQ","FALHA NA SEGUNDA REVISÃO: resposta corrigida do Isaac liberada sem revisão",{sessionId});
     }else{
      answer="O Groq reprovou a resposta corrigida. O Isaac não vai enviar uma resposta que foi considerada incorreta.";
