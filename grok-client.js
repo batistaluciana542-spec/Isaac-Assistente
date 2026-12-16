@@ -299,13 +299,35 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
  }
  try{
   const data=JSON.parse(result.raw||"{}"),rawText=extractText(data),parsed=cleanJson(rawText);
-  if(!parsed){
-   safeLog("GATE DO GROQ COM JSON INVÁLIDO",{status:result.status,contentPreview:String(rawText||"").slice(0,1200)});
-   return null;
-  }
-  return{...parsed,model:model(),provider:"groq"};
+  if(parsed)return{...parsed,model:model(),provider:"groq"};
+  safeLog("GATE DO GROQ COM JSON INVÁLIDO",{status:result.status,contentPreview:String(rawText||"").slice(0,1200)});
  }catch(e){
   safeLog("ERRO AO INTERPRETAR GATE DO GROQ",{error:String(e?.message||e).slice(0,500)});
+ }
+ // Recuperação: o GPT-OSS 120B suporta JSON Object Mode. Se a resposta
+ // estruturada chegar em formato inesperado, fazemos uma única segunda tentativa.
+ try{
+  safeLog("GATE DO GROQ: segunda tentativa em JSON Object Mode",{model:model()});
+  const retry=await groqRequest({
+   timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||30000,
+   maxTokens:900,temperature:0,responseSchema:null,
+   messages:[
+    {role:"system",content:system+" Retorne um único objeto JSON válido, sem markdown, contendo exatamente os campos intent, correct, assessment, errors, hints, learning, facts e confidence."},
+    {role:"user",content:user}
+   ]
+  });
+  if(!retry.ok){
+   safeLog("GATE DO GROQ: segunda tentativa falhou",{status:retry.status,error:retry.error||"",limits:retry.limits||{}});
+   return null;
+  }
+  const retryData=JSON.parse(retry.raw||"{}"),retryText=extractText(retryData),retryParsed=cleanJson(retryText);
+  if(!retryParsed){
+   safeLog("GATE DO GROQ: segunda tentativa também retornou JSON inválido",{status:retry.status,contentPreview:String(retryText||"").slice(0,1200)});
+   return null;
+  }
+  safeLog("GATE DO GROQ: segunda tentativa recuperou resposta",{status:retry.status});
+  return{...retryParsed,model:model(),provider:"groq"};
+ }catch(e){
+  safeLog("GATE DO GROQ: erro na segunda tentativa",{error:String(e?.message||e).slice(0,500)});
   return null;
  }
-}
