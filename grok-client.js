@@ -1,4 +1,4 @@
-const GROQ_CLIENT_REVISION="2026-12-15-groq-diagnostic-v2";
+const GROQ_CLIENT_REVISION="2026-12-16-groq-clarification-gate-v1";
 const DEFAULT_MODEL="openai/gpt-oss-120b";
 const DEFAULT_BASE_URL="https://api.groq.com/openai/v1/chat/completions";
 
@@ -260,7 +260,7 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
   "Quando correct=false, ensine Isaac com erros, pistas e aprendizados, mas NÃO escreva uma resposta final para o usuário.",
   "Avalie fatos, nomes, datas, números, cálculos, identidade e aderência à pergunta.",
   "Erros pequenos de estilo não devem bloquear uma resposta factual correta.",
-  "Nunca invente fatos. Responda somente pelo schema estruturado."
+  "Nunca invente fatos. Se a pergunta estiver ambígua e não houver contexto suficiente para escolher uma interpretação, marque needs_clarification=true e escreva em clarification_question uma pergunta curta para o usuário. Nesse caso, não force uma resposta nem trate uma interpretação como certa. Responda somente pelo schema estruturado."
  ].join("\n");
  const user=[
   "MENSAGEM DO USUÁRIO:\n"+String(question||"").slice(0,6000),
@@ -277,6 +277,8 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
    assessment:{type:"string"},
    errors:{type:"array",items:{type:"string"}},
    hints:{type:"array",items:{type:"string"}},
+   needs_clarification:{type:"boolean"},
+   clarification_question:{type:"string"},
    learning:{type:"array",items:{
     type:"object",additionalProperties:false,
     properties:{
@@ -293,7 +295,7 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
    }},
    confidence:{type:"number"}
   },
-  required:["intent","correct","assessment","errors","hints","learning","facts","confidence"]
+  required:["intent","correct","assessment","errors","hints","needs_clarification","clarification_question","learning","facts","confidence"]
  };
  const result=await groqRequest({
   timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||15000,
@@ -324,7 +326,7 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
    timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||15000,
    maxTokens:Number(process.env.ISAAC_GROK_GATE_MAX_TOKENS)||1800,temperature:0,responseSchema:null,
    messages:[
-    {role:"system",content:system+" Retorne um único objeto JSON válido, sem markdown, contendo exatamente os campos intent, correct, assessment, errors, hints, learning, facts e confidence."},
+    {role:"system",content:system+" Retorne um único objeto JSON válido, sem markdown, contendo exatamente os campos intent, correct, assessment, errors, hints, needs_clarification, clarification_question, learning, facts e confidence."},
     {role:"user",content:user}
    ]
   });
