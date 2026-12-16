@@ -84,7 +84,7 @@ export function buildResearchPlan(question){
  const base=buildSearchQuery(raw)||raw;
  const plan=[];
  const add=(q,kind="core")=>{
-  const s=String(q||"").replace(/\\s+/g," ").trim();
+  const s=String(q||"").replace(/\s+/g," ").trim();
   if(s&&s.length>=3&&!plan.some(x=>normalize(x.query)===normalize(s)))plan.push({query:s,kind});
  };
  add(base,"core");
@@ -98,7 +98,7 @@ export function buildResearchPlan(question){
  if(/quando|data|ano/.test(n))add(subject+" data ano fonte confiável","date");
  if(/onde|localizacao/.test(n))add(subject+" localização local fonte confiável","place");
  if(/preco|valor|quanto custa|custa/.test(n))add(subject+" preço valor atualizado fonte oficial","price");
- if(/compar|melhor|versus|vs\\b/.test(n))add(subject+" comparação diferenças critérios","comparison");
+ if(/compar|melhor|versus|vs\b/.test(n))add(subject+" comparação diferenças critérios","comparison");
  if(/atual|hoje|agora|recente|noticia|ultima|ultimo/.test(n))add(subject+" notícias recentes","current");
  if(/planeja|planejamento|pretende|plano|planos|futuro|futuros|proxim/.test(n)){
   add(subject+" planos atuais futuros 2026 2027 2028 fonte oficial","future");
