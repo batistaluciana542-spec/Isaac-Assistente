@@ -96,8 +96,20 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
    last={status:response.status,error:response.ok?"":raw.slice(0,2000),raw,limits};
    safeLog("RESULTADO HTTP DO GROQ",{status:response.status,model:model(),limits});
    if(response.ok){
-    safeLog("RESPOSTA BRUTA DO GROQ RECEBIDA",{status:response.status,bytes:raw.length});
-    return{ok:true,status:response.status,raw,limits};
+    let completionMeta={};
+    try{
+     const parsedMeta=JSON.parse(raw||"{}");
+     const choice=parsedMeta?.choices?.[0];
+     completionMeta={
+      finishReason:choice?.finish_reason||"",
+      contentChars:String(choice?.message?.content||"").length,
+      hasContent:Boolean(choice?.message?.content),
+      hasReasoning:Boolean(choice?.message?.reasoning),
+      usage:parsedMeta?.usage||null
+     };
+    }catch{}
+    safeLog("RESPOSTA BRUTA DO GROQ RECEBIDA",{status:response.status,bytes:raw.length,...completionMeta});
+    return{ok:true,status:response.status,raw,limits,completionMeta};
    }
    let errorMessage=raw.slice(0,2000);
    try{
@@ -284,8 +296,8 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
   required:["intent","correct","assessment","errors","hints","learning","facts","confidence"]
  };
  const result=await groqRequest({
-  timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||30000,
-  maxTokens:900,temperature:0,responseSchema:gateSchema,
+  timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||15000,
+  maxTokens:Number(process.env.ISAAC_GROK_GATE_MAX_TOKENS)||1800,temperature:0,responseSchema:gateSchema,
   messages:[{role:"system",content:system},{role:"user",content:user}]
  });
  if(!result.ok){
@@ -309,8 +321,8 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
  try{
   safeLog("GATE DO GROQ: segunda tentativa em JSON Object Mode",{model:model()});
   const retry=await groqRequest({
-   timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||30000,
-   maxTokens:900,temperature:0,responseSchema:null,
+   timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||15000,
+   maxTokens:Number(process.env.ISAAC_GROK_GATE_MAX_TOKENS)||1800,temperature:0,responseSchema:null,
    messages:[
     {role:"system",content:system+" Retorne um único objeto JSON válido, sem markdown, contendo exatamente os campos intent, correct, assessment, errors, hints, learning, facts e confidence."},
     {role:"user",content:user}
