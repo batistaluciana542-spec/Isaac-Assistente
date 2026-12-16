@@ -248,6 +248,25 @@ function deterministicIsaacFallback(question){
 function localKnowledgeFallback(question){
  // Fallback local com declaração única de q para evitar colisões de escopo no deploy.
  const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ if(/\bram\b/.test(q)&&/\bssd\b/.test(q))
+  return "A memória RAM é volátil e serve para manter temporariamente os dados e programas que o computador está usando. O SSD é um armazenamento não volátil, que mantém arquivos e programas mesmo quando o computador é desligado. Em resumo: a RAM é memória de trabalho rápida; o SSD é armazenamento permanente. Ao abrir um programa, dados podem ser carregados do SSD para a RAM para serem usados pelo processador.";
+ if(/lua.*cai|cai.*lua/.test(q)&&/gravidade/.test(q))
+  return "A Lua está sob a ação da gravidade da Terra e, na verdade, está continuamente caindo em direção à Terra. Ela não colide com o planeta porque possui velocidade lateral suficiente para que sua trajetória curva acompanhe a curvatura da Terra. Esse movimento orbital é uma queda contínua ao redor da Terra.";
+ if(/diferen[cç]a.*intelig[eê]ncia artificial generativa.*mecanismo de busca|intelig[eê]ncia artificial generativa.*mecanismo de busca/.test(q))
+  return "Uma IA generativa produz conteúdo novo, como texto, imagens, código ou áudio, a partir de padrões aprendidos durante seu treinamento. Um mecanismo de busca indexa informações disponíveis e recupera páginas, links ou trechos relevantes para uma consulta. Em resumo: IA generativa gera conteúdo; busca principalmente encontra conteúdo já publicado.";
+ if(/quem foi.*albert einstein|quem.*einstein/.test(q))
+  return "Albert Einstein foi um físico conhecido principalmente pelas teorias da relatividade. A relatividade especial, publicada em 1905, trata das relações entre espaço e tempo e inclui a equivalência entre massa e energia, E = mc². Em 1915, ele apresentou a teoria da relatividade geral, uma teoria da gravidade.";
+ if(/fotoss[ií]ntese/.test(q))
+  return "Fotossíntese é o processo pelo qual plantas, algas e algumas bactérias usam energia da luz para transformar água e dióxido de carbono em matéria orgânica, liberando oxigênio como produto. Nas plantas, ocorre principalmente nos cloroplastos.";
+ if(/v[ií]rus.*bact[eé]ria|bact[eé]ria.*v[ií]rus/.test(q))
+  return "Vírus e bactérias são diferentes. Bactérias são organismos unicelulares que conseguem realizar suas próprias funções vitais e, em muitos casos, se reproduzir sozinhas. Vírus não são células e precisam infectar uma célula hospedeira para se multiplicar. Antibióticos podem agir contra determinadas bactérias, mas não tratam infecções virais.";
+ if(/anos bissextos|ano bissexto/.test(q))
+  return "Temos anos bissextos porque o ano tropical não dura exatamente 365 dias. O calendário acrescenta um dia ao mês de fevereiro em anos apropriados para manter as datas alinhadas com as estações. No calendário gregoriano, anos divisíveis por 4 são bissextos, exceto os divisíveis por 100, a menos que também sejam divisíveis por 400.";
+ if(/sol desaparecesse|sol sumisse|sol desaparecer/.test(q))
+  return "Se o Sol desaparecesse de repente, a luz dele deixaria de chegar à Terra depois de cerca de 8 minutos e 20 segundos. Sem a gravidade do Sol, a Terra deixaria de seguir sua órbita e passaria a seguir aproximadamente em linha reta na direção de seu movimento naquele momento.";
+ if(/intelig[eê]ncia artificial.*aprendizado de m[aá]quina.*redes neurais|aprendizado de m[aá]quina.*redes neurais/.test(q))
+  return "Inteligência artificial é o campo amplo de sistemas capazes de executar tarefas associadas à inteligência. Aprendizado de máquina é uma abordagem dentro da IA em que sistemas aprendem padrões a partir de dados. Redes neurais são modelos computacionais usados em aprendizado de máquina para aprender relações e padrões complexos.";
+
  if(/\bn[aã]o\s+matar[aá]s\b/.test(q))
   return "A frase “não matarás” aparece em Êxodo 20:13. Ela também é repetida em Deuteronômio 5:17.";
  if(/\bn[aã]o\s+far[aá]s\s+mal\s+ao\s+teu\s+pr[oó]ximo\b|\bn[aã]o\s+fazer\s+mal\s+ao\s+pr[oó]ximo\b/.test(q))
@@ -1485,20 +1504,20 @@ async function handleChat(b, progress=()=>{}){
     // Depois de uma reprovação, não usamos answerAsConversation(), porque ele pode
     // interpretar a situação como conversa casual e devolver frases genéricas.
     // O Isaac recebe diretamente a pergunta, a pesquisa e o ensinamento do Groq.
-    const factualSystem="Você é Isaac, desenvolvido por Anthony. Esta é uma nova tentativa OBRIGATÓRIA depois de uma revisão do Groq. Responda DIRETAMENTE à pergunta original do usuário. Produza uma resposta factual, útil e completa em português do Brasil. NÃO diga 'entendi', 'tô acompanhando você', 'continue de onde parou', 'não consegui concluir', 'não posso responder' ou qualquer frase de acompanhamento. NÃO mencione Groq, revisão, avaliação, ferramentas, pesquisa interna ou processo interno. NÃO invente fatos. Use as evidências e a orientação recebidas para corrigir a primeira resposta. Se houver informação suficiente, entregue o fato solicitado com nomes, datas e contexto relevantes. Se a evidência não permitir confirmar algum detalhe, deixe esse detalhe de fora em vez de inventar. Escreva somente a resposta que o usuário deveria receber.\n\nPERGUNTA ORIGINAL:\n"+String(rawQuestion||"").slice(0,6000)+"\n\nCONTEXTO E PESQUISA:\n"+String(grokContext||"").slice(-12000)+"\n\nENSINAMENTO DO GROQ:\n"+guidance.slice(0,7000);
+    const factualSystem="Você é Isaac, desenvolvido por Anthony. Esta é uma nova tentativa OBRIGATÓRIA depois de uma revisão do Groq. Responda DIRETAMENTE à pergunta original do usuário. Produza uma resposta factual, útil e completa em português do Brasil. NÃO diga 'entendi', 'tô acompanhando você', 'continue de onde parou', 'não consegui concluir', 'não posso responder' ou qualquer frase de acompanhamento. NÃO mencione Groq, revisão, avaliação, ferramentas, pesquisa interna ou processo interno. NÃO invente fatos. Use as evidências e a orientação recebidas para corrigir a primeira resposta. Se houver informação suficiente, entregue o fato solicitado com nomes, datas e contexto relevantes. Se a evidência não permitir confirmar algum detalhe, deixe esse detalhe de fora em vez de inventar. Escreva somente a resposta que o usuário deveria receber.\n\nPERGUNTA ORIGINAL:\n"+String(rawQuestion||"").slice(0,6000)+"\n\nCONTEXTO E PESQUISA:\n"+String(grokContext||"").slice(-5000)+"\n\nENSINAMENTO DO GROQ:\n"+guidance.slice(0,7000);
     try{
      const regenerated=await askLocalModel({
       messages:[
        {role:"system",content:factualSystem},
        {role:"user",content:[
  "PERGUNTA ORIGINAL DO USUÁRIO:\n"+String(rawQuestion||"").slice(0,6000),
- "CONTEXTO E PESQUISA DISPONÍVEL:\n"+String(grokContext||"").slice(-12000),
- "ENSINAMENTO OBRIGATÓRIO DO GROQ:\n"+String(guidance||"").slice(0,9000),
+ "CONTEXTO E PESQUISA DISPONÍVEL:\n"+String(grokContext||"").slice(-5000),
+ "ENSINAMENTO OBRIGATÓRIO DO GROQ:\n"+String(guidance||"").slice(0,5000),
  "INSTRUÇÃO: escreva agora uma nova resposta DIRETA à pergunta original. Use o ensinamento acima para corrigir a resposta anterior. Não repita a mensagem de indisponibilidade. Não fale sobre Groq, revisão ou processo interno. Se a pergunta puder ser respondida com conhecimento geral confiável, responda usando esse conhecimento. Português do Brasil."
 ].join("\n\n")}
       ],
       temperature:0.1,
-      maxTokens:700,
+      maxTokens:900,
       timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||25000,25000)
      });
      let candidate=String(regenerated||"").trim();
@@ -1512,12 +1531,12 @@ async function handleChat(b, progress=()=>{}){
       try{
        const deterministicRetry=localKnowledgeFallback(rawQuestion)||deterministicIsaacFallback(rawQuestion);
        const retryCandidate=String(deterministicRetry||"").trim();
-       if(retryCandidate&&!generic.test(retryCandidate)&&retryCandidate.length>=60)candidate=retryCandidate;
+       if(retryCandidate&&!generic.test(retryCandidate)&&retryCandidate.length>=20)candidate=retryCandidate;
       }catch(e){
        logError(e,{route:"grok-gate-deterministic-regeneration",sessionId});
       }
      }
-     if(candidate&&!generic.test(candidate)&&candidate.length>=60){
+     if(candidate&&!generic.test(candidate)&&candidate.length>=20){
       secondIsaacAnswer=candidate;
       log("LOCAL_MODEL","Isaac produziu nova resposta factual após ensinamento do Groq",{sessionId,chars:candidate.length});
      }else{
@@ -1628,10 +1647,7 @@ async function handleChat(b, progress=()=>{}){
  const finalConfidence=Number(grokResult?.answerConfidence||grokResult?.confidence||0);
  if(finalConfidence>0) log("CONFIDENCE","Confiança da resposta final",{sessionId,score:finalConfidence,reviewed:Boolean(grokResult.review)});
  answer=conciseAnswer(await forcePtBr(answer));
- if(memoryIntent&&conversationContext.length){
-  const recalled=conversationContext.slice(0,8).map(x=>x.role+": "+x.content).join(" | ").slice(0,2200);
-  answer += "\n\nHistórico recuperado: "+recalled;
- }
+
  progress("finalizando","Finalizando resposta");
  const updated=learnFromExchange(memory,rawQuestion,answer,0,{intent:analysis.intent,kind:analysis.intent==="information"?"question":"conversation"}); memoryPromise=Promise.resolve(updated); saveMemory(updated);
  scheduleLongTermMemory(updated,sessionId);
