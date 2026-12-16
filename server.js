@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { URL } from "node:url";
-import { buildQueries, buildSearchQuery, buildResearchContext, sanitizeWebText, rankSources, extractMainTerms } from "./researcher.js";
+import { buildQueries, buildSearchQuery, buildResearchPlan, buildResearchContext, sanitizeWebText, rankSources, extractMainTerms } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
 import { runPrimorisAction, primorisStats, recentProactiveNotifications } from "./primoris-capabilities.js";
 import { loadMemory, saveMemory } from "./memory.js";
@@ -685,37 +685,29 @@ function researchProfile(question){
 }
 
 async function research(question){
- // PESQUISA WEB ABERTA E MULTIFONTE:
- // Isaac consulta a web inteira, sem obrigar uma fonte ou domínio específico.
- // As consultas são variadas para aumentar a chance de encontrar fontes relevantes.
- // Depois os resultados são deduplicados, ranqueados por relevância/qualidade
- // e distribuídos entre sites diferentes antes da síntese.
- const normalizedResearchQuestion=String(question||"").replace(/\\b(\\d{1,2})\\s+anos?\\s+atras\\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n))).replace(/\\bha\\s+(\\d{1,2})\\s+anos?\\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n))).replace(/\\bano\\s+passado\\b/gi,String(new Date().getFullYear()-1));
+ // Pipeline inspirado no GPT Researcher, sem trocar o provedor de resposta:
+ // 1) planeja subpesquisas;
+ // 2) pesquisa as consultas em paralelo;
+ // 3) deduplica e ranqueia fontes;
+ // 4) lê várias fontes de domínios diferentes;
+ // 5) identifica lacunas;
+ // 6) faz uma segunda rodada focada quando necessário;
+ // 7) entrega ao restante do Isaac um contexto consolidado com fontes.
+ const normalizedResearchQuestion=String(question||"")
+  .replace(/\\b(\\d{1,2})\\s+anos?\\s+atras\\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n)))
+  .replace(/\\bha\\s+(\\d{1,2})\\s+anos?\\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n)))
+  .replace(/\\bano\\s+passado\\b/gi,String(new Date().getFullYear()-1));
  const profile=researchProfile(normalizedResearchQuestion);
- const keywordQuery=buildSearchQuery(normalizedResearchQuestion)||normalizedResearchQuestion;
- const n=String(normalizedResearchQuestion||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
- const subject=extractMainTerms(String(question||""))
-  .filter(x=>!["causa","definição","como funciona","quem","data","localização","preço","atual","comparação"].includes(x))
-  .slice(0,10).join(" ")||keywordQuery;
+ const plan=buildResearchPlan(normalizedResearchQuestion);
+ const queries=plan.map(x=>x.query);
+ const executedQueries=[...new Set(queries)];
 
- const queryList=[
-  keywordQuery,
-  subject+" "+(/quem/.test(n)?"biografia":/o que|oque|significa/.test(n)?"explicação":"informações"),
-  /atual|hoje|agora|recente|noticia|últim|ultima|último/.test(n)
-   ? subject+" notícias recentes"
-   : subject+" fatos dados informações",
-  profile.officialDomains.length ? keywordQuery+" fonte oficial" : "",
-  /por que|porque|motivo|razao/.test(n) ? subject+" causas evidências" : "",
-  /como|funciona|passo a passo/.test(n) ? subject+" como funciona explicação" : ""
- ].filter(Boolean);
-
- const queries=[...new Set(queryList.map(x=>String(x).replace(/\s+/g," ").trim()).filter(Boolean))].slice(0,5);
- const batches=await Promise.allSettled(queries.map(q=>searchWeb(q)));
+ const batches=await Promise.allSettled(executedQueries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
  const unique=[],seen=new Set();
  const addUnique=(x)=>{
   try{
-   const u=new URL(x.url),host=u.hostname.replace(/^www\./,""),key=host+u.pathname.replace(/\/$/,"");
+   const u=new URL(x.url),host=u.hostname.replace(/^www\\./,""),key=host+u.pathname.replace(/\\/$/,"");
    if(seen.has(key))return;
    seen.add(key);
    unique.push(x);
@@ -723,10 +715,6 @@ async function research(question){
  };
  for(const x of all)addUnique(x);
 
- // Alguns mecanismos de busca bloqueiam ou mudam o HTML de resultados sem aviso.
- // Quando isso acontece, a pesquisa principal pode voltar vazia mesmo havendo
- // informação pública disponível. Use a busca estruturada da Wikipédia como
- // segunda camada imediata, sem abandonar a pergunta.
  if(!unique.length){
   const wiki=await fallbackKnowledge(normalizedResearchQuestion);
   for(const x of wiki)addUnique(x);
@@ -737,58 +725,113 @@ async function research(question){
   });
  }
 
- const ranked=rankSources(unique,question);
- // Ler várias fontes relevantes e manter diversidade de domínios. A fonte oficial
- // recebe bônus quando fizer sentido, mas nunca substitui outras fontes relevantes.
- const selected=[],selectedHosts=new Set();
- for(const item of ranked){
-  try{
-   const host=new URL(item.url).hostname.replace(/^www\./,"");
-   if(selectedHosts.has(host))continue;
-   selectedHosts.add(host);
-   selected.push(item);
-   if(selected.length>=5)break;
-  }catch{
-   if(selected.length<5)selected.push(item);
+ let ranked=rankSources(unique,normalizedResearchQuestion);
+ const selectDiverse=(items,max=10)=>{
+  const selected=[],hosts=new Set();
+  for(const item of items){
+   try{
+    const host=new URL(item.url).hostname.replace(/^www\\./,"");
+    if(hosts.has(host))continue;
+    hosts.add(host);
+    selected.push(item);
+    if(selected.length>=max)break;
+   }catch{
+    if(selected.length<max)selected.push(item);
+   }
+  }
+  return selected;
+ };
+
+ // A primeira rodada lê mais fontes que a versão anterior, mas mantém limite
+ // para não transformar o Render gratuito numa usina de sofrimento.
+ const firstSelection=selectDiverse(ranked,Math.max(6,Math.min(10,Number(process.env.ISAAC_RESEARCH_FIRST_SOURCES)||8)));
+ let pages=await fetchPages(firstSelection);
+ let usable=pages.length?pages:[];
+ let context=buildResearchContext(normalizedResearchQuestion,usable.length?usable:ranked.slice(0,8));
+
+ const sourceDomains=new Set((usable.length?usable:ranked).map(x=>{
+  try{return new URL(x.url).hostname.replace(/^www\\./,"")}catch{return ""}
+ }).filter(Boolean));
+
+ const quality=context.researchQuality||{};
+ const needsSecondPass=
+  !usable.length ||
+  usable.length<4 ||
+  Number(context.analysis?.strongSources||0)<2 ||
+  sourceDomains.size<3;
+
+ let secondPass={used:false,queries:[],resultsFound:0,pagesRead:0,reason:"not_needed"};
+
+ if(needsSecondPass){
+  const candidates=Array.isArray(context.followups)?context.followups:[];
+  const followups=[...new Set(candidates.map(x=>String(x||"").replace(/\\s+/g," ").trim()).filter(Boolean))]
+   .filter(q=>!executedQueries.some(old=>normalize(old)===normalize(q)))
+   .slice(0,3);
+
+  if(followups.length){
+   secondPass={used:true,queries:followups,resultsFound:0,pagesRead:0,reason:!usable.length?"insufficient_initial_results":"insufficient_source_quality"};
+   const pass2=await Promise.allSettled(followups.map(q=>searchWeb(q)));
+   const secondResults=pass2.flatMap(x=>x.status==="fulfilled"?x.value:[]);
+   secondPass.resultsFound=secondResults.length;
+   for(const x of secondResults)addUnique(x);
+
+   ranked=rankSources(unique,normalizedResearchQuestion);
+   const alreadyRead=new Set(usable.map(x=>x.url));
+   const secondSelection=selectDiverse(ranked.filter(x=>!alreadyRead.has(x.url)),6);
+   const secondPages=await fetchPages(secondSelection);
+   secondPass.pagesRead=secondPages.length;
+
+   const combined=[];
+   const pageSeen=new Set();
+   for(const item of [...usable,...secondPages]){
+    if(!item?.url||pageSeen.has(item.url))continue;
+    pageSeen.add(item.url);
+    combined.push(item);
+   }
+   usable=combined;
   }
  }
- const pages=await fetchPages(selected);
- let usable=pages;
- if(!usable.length){
-  const wiki=await fallbackKnowledge(question);
-  usable=Array.isArray(wiki)?wiki.slice(0,3):[];
- }
- if(!usable.length)usable=ranked.slice(0,5);
 
- const r=buildResearchContext(question,usable);
- r.timeScope=profile.currentFuture?"CURRENT_FUTURE":profile.historical?"HISTORICAL":"TIMELESS";
- r.officialDomains=profile.officialDomains;
- r.queries=queries;
- r.searchQuery=queries.join(" | ");
- r.secondPass={used:false,queries:[],resultsFound:0,pagesRead:0};
- r.searchResultsRanked=ranked.length;
- r.sourceDiversity=[...new Set(usable.map(x=>{try{return new URL(x.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean))];
- r.researchQuality={
-  queriesAttempted:queries.length,
+ if(!usable.length){
+  const wiki=await fallbackKnowledge(normalizedResearchQuestion);
+  usable=Array.isArray(wiki)?wiki.slice(0,5):[];
+ }
+ if(!usable.length)usable=ranked.slice(0,8);
+
+ context=buildResearchContext(normalizedResearchQuestion,usable);
+ context.timeScope=profile.currentFuture?"CURRENT_FUTURE":profile.historical?"HISTORICAL":"TIMELESS";
+ context.officialDomains=profile.officialDomains;
+ context.plan=plan;
+ context.queries=executedQueries;
+ context.searchQuery=executedQueries.join(" | ");
+ context.secondPass=secondPass;
+ context.searchResultsRanked=ranked.length;
+ context.sourceDiversity=[...new Set(usable.map(x=>{try{return new URL(x.url).hostname.replace(/^www\\./,"")}catch{return ""}}).filter(Boolean))];
+ context.researchQuality={
+  queriesPlanned:plan.length,
+  queriesAttempted:executedQueries.length,
   searchResults:unique.length,
   rankedResults:ranked.length,
-  pagesRead:pages.length,
-  sourcesUsed:r.sources.length,
-  strongSources:Number(r.analysis?.strongSources||0),
-  sourceDomains:r.sourceDiversity.length,
-  fallbackUsed:pages.length===0,
-  secondPass:false
+  pagesRead:usable.length,
+  sourcesUsed:context.sources.length,
+  strongSources:Number(context.analysis?.strongSources||0),
+  sourceDomains:context.sourceDiversity.length,
+  fallbackUsed:pages.length===0&&secondPass.pagesRead===0,
+  secondPass:Boolean(secondPass.used)
  };
- log("RESEARCH","Pesquisa web aberta finalizada",{
-  timeScope:r.timeScope,
-  queries,
+
+ log("RESEARCH","Pesquisa multifonte finalizada",{
+  timeScope:context.timeScope,
+  plan:plan.map(x=>({kind:x.kind,query:x.query})),
+  queries:executedQueries,
   searchResults:unique.length,
   rankedResults:ranked.length,
-  pagesRead:pages.length,
-  sourceDomains:r.sourceDiversity.length,
-  domains:r.sourceDiversity.slice(0,5)
+  pagesRead:usable.length,
+  sourceDomains:context.sourceDiversity.length,
+  secondPass,
+  domains:context.sourceDiversity.slice(0,8)
  });
- return r;
+ return context;
 }
 function researchDeterministicFallback(question,sources){
  const list=Array.isArray(sources)?sources:[];
