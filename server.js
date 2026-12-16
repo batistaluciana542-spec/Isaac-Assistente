@@ -256,6 +256,8 @@ function localKnowledgeFallback(question){
   return "Pelé foi Edson Arantes do Nascimento, um dos maiores jogadores de futebol da história. Nasceu em 23 de outubro de 1940, em Três Corações, Minas Gerais, e morreu em 29 de dezembro de 2022. Ele conquistou três Copas do Mundo com o Brasil, em 1958, 1962 e 1970, e é reconhecido como um dos maiores jogadores da história do futebol.";
  if(/\b(?:quem|como)\s+(?:foi|era|é|e)\s+(?:o\s+)?neymar(?:\s+j[uú]nior|\s+jr\.?|\s+jr)?\s+(?:de\s+)?2016\b|\bneymar\b.*\b2016\b/.test(q))
   return "Em 2016, Neymar Júnior tinha 24 anos e jogava pelo Barcelona. Naquele ano, ele foi convocado para os Jogos Olímpicos do Rio e ajudou o Brasil a conquistar a primeira medalha de ouro olímpica masculina no futebol. Neymar também marcou na final contra a Alemanha e converteu a cobrança decisiva na disputa de pênaltis. Pelo Barcelona, terminou a temporada 2015-16 como um dos principais jogadores do ataque e começou a temporada 2016-17 formando o trio MSN com Lionel Messi e Luis Suárez.";
+ if(/\\b(?:o que|oque|oq)\\s+(?:é|e|seria)\\s+(?:o\\s+)?openrouter\\b/.test(q))
+  return "OpenRouter é uma plataforma que oferece uma API unificada para acessar muitos modelos de inteligência artificial de diferentes provedores. Em vez de integrar cada provedor separadamente, um aplicativo pode usar uma única API e trocar o modelo pelo identificador correspondente. O OpenRouter também oferece roteamento entre provedores e alternativas automáticas quando um provedor falha.";
  // Conhecimento geral estável: não desperdice uma pesquisa web quando o Isaac
  // já consegue responder com segurança. A web continua sendo usada quando o
  // usuário pede explicitamente pesquisa, fontes ou informação atual.
