@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { URL } from "node:url";
-import { buildQueries, buildSearchQuery, buildResearchPlan, buildResearchContext, sanitizeWebText, rankSources, extractMainTerms } from "./researcher.js";
+import { buildQueries, buildSearchQuery, buildResearchPlan, buildResearchContext, sanitizeWebText, rankSources, extractMainTerms, normalize } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
 import { runPrimorisAction, primorisStats, recentProactiveNotifications } from "./primoris-capabilities.js";
 import { loadMemory, saveMemory } from "./memory.js";
