@@ -324,12 +324,18 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
     assessment:String(parsed.assessment||teaching.explanation||"").trim(),
     errors:Array.isArray(parsed.errors)?parsed.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[],
     hints:Array.isArray(parsed.hints)?parsed.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):(
-     Array.isArray(teaching.guidance)?teaching.guidance.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[]
+     Array.isArray(teaching.hints)?teaching.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):(
+      Array.isArray(teaching.guidance)?teaching.guidance.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[]
+     )
     ),
     needs_clarification:typeof parsed.needs_clarification==="boolean"?parsed.needs_clarification:Boolean(teaching.needs_clarification===true),
     clarification_question:String(parsed.clarification_question||teaching.clarification_question||"").trim()
    };
    if(!normalized.errors.length&&Array.isArray(teaching.errors))normalized.errors=teaching.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8);
+   if(Array.isArray(teaching.learning_points)&&teaching.learning_points.length){
+    const learningHints=teaching.learning_points.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5);
+    if(learningHints.length) normalized.hints=[...normalized.hints,...learningHints].slice(0,8);
+   }
    return{...normalized,model:model(),provider:"groq"};
   }
   safeLog("GATE DO GROQ COM JSON INVÁLIDO",{status:result.status,contentPreview:String(rawText||"").slice(0,1200)});
