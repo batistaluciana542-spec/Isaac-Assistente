@@ -331,3 +331,5 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
   safeLog("GATE DO GROQ: erro na segunda tentativa",{error:String(e?.message||e).slice(0,500)});
   return null;
  }
+
+}
