@@ -694,9 +694,9 @@ async function research(question){
  // 6) faz uma segunda rodada focada quando necessário;
  // 7) entrega ao restante do Isaac um contexto consolidado com fontes.
  const normalizedResearchQuestion=String(question||"")
-  .replace(/\\b(\\d{1,2})\\s+anos?\\s+atras\\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n)))
-  .replace(/\\bha\\s+(\\d{1,2})\\s+anos?\\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n)))
-  .replace(/\\bano\\s+passado\\b/gi,String(new Date().getFullYear()-1));
+  .replace(/\b(\d{1,2})\s+anos?\s+atras\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n)))
+  .replace(/\bha\s+(\d{1,2})\s+anos?\b/gi,(_,n)=>String(new Date().getFullYear()-Number(n)))
+  .replace(/\bano\s+passado\b/gi,String(new Date().getFullYear()-1));
  const profile=researchProfile(normalizedResearchQuestion);
  const plan=buildResearchPlan(normalizedResearchQuestion);
  const queries=plan.map(x=>x.query);
@@ -707,7 +707,7 @@ async function research(question){
  const unique=[],seen=new Set();
  const addUnique=(x)=>{
   try{
-   const u=new URL(x.url),host=u.hostname.replace(/^www\\./,""),key=host+u.pathname.replace(/\\/$/,"");
+   const u=new URL(x.url),host=u.hostname.replace(/^www\./,""),key=host+u.pathname.replace(/\/$/,"");
    if(seen.has(key))return;
    seen.add(key);
    unique.push(x);
@@ -721,7 +721,7 @@ async function research(question){
   if(wiki.length)log("RESEARCH","Fallback estruturado recuperou fontes após busca vazia",{
    question:String(question||"").slice(0,1000),
    recovered:wiki.length,
-   domains:[...new Set(wiki.map(x=>{try{return new URL(x.url).hostname.replace(/^www\\./,"")}catch{return ""}}).filter(Boolean))]
+   domains:[...new Set(wiki.map(x=>{try{return new URL(x.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean))]
   });
  }
 
@@ -730,7 +730,7 @@ async function research(question){
   const selected=[],hosts=new Set();
   for(const item of items){
    try{
-    const host=new URL(item.url).hostname.replace(/^www\\./,"");
+    const host=new URL(item.url).hostname.replace(/^www\./,"");
     if(hosts.has(host))continue;
     hosts.add(host);
     selected.push(item);
@@ -750,7 +750,7 @@ async function research(question){
  let context=buildResearchContext(normalizedResearchQuestion,usable.length?usable:ranked.slice(0,8));
 
  const sourceDomains=new Set((usable.length?usable:ranked).map(x=>{
-  try{return new URL(x.url).hostname.replace(/^www\\./,"")}catch{return ""}
+  try{return new URL(x.url).hostname.replace(/^www\./,"")}catch{return ""}
  }).filter(Boolean));
 
  const quality=context.researchQuality||{};
@@ -764,7 +764,7 @@ async function research(question){
 
  if(needsSecondPass){
   const candidates=Array.isArray(context.followups)?context.followups:[];
-  const followups=[...new Set(candidates.map(x=>String(x||"").replace(/\\s+/g," ").trim()).filter(Boolean))]
+  const followups=[...new Set(candidates.map(x=>String(x||"").replace(/\s+/g," ").trim()).filter(Boolean))]
    .filter(q=>!executedQueries.some(old=>normalize(old)===normalize(q)))
    .slice(0,3);
 
@@ -806,7 +806,7 @@ async function research(question){
  context.searchQuery=executedQueries.join(" | ");
  context.secondPass=secondPass;
  context.searchResultsRanked=ranked.length;
- context.sourceDiversity=[...new Set(usable.map(x=>{try{return new URL(x.url).hostname.replace(/^www\\./,"")}catch{return ""}}).filter(Boolean))];
+ context.sourceDiversity=[...new Set(usable.map(x=>{try{return new URL(x.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean))];
  context.researchQuality={
   queriesPlanned:plan.length,
   queriesAttempted:executedQueries.length,
