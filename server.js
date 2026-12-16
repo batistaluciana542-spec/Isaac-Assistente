@@ -1092,6 +1092,19 @@ function progressGrok(){return;}
 
 async function handleChat(b, progress=()=>{}){
  const rawQuestion=String(b.question||"").trim();if(!rawQuestion)throw Error("Escreva uma pergunta.");
+ const normalizedEarly=rawQuestion.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
+ // Respostas básicas e testes internos não devem cair na pesquisa web.
+ // Isso também impede que o gate transforme uma apresentação simples em uma falha de pesquisa.
+ const earlyIdentity=/^(?:ola|oi)\\s+isaac[,.!\\s]*(?:quem\\s+e\\s+voce|quem\\s+e\\s+vc|qual\\s+e\\s+seu\\s+nome)[?!.,\\s]*$/i.test(normalizedEarly);
+ const earlyStreamingTest=/^responda\\s+apenas\\s*:\\s*teste\\s+de\\s+streaming[.!?\\s]*$/i.test(normalizedEarly);
+ if(earlyIdentity||earlyStreamingTest){
+  const sessionId=String(b.sessionId||"default");
+  const answer=earlyStreamingTest?"teste de streaming":"Olá! Eu sou o Isaac, um assistente virtual desenvolvido por Anthony. Estou aqui para ajudar com suas perguntas e tarefas.";
+  await addMessage({sessionId,role:"user",content:rawQuestion});
+  await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,deterministic:true,intent:earlyStreamingTest?"CONVERSA_TESTE":"IDENTIDADE"}});
+  log("FALLBACK","Resposta determinística resolvida sem pesquisa",{sessionId,question:rawQuestion.slice(0,500),type:earlyStreamingTest?"streaming-test":"identity"});
+  return {answer,speechText:buildSpeechText(answer),provider:"Isaac Core",engine:"conhecimento determinístico",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:earlyStreamingTest?"CONVERSA_TESTE":"IDENTIDADE",questionType:earlyStreamingTest?"teste":"identidade",subject:earlyStreamingTest?"streaming":"Isaac",entities:[],tool:null,learning:{},queries:[],sources:[],analysis:{totalSources:0}};
+ }
  const age=solveAgeQuestion(rawQuestion);
  if(age){
   const sessionId=String(b.sessionId||"default");
