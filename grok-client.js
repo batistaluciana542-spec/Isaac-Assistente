@@ -299,7 +299,7 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
  };
  const result=await groqRequest({
   timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||15000,
-  maxTokens:Number(process.env.ISAAC_GROK_GATE_MAX_TOKENS)||1800,temperature:0,responseSchema:gateSchema,
+  maxTokens:Number(process.env.ISAAC_GROK_GATE_MAX_TOKENS)||3200,temperature:0,responseSchema:gateSchema,
   messages:[{role:"system",content:system},{role:"user",content:user}]
  });
  if(!result.ok){
@@ -348,7 +348,7 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
   safeLog("GATE DO GROQ: segunda tentativa em JSON Object Mode",{model:model()});
   const retry=await groqRequest({
    timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||15000,
-   maxTokens:Number(process.env.ISAAC_GROK_GATE_MAX_TOKENS)||1800,temperature:0,responseSchema:null,
+   maxTokens:Number(process.env.ISAAC_GROK_GATE_MAX_TOKENS)||3200,temperature:0,responseSchema:null,
    messages:[
     {role:"system",content:system+" Retorne um único objeto JSON válido, sem markdown, contendo exatamente os campos intent, correct, assessment, errors, hints, needs_clarification, clarification_question, learning, facts e confidence."},
     {role:"user",content:user}
