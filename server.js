@@ -36,7 +36,7 @@ const SECURITY={
 const rateBuckets=new Map();
 let groqEnabled=String(process.env.ISAAC_GROQ_ENABLED||"true").toLowerCase()!=="false";
 function isGroqEnabled(){return groqEnabled;}
-function groqStatus(){return{enabled:groqEnabled,configured:Boolean(grokConfigured()),model:grokInfo().model||""};}
+function groqStatus(){const info=grokInfo();return{enabled:groqEnabled,configured:Boolean(grokConfigured()),model:info.model||"",clientRevision:info.clientRevision||"",baseUrl:info.baseUrl||""};}
 const browserSessions=new Map();
 function clientIp(req){
  const forwarded=SECURITY.trustProxy?String(req.headers["x-forwarded-for"]||"").split(",")[0].trim():"";
