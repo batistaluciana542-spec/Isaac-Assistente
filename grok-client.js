@@ -1,3 +1,4 @@
+const GROQ_CLIENT_REVISION="2026-12-15-groq-diagnostic-v2";
 const DEFAULT_MODEL="openai/gpt-oss-120b";
 const DEFAULT_BASE_URL="https://api.groq.com/openai/v1/chat/completions";
 
@@ -129,7 +130,7 @@ async function groqRequest({messages,maxTokens=900,temperature=0.2,timeoutMs=150
 }
 
 export async function testGrokConnection(){
- if(!enabled())return{ok:false,status:0,reason:"Groq desativado ou GROQ_API_KEY ausente.",model:model(),endpoint:baseUrl()};
+ if(!enabled())return{ok:false,status:0,reason:"Groq desativado ou GROQ_API_KEY ausente.",model:model(),endpoint:baseUrl(),clientRevision:GROQ_CLIENT_REVISION};
  const result=await groqRequest({
   timeoutMs:10000,
   maxTokens:120,
@@ -139,14 +140,14 @@ export async function testGrokConnection(){
    {role:"user",content:"Teste de conexão do Isaac."}
   ]
  });
- if(!result.ok)return{ok:false,status:result.status,reason:result.error||("HTTP "+result.status),model:model(),endpoint:baseUrl(),limits:result.limits||{}};
+ if(!result.ok)return{ok:false,status:result.status,reason:result.error||("HTTP "+result.status),model:model(),endpoint:baseUrl(),limits:result.limits||{},clientRevision:GROQ_CLIENT_REVISION};
  const data=(()=>{try{return JSON.parse(result.raw||"{}");}catch{return null;}})();
  const parsed=cleanJson(extractText(data));
- return{ok:Boolean(parsed?.ok===true),status:result.status,reason:parsed?"":"Groq respondeu, mas o JSON do teste é inválido.",model:model(),endpoint:baseUrl(),limits:result.limits||{}};
+ return{ok:Boolean(parsed?.ok===true),status:result.status,reason:parsed?"":"Groq respondeu, mas o JSON do teste é inválido.",model:model(),endpoint:baseUrl(),limits:result.limits||{},clientRevision:GROQ_CLIENT_REVISION};
 }
 
 export function grokConfigured(){return enabled();}
-export function grokInfo(){return{configured:enabled(),model:model(),baseUrl:baseUrl(),provider:"groq"};}
+export function grokInfo(){return{configured:enabled(),model:model(),baseUrl:baseUrl(),provider:"groq",clientRevision:GROQ_CLIENT_REVISION};}
 export async function reviewGrokAnswer({question,answer="",context="",intent="",sources=0}={}) {
  if(!enabled()||!String(answer||"").trim())return{approved:true,answer:String(answer||""),confidence:0};
  const schema={
