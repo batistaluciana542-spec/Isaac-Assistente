@@ -1442,7 +1442,7 @@ async function handleChat(b, progress=()=>{}){
   searched=true;
   progress("pesquisando","Não encontrei uma resposta local suficiente. Pesquisando na web para tentar ajudar");
   log("WEB_FALLBACK","Pesquisa automática acionada por falta de conhecimento local",{question:q.slice(0,1000),reason:explicitResearch?"pesquisa_explicita":statementNeedsResearch?"problema_declarado":needsAnswer?"pergunta_sem_resposta":"resposta_local_indisponivel"});
-  try{ const researchBudgetMs=Math.max(8000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||15000,20000));
+  try{ const researchBudgetMs=Math.max(6000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||8000,8000));
    r=await Promise.race([
     research(researchQuestion,conversationContext),
     new Promise((_,reject)=>setTimeout(()=>reject(new Error("Pesquisa excedeu o limite de "+researchBudgetMs+"ms.")),researchBudgetMs))
@@ -2060,7 +2060,7 @@ http.createServer(async(req,res)=>{
    const q=u.searchParams.get("q")?.trim();
    if(!q)return json(res,400,{error:"Informe uma pesquisa."});
    try{
-    const researchBudgetMs=Math.max(8000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||12000,15000));
+    const researchBudgetMs=Math.max(6000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||8000,8000));
     const r=await Promise.race([research(q),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Pesquisa excedeu o limite de "+researchBudgetMs+"ms.")),researchBudgetMs))]);
     return json(res,200,{ok:true,query:q,searchQuery:r.searchQuery||"",queries:r.queries||[],analysis:r.analysis||{},results:Array.isArray(r.sources)?r.sources.map(s=>({title:s.title,url:s.url,score:s._score})):[]});
    }catch(e){
