@@ -1116,6 +1116,60 @@
                 shockwaves.push({ progress: 0 });
             }
             let voiceListening=false,voiceBusy=false,recognition=null,currentAudio=null,voiceAbortController=null,lastTouchTime=0,voiceRunId=0;
+            let companionActive=false,companionTimer=null,companionKeepBusyTimer=null,companionQuestion='',companionHistory=[];
+            function stopVoiceCompanion(){
+                companionActive=false;
+                if(companionTimer){clearTimeout(companionTimer);companionTimer=null}
+                if(companionKeepBusyTimer){clearInterval(companionKeepBusyTimer);companionKeepBusyTimer=null}
+                companionQuestion='';
+                companionHistory=[];
+                if(window.isaacMonitorAdd)window.isaacMonitorAdd('COMPANHEIRA','IA companheira de voz encerrada.');
+            }
+            async function requestVoiceCompanion(userReply=''){
+                if(!companionActive||!companionQuestion)return;
+                try{
+                    const response=await fetch('/api/companion',{
+                        method:'POST',
+                        headers:{'Content-Type':'application/json'},
+                        credentials:'same-origin',
+                        body:JSON.stringify({
+                            question:companionQuestion,
+                            userReply:String(userReply||''),
+                            history:companionHistory.slice(-6)
+                        })
+                    });
+                    if(!response.ok)return;
+                    const data=await response.json();
+                    const text=cleanVoiceText(data?.answer||'');
+                    if(!text||!companionActive)return;
+                    companionHistory.push(text);
+                    if(companionHistory.length>6)companionHistory=companionHistory.slice(-6);
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('COMPANHEIRA','Falando somente por voz: '+text);
+                    speakVoice(text);
+                    if(companionKeepBusyTimer)clearInterval(companionKeepBusyTimer);
+                    companionKeepBusyTimer=setInterval(()=>{if(companionActive)voiceBusy=true;},250);
+                }catch(_){}
+            }
+            function scheduleVoiceCompanion(delay=5500){
+                if(!companionActive)return;
+                if(companionTimer)clearTimeout(companionTimer);
+                companionTimer=setTimeout(async()=>{
+                    companionTimer=null;
+                    if(!companionActive)return;
+                    await requestVoiceCompanion('');
+                    if(companionActive)scheduleVoiceCompanion(10500);
+                },delay);
+            }
+            function startVoiceCompanion(question){
+                stopVoiceCompanion();
+                companionActive=true;
+                companionQuestion=String(question||'').trim();
+                companionHistory=[];
+                if(!companionQuestion)return;
+                if(window.isaacMonitorAdd)window.isaacMonitorAdd('COMPANHEIRA','Outra IA ativada somente por voz enquanto o Isaac processa a resposta.');
+                scheduleVoiceCompanion(5000);
+            }
+
             // Captura de microfone otimizada para voz: redução de ruído, eco, ganho automático e gate adaptativo.
             let micStream=null,micAudioContext=null,micAnalyser=null,micSource=null,micNoiseFloor=0.012,micRaf=0,micSpeechDetected=false,micLastSpeechAt=0;
             const MIC_SETTINGS={noiseSuppression:true,echoCancellation:true,autoGainControl:true,channelCount:1};
@@ -1281,7 +1335,7 @@
  playNext();
 }
             window.isaacSpeakVoice=speakVoice;
-            function stopVoice(){voiceRunId++;voiceListening=false;stopMicrophoneMonitor();closeIsaacCameraQuestion(true);if(recognition){try{recognition.stop()}catch(_){}}if(voiceAbortController){try{voiceAbortController.abort()}catch(_){ }voiceAbortController=null}if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}if('speechSynthesis'in window)speechSynthesis.cancel();voiceBusy=false;const a=document.getElementById('isaacActivity');if(a)a.textContent='PRONTO'}
+            function stopVoice(){stopVoiceCompanion();voiceRunId++;voiceListening=false;stopMicrophoneMonitor();closeIsaacCameraQuestion(true);if(recognition){try{recognition.stop()}catch(_){}}if(voiceAbortController){try{voiceAbortController.abort()}catch(_){ }voiceAbortController=null}if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}if('speechSynthesis'in window)speechSynthesis.cancel();voiceBusy=false;const a=document.getElementById('isaacActivity');if(a)a.textContent='PRONTO'}
             window.isaacStopVoice=stopVoice;
 
             // Compatibilidade com o fluxo de voz. O módulo atual da câmera é carregado abaixo.
@@ -1324,6 +1378,7 @@
                     if(activity)activity.textContent='PENSANDO';
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('PERGUNTA',question);
                     voiceBusy=true;
+                    startVoiceCompanion(question);
                     try{
                         voiceAbortController=new AbortController();
                         const voiceTimeout=setTimeout(()=>{try{voiceAbortController?.abort()}catch(_){}},180000);
@@ -1335,11 +1390,13 @@
                         }
                         clearTimeout(voiceTimeout);
                         voiceAbortController=null;
+                        stopVoiceCompanion();
                         voiceBusy=false;
                         speakVoice(data.speechText||data.answer||'Não consegui gerar uma resposta.');
                     }catch(err){
                         try{clearTimeout(voiceTimeout)}catch(_){}
                         voiceAbortController=null;
+                        stopVoiceCompanion();
                         if(err?.name==='AbortError')return;
                         voiceBusy=false;
                         if(activity)activity.textContent='ERRO';
