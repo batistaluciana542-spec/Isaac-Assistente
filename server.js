@@ -571,7 +571,7 @@ async function searchWeb(query){
      if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
     }
     return out;
-   },{retries:0,timeout:2500,baseDelay:0});
+   },{retries:0,timeout:1800,baseDelay:0});
   }catch{return [];}
  }));
  return settled.flatMap(x=>x.status==="fulfilled"?x.value:[]).slice(0,30);
@@ -622,20 +622,43 @@ async function fallbackOfficialSources(question){
 }
 async function fallbackKnowledge(question){
  const out=[];
+ const raw=String(question||"").trim();
  try{
-  const u="https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent(question)+"&gsrnamespace=0&gsrlimit=8&prop=extracts&exintro=1&explaintext=1&format=json&origin=*";
-  const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/2.0"},signal:AbortSignal.timeout(7000)});
+  const u="https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent(raw)+"&gsrnamespace=0&gsrlimit=8&prop=extracts&exintro=1&explaintext=1&format=json&origin=*";
+  const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/3.0 (knowledge fallback)"},signal:AbortSignal.timeout(3500)});
   if(r.ok){
    const d=await r.json();
    for(const p of Object.values(d.query?.pages||{})){
     if(!p.extract)continue;
-    const score=relevanceScore((p.title||"")+" "+p.extract,question);
-    if(score>=1)out.push({title:p.title,url:"https://pt.wikipedia.org/wiki/"+encodeURIComponent(p.title.replace(/ /g,"_")),content:p.extract,snippet:p.extract.slice(0,500),_score:score});
+    const score=relevanceScore((p.title||"")+" "+p.extract,raw);
+    if(score>=1)out.push({title:p.title,url:"https://pt.wikipedia.org/wiki/"+encodeURIComponent(p.title.replace(/ /g,"_")),content:p.extract,snippet:p.extract.slice(0,700),_score:score});
    }
-   out.sort((a,b)=>b._score-a._score);
   }
  }catch{}
- return out;
+ // O endpoint de busca do Google/DDG pode ficar sem resultados no Render.
+ // Tenta o resumo direto da Wikipédia para entidades claramente identificáveis.
+ if(!out.length){
+  const candidates=[raw.replace(/^(o que é|o que e|quem é|quem e|defina|explique)\\s+/i,"").replace(/[?!.,]+$/,"").trim()];
+  if(/\\bnvidia\\b/i.test(raw))candidates.unshift("NVIDIA");
+  for(const name of [...new Set(candidates)].slice(0,2)){
+   try{
+    const u="https://pt.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(name.replace(/ /g,"_"));
+    const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/3.0 (knowledge fallback)"},signal:AbortSignal.timeout(2500)});
+    if(!r.ok)continue;
+    const d=await r.json();
+    const extract=String(d.extract||"").trim();
+    if(!extract)continue;
+    out.push({
+      title:String(d.title||name),
+      url:String(d.content_urls?.desktop?.page||("https://pt.wikipedia.org/wiki/"+encodeURIComponent(name.replace(/ /g,"_")))),
+      content:extract,
+      snippet:extract.slice(0,700),
+      _score:Math.max(2,relevanceScore(String(d.title||name)+" "+extract,raw))
+    });
+   }catch{}
+  }
+ }
+ return out.sort((a,b)=>Number(b._score||0)-Number(a._score||0)).slice(0,8);
 }
 async function generateHydeDocument(question){
  if(!isGroqEnabled()||!process.env.GROQ_API_KEY)return "";
