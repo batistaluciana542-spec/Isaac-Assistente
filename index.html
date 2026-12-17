@@ -1758,7 +1758,14 @@
 (function(){
  const KEY='isaac-monitor-log-v1';
  const panel=document.getElementById('isaacMonitorPanel'),log=document.getElementById('isaacMonitorLog'),openBtn=document.getElementById('isaacHiddenMonitorButton');
- let entries=[];try{entries=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(_){entries=[]}
+ let entries=[];
+ try{
+  const localRaw=localStorage.getItem(KEY)||'';
+  const sessionRaw=sessionStorage.getItem(KEY)||'';
+  const localEntries=localRaw?JSON.parse(localRaw):[];
+  const sessionEntries=sessionRaw?JSON.parse(sessionRaw):[];
+  entries=(Array.isArray(localEntries)&&localEntries.length>=sessionEntries.length)?localEntries:(Array.isArray(sessionEntries)?sessionEntries:[]);
+ }catch(_){entries=[]}
  let lastServerLogTime="",monitorFilter='TODOS';
  const filterLabel={TODOS:'TODOS OS REGISTROS',PERGUNTA:'PERGUNTAS',RESPOSTA:'RESPOSTAS',PESQUISA:'CONSULTAS / PESQUISAS',FONTES:'FONTES',VOZ:'VOZ / CLOUDFARE / ISAAC',ERRO:'ERROS'};
  function entryMatches(x){
@@ -1839,10 +1846,17 @@
  }
  function add(type,text,sources){
   entries.push({time:new Date().toLocaleTimeString('pt-BR'),type,text:String(text||''),sources:Array.isArray(sources)?sources.slice(0,12):[],local:true});
-  if(entries.length>100)entries=entries.slice(-100);
-  localStorage.setItem(KEY,JSON.stringify(entries));render();
+  if(entries.length>1000)entries=entries.slice(-1000);
+  try{
+   localStorage.setItem(KEY,JSON.stringify(entries));
+   sessionStorage.setItem(KEY,JSON.stringify(entries));
+  }catch(_){ }
+  render();
  }
  window.isaacMonitorAdd=add;
+ // Recupera os logs do servidor uma vez ao carregar a página. O painel não precisa de botão de atualizar:
+ // os registros ficam gravados no navegador e os logs persistentes do servidor são incorporados automaticamente.
+ setTimeout(()=>syncServerLogs(),250);
  document.querySelectorAll('#isaacMonitorFilters button').forEach(btn=>btn.addEventListener('click',()=>{
   monitorFilter=String(btn.dataset.filter||'TODOS');
   document.querySelectorAll('#isaacMonitorFilters button').forEach(b=>b.classList.toggle('active',b===btn));
