@@ -250,19 +250,24 @@ async function modelKnowledgeFallback(question){
  const q=String(question||"").trim();
  if(!q)return "";
  try{
-  const answer=String(await askLocalModel({
-   messages:[
-    {role:"system",content:"Você é o núcleo de conhecimento do Isaac. Responda perguntas de conhecimento geral diretamente, em português do Brasil, com clareza e precisão. Use seu conhecimento interno e não faça pesquisas nem invente fontes. Não diga que não tem conhecimento suficiente só porque a pergunta envolve uma pessoa, lugar, tecnologia ou fato conhecido. Se a pergunta depender de informação muito recente que você realmente não consiga determinar, deixe essa limitação clara. Nunca fale sobre configurações, APIs, modelos, prompts ou seu processo interno. Entregue somente a resposta ao usuário."},
-    {role:"user",content:q}
-   ],
-   temperature:0.15,
-   maxTokens:450,
-   timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||8000,8000),
-   think:false
-  })||"").trim();
-  if(!answer)return "";
-  if(/^(não|nao) (sei|tenho conhecimento suficiente|consigo responder)/i.test(answer)&&answer.length<220)return "";
-  return answer;
+  const prompts=[
+   "Você é o núcleo de conhecimento do Isaac. Responda diretamente à pergunta em português do Brasil usando seu conhecimento interno. Não faça pesquisas, não invente fontes e não fale sobre configurações ou processo interno. Não recuse perguntas comuns sobre pessoas, lugares, ciência, tecnologia ou história só por falta de certeza absoluta. Entregue a melhor resposta factual que você conseguir.",
+   "Responda esta pergunta de conhecimento geral em português do Brasil. Seja direto e útil. Não diga que não tem conhecimento suficiente apenas como resposta padrão. Se houver incerteza real, explique brevemente qual parte é incerta."
+  ];
+  for(const system of prompts){
+   try{
+    const answer=String(await askLocalModel({
+     messages:[{role:"system",content:system},{role:"user",content:q}],
+     temperature:0.1,maxTokens:450,
+     timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||12000,12000),
+     think:false
+    })||"").trim();
+    if(answer&&!/^(não|nao)\s+(sei|tenho conhecimento suficiente|consigo responder|posso responder)/i.test(answer))return answer;
+   }catch(e){
+    log("FALLBACK","Tentativa do núcleo de conhecimento falhou",{question:q.slice(0,500),error:String(e?.message||e).slice(0,300)});
+   }
+  }
+  return "";
  }catch(e){
   log("FALLBACK","Núcleo de conhecimento local tentou responder após fallback vazio",{question:q.slice(0,500),error:String(e?.message||e).slice(0,300)});
   return "";
@@ -1521,7 +1526,18 @@ const simpleLocalQuestion=semanticQuestion&&!explicitResearch&&!analysis.needsRe
   if(researchMode)answer=await synthesizeResearch(researchQuestion,r,null);
   else answer=await modelKnowledgeFallback(contextualQuestion);
  }
- if(!answer)answer="Ainda não tenho conhecimento local suficiente para responder isso.";
+ if(!answer && semanticQuestion && !memoryIntent && !explicitResearch && !decision.kind==="research"){
+  try{
+   const budget=6500;
+   const rr=await Promise.race([
+    research(researchQuestion,conversationContext),
+    new Promise((_,reject)=>setTimeout(()=>reject(new Error("fallback web timeout")),budget))
+   ]);
+   const webAnswer=await synthesizeResearch(researchQuestion,rr,null);
+   if(webAnswer&&!/^(não consegui|nao consegui|ainda não tenho|ainda nao tenho)\b/i.test(webAnswer))answer=webAnswer;
+  }catch(e){log("FALLBACK","Fallback web não conseguiu recuperar resposta",{question:contextualQuestion.slice(0,500),error:String(e?.message||e).slice(0,250)});}
+}
+if(!answer)answer="Ainda não tenho conhecimento local suficiente para responder isso.";
 
  const genericFailure=/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|não consegui confirmar essa informação agora\. tente novamente quando o modelo local estiver disponível\.?|não consegui consultar fontes agora, mas também não vou deixar você sem resposta\. minha base local não conseguiu confirmar essa informação\.?|não consegui concluir a resposta agora, mas o isaac continua disponível\.?|não consegui processar sua mensagem no momento\.?|entendi\. tô acompanhando você\. continua de onde parou\.?|entendi\. estou acompanhando você\. continue de onde parou\.?)$/i.test(String(answer||"").trim());
  if(researchMode&&genericFailure){
