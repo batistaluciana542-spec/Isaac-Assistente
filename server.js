@@ -1526,7 +1526,7 @@ const simpleLocalQuestion=semanticQuestion&&!explicitResearch&&!analysis.needsRe
   if(researchMode)answer=await synthesizeResearch(researchQuestion,r,null);
   else answer=await modelKnowledgeFallback(contextualQuestion);
  }
- if(!answer && semanticQuestion && !memoryIntent && !explicitResearch && !decision.kind==="research"){
+ if(!answer && semanticQuestion && !memoryIntent && !explicitResearch && decision.kind!=="research"){
   try{
    const budget=6500;
    const rr=await Promise.race([
