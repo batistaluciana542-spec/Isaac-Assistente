@@ -1470,8 +1470,7 @@ async function handleChat(b, progress=()=>{}){
  const deterministicResearch=explicitResearch||analysis.needsResearch||parsedKind==="PESQUISAR_WEB"||statementNeedsResearch||knowledgeQuestion;
  // Perguntas simples e atemporais devem ser respondidas pelo conhecimento local/Gemma 4.
  // Só pesquisa se houver pedido explícito, necessidade real detectada, problema concreto ou decisão de pesquisa.
- const currentOfficeholderQuestion=/\b(quem|qual|nome|nome completo)\b[\\s\\S]*\\b(presidente|primeiro[- ]ministro|primeira[- ]ministra|governador|governadora|prefeito|prefeita|vice[- ]presidente|ministro|ministra)\\b/i.test(q)||/\\b(presidente|primeiro[- ]ministro|primeira[- ]ministra|governador|governadora|prefeito|prefeita|vice[- ]presidente|ministro|ministra)\\b[\\s\\S]*\\b(quem|qual|nome|nome completo)\\b/i.test(q);
-const simpleLocalQuestion=semanticQuestion&&!explicitResearch&&!analysis.needsResearch&&!statementNeedsResearch&&decision.kind!=="research"&&!currentOfficeholderQuestion&&!/\\b(atual|atualmente|hoje|agora|recente|recentemente|not[ií]cia|not[ií]cias|últim[oa]|últimos|últimas)\\b/i.test(q);
+ const simpleLocalQuestion=semanticQuestion&&!explicitResearch&&!analysis.needsResearch&&!statementNeedsResearch&&decision.kind!=="research"&&!/\b(atual|atualmente|hoje|agora|recente|recentemente|not[ií]cia|not[ií]cias|últim[oa]|últimos|últimas)\b/i.test(q);
  const forcedNonConversation=deterministicAction||commandMappedAction||semanticQuestion||deterministicResearch||decision.kind==="research"||decision.kind==="math"||decision.kind==="memory"||decision.kind==="learning";
  const isConversationIntent=!forcedNonConversation&&(parsedKind==="CONVERSA"||decision.kind==="conversation"||decision.kind==="greeting");
  // Frases declarativas comuns continuam sendo conversa. Já afirmações que descrevem
@@ -1549,6 +1548,27 @@ const simpleLocalQuestion=semanticQuestion&&!explicitResearch&&!analysis.needsRe
    const webAnswer=await synthesizeResearch(researchQuestion,rr,null);
    if(webAnswer&&!/^(não consegui|nao consegui|ainda não tenho|ainda nao tenho)\b/i.test(webAnswer))answer=webAnswer;
   }catch(e){log("FALLBACK","Fallback web não conseguiu recuperar resposta",{question:contextualQuestion.slice(0,500),error:String(e?.message||e).slice(0,250)});}
+}
+if(!answer && semanticQuestion && !memoryIntent){
+  // Falha do conhecimento local não é resposta final. O cérebro do Isaac tenta
+  // recuperar a informação pela pesquisa factual antes de admitir limitação.
+  try{
+   const budget=7000;
+   log("WEB_FALLBACK","Conhecimento local insuficiente; Isaac acionando recuperação factual",{sessionId,question:String(contextualQuestion||"").slice(0,1000)});
+   const rr=await Promise.race([
+    research(researchQuestion,conversationContext),
+    new Promise((_,reject)=>setTimeout(()=>reject(new Error("fallback factual excedeu o limite")),budget))
+   ]);
+   const recovered=await synthesizeResearch(researchQuestion,rr,null);
+   if(recovered&&!isInsufficientKnowledgeAnswer(recovered)&&!/^(não consegui|nao consegui|não foi possível confirmar|nao foi possivel confirmar)\b/i.test(recovered.trim())){
+    answer=recovered;
+    searched=true;
+    r=rr;
+    log("WEB_FALLBACK","Resposta factual recuperada para pergunta sem resposta local",{sessionId,question:String(contextualQuestion||"").slice(0,1000),sources:Array.isArray(rr?.sources)?rr.sources.length:0});
+   }
+  }catch(e){
+   log("WEB_FALLBACK","Recuperação factual não conseguiu responder",{sessionId,question:String(contextualQuestion||"").slice(0,1000),error:String(e?.message||e).slice(0,300)});
+  }
 }
 if(!answer)answer="Ainda não tenho conhecimento local suficiente para responder isso.";
 
