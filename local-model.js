@@ -1,12 +1,12 @@
 const DEFAULT_BASE="http://127.0.0.1:11434";
 function baseUrl(){
-  return String(process.env.ISAAC_LOCAL_MODEL_URL||process.env.OLLAMA_HOST||DEFAULT_BASE).trim().replace(/\/$/,"");
+  return String(process.env.ISAAC_LOCAL_MODEL_URL||process.env.ISAAC_LOCAL_MODEL_URL_4||process.env.OLLAMA_HOST||DEFAULT_BASE).trim().replace(/\/$/,"");
 }
 function modelName(){
-  return String(process.env.ISAAC_LOCAL_MODEL||"gemma4:e4b").trim();
+  return String(process.env.ISAAC_LOCAL_MODEL||process.env.ISAAC_LOCAL_MODEL_3||"gemma4:e4b").trim();
 }
 function reasoningEnabled(){
-  return String(process.env.ISAAC_REASONING_MODE||"true").toLowerCase() !== "false";
+  return String(process.env.ISAAC_REASONING_MODE||process.env.ISAAC_REASONING_MODE_5||"true").toLowerCase() !== "false";
 }
 function isGemma4(){
   return /^gemma4(?::|$)/i.test(modelName());
@@ -18,8 +18,8 @@ function cleanReasoningOutput(text){
   return withoutThink.replace(/^<think>[\s\S]*?<\/think>/i,"").trim();
 }
 export function localModelConfigured(){
-  return String(process.env.ISAAC_LOCAL_MODEL_ENABLED||"").toLowerCase()==="true" ||
-    !!process.env.ISAAC_LOCAL_MODEL_URL ||
+  return String(process.env.ISAAC_LOCAL_MODEL_ENABLED||process.env.ISAAC_LOCAL_MODEL_ENABLED_2||"").toLowerCase()==="true" ||
+    !!(process.env.ISAAC_LOCAL_MODEL_URL||process.env.ISAAC_LOCAL_MODEL_URL_4) ||
     !!process.env.OLLAMA_HOST;
 }
 export async function askLocalModel({messages,temperature=0.45,maxTokens=700,timeoutMs=45000,think}={}){
