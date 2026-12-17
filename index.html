@@ -1385,7 +1385,12 @@
                     // No modo voz, a pergunta continua sendo enviada ao Isaac para
                     // aparecer no chat normal, mas Isaac NÃO fala. A única voz é a
                     // da companheira Cloudflare.
-                    startVoiceCompanion(question);
+                    if(companionActive){
+                        companionQuestion=companionQuestion||question;
+                        requestVoiceCompanion(question);
+                    }else{
+                        startVoiceCompanion(question);
+                    }
                     try{
                         voiceAbortController=new AbortController();
                         const voiceTimeout=setTimeout(()=>{try{voiceAbortController?.abort()}catch(_){}},180000);
