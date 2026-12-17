@@ -1718,21 +1718,25 @@ async function handleChat(b, progress=()=>{}){
  // uma resposta principal do Isaac ainda está pendente.
  // =====================================================
 async function voiceCompanion({question="",userReply="",history=[]}={}){
- const key=String(process.env.GROQ_API_KEY||"").trim();
- if(!key)return null;
- const model=String(process.env.ISAAC_COMPANION_MODEL||process.env.GROQ_MODEL||"llama-3.1-8b-instant").trim();
+ const accountId=String(process.env.CLOUDFLARE_ACCOUNT_ID||"").trim();
+ const apiToken=String(process.env.CLOUDFLARE_API_TOKEN||"").trim();
+ const model=String(process.env.ISAAC_COMPANION_MODEL||process.env.CLOUDFLARE_MODEL||"@cf/openai/gpt-oss-120b").trim();
+ if(!accountId||!apiToken){
+  log("COMPANHEIRA","Cloudflare AI não configurado para a companheira",{model});
+  return null;
+ }
  const context=(Array.isArray(history)?history:[]).slice(-6).map(x=>String(x||"").trim()).filter(Boolean).join("\n");
- const system="Você é uma IA companheira de conversa por voz. O usuário está esperando outra IA chamada Isaac terminar uma tarefa. Faça companhia de forma natural, leve e curta. Responda SOMENTE em português do Brasil. Nunca finja ser Isaac. Nunca diga que é humano. Não dê respostas longas. Não fale sobre configurações, APIs, código ou o processo interno. Se houver uma resposta do usuário, reaja a ela e faça uma pergunta simples para manter a conversa. Se ainda não houver resposta do usuário, faça um comentário ou pergunta curta relacionada ao assunto dele. Máximo de 2 frases.";
+ const system="Você é uma IA companheira de conversa por voz. O usuário está esperando outra IA chamada Isaac terminar uma tarefa. Faça companhia de forma natural, leve e curta. Responda SOMENTE em português do Brasil. Nunca finja ser Isaac. Nunca diga que é humano. NÃO responda à pergunta principal do usuário. NÃO faça pesquisas. NÃO use ferramentas. NÃO tente resolver a tarefa do Isaac. Não fale sobre configurações, APIs, código ou o processo interno. Se houver uma fala do usuário para você, reaja a ela e faça uma pergunta simples para manter a conversa. Se ainda não houver fala do usuário para você, faça um comentário ou pergunta curta relacionada ao assunto dele. Máximo de 2 frases.";
  const user=[
   "Assunto/pergunta original do usuário: "+String(question||"").slice(0,1200),
   userReply?"Última fala do usuário para você: "+String(userReply).slice(0,1200):"Ainda não houve fala do usuário para você.",
   context?"Conversa recente da companheira:\n"+context:""
  ].filter(Boolean).join("\n\n");
  try{
-  const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+  const response=await fetch("https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(accountId)+"/ai/v1/chat/completions",{
    method:"POST",
-   headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},
-   signal:AbortSignal.timeout(5000),
+   headers:{"Authorization":"Bearer "+apiToken,"Content-Type":"application/json"},
+   signal:AbortSignal.timeout(4500),
    body:JSON.stringify({
     model,
     temperature:0.75,
@@ -1740,20 +1744,22 @@ async function voiceCompanion({question="",userReply="",history=[]}={}){
     messages:[{role:"system",content:system},{role:"user",content:user}]
    })
   });
+  const raw=await response.text();
+  let data={};
+  try{data=raw?JSON.parse(raw):{};}catch{}
   if(!response.ok){
-   log("COMPANHEIRA","IA companheira indisponível",{status:response.status,model});
+   const detail=(data?.errors?.map?.(e=>e?.message||e?.code).filter(Boolean).join(" · "))||data?.error?.message||data?.message||("HTTP "+response.status);
+   log("COMPANHEIRA","Cloudflare AI indisponível",{status:response.status,model,error:String(detail).slice(0,300)});
    return null;
   }
-  const data=await response.json();
   const answer=String(data?.choices?.[0]?.message?.content||"").replace(/\s+/g," ").trim();
   if(!answer)return null;
-  log("COMPANHEIRA","Fala da IA companheira gerada",{model,chars:answer.length});
+  log("COMPANHEIRA","Fala da IA companheira gerada",{provider:"Cloudflare AI",model,chars:answer.length});
   return answer.slice(0,500);
  }catch(e){
-  log("COMPANHEIRA","Falha na IA companheira",{model,error:String(e?.message||e).slice(0,300)});
+  log("COMPANHEIRA","Falha na IA companheira Cloudflare",{provider:"Cloudflare AI",model,error:String(e?.message||e).slice(0,300)});
   return null;
 }
-
 // =====================================================
 // VOZ DO PRIMORIS: TTS
 // Voz identificada: Charlie (ID usado no PRIMORIS/EventLab)
