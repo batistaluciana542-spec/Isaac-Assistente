@@ -2060,7 +2060,8 @@ http.createServer(async(req,res)=>{
    const q=u.searchParams.get("q")?.trim();
    if(!q)return json(res,400,{error:"Informe uma pesquisa."});
    try{
-    const researchBudgetMs=Math.max(8000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||12000,15000));\n    const r=await Promise.race([research(q),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Pesquisa excedeu o limite de "+researchBudgetMs+"ms.")),researchBudgetMs))]);
+    const researchBudgetMs=Math.max(8000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||12000,15000));
+    const r=await Promise.race([research(q),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Pesquisa excedeu o limite de "+researchBudgetMs+"ms.")),researchBudgetMs))]);
     return json(res,200,{ok:true,query:q,searchQuery:r.searchQuery||"",queries:r.queries||[],analysis:r.analysis||{},results:Array.isArray(r.sources)?r.sources.map(s=>({title:s.title,url:s.url,score:s._score})):[]});
    }catch(e){
     logError(e,{route:"api-search",query:q});
