@@ -1406,8 +1406,6 @@
                         appendVoiceChatMessage('assistant',data.answer||'Não consegui gerar uma resposta.');
                         voiceBusy=false;
                         if(activity)activity.textContent='OUVINDO';
-                        // Continua a conversa por voz somente com a Cloudflare.
-                        if(companionActive)startVoiceRecognitionAgain();
                     }catch(err){
                         try{clearTimeout(voiceTimeout)}catch(_){}
                         voiceAbortController=null;
@@ -1416,7 +1414,6 @@
                         appendVoiceChatMessage('assistant','Não consegui concluir a resposta no chat.');
                         if(activity)activity.textContent='OUVINDO';
                         if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err?.message||'Não consegui processar sua solicitação.');
-                        if(companionActive)startVoiceRecognitionAgain();
                     }
                 };
                 recognition.onerror=event=>{
@@ -1456,10 +1453,6 @@
                 el.textContent=String(text||'');
                 conversation.appendChild(el);
                 conversation.scrollTop=conversation.scrollHeight;
-            }
-            function startVoiceRecognitionAgain(){
-                if(!companionActive||voiceBusy||voiceListening)return;
-                setTimeout(()=>{if(companionActive&&!voiceBusy&&!voiceListening)startVoice()},250);
             }
             async function requestIsaacJson(question, signal, sessionId){
                 const response=await fetch('/api/chat',{
