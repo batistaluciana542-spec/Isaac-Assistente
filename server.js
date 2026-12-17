@@ -1428,7 +1428,7 @@ async function handleChat(b, progress=()=>{}){
  // a espera de 20+ segundos observada em perguntas básicas como "o que é uma IA?"
  // e "por que o céu parece azul?". Pesquisa explícita ou informação temporal
  // continua passando pela web. Testes locais também ficam fora da pesquisa.
- let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge&&!isSimpleGreeting&&!localOnlyRequest;
+ let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge&&!isSimpleGreeting&&!localOnlyRequest&&(knowledgeQuestion||explicitResearch||analysis.needsResearch||statementNeedsResearch||decision.kind==="research");
  if(stableKnowledge)progress("conhecimento","Conhecimento local disponível como fallback");
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
@@ -2060,7 +2060,7 @@ http.createServer(async(req,res)=>{
    const q=u.searchParams.get("q")?.trim();
    if(!q)return json(res,400,{error:"Informe uma pesquisa."});
    try{
-    const r=await research(q);
+    const researchBudgetMs=Math.max(8000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||12000,15000));\n    const r=await Promise.race([research(q),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Pesquisa excedeu o limite de "+researchBudgetMs+"ms.")),researchBudgetMs))]);
     return json(res,200,{ok:true,query:q,searchQuery:r.searchQuery||"",queries:r.queries||[],analysis:r.analysis||{},results:Array.isArray(r.sources)?r.sources.map(s=>({title:s.title,url:s.url,score:s._score})):[]});
    }catch(e){
     logError(e,{route:"api-search",query:q});
