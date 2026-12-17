@@ -1239,7 +1239,7 @@
                 pointer.surgeEnergy = 1.0;
                 shockwaves.push({ progress: 0 });
             }
-            let voiceListening=false,voiceBusy=false,recognition=null,currentAudio=null,voiceAbortController=null,lastTouchTime=0,voiceRunId=0;
+            let voiceListening=false,voiceBusy=false,recognition=null,currentAudio=null,voiceAbortController=null,lastTouchTime=0,voiceRunId=0,voiceAudioContext=null;
             let voiceConversationMode='isaac';
             window.isaacVoiceConversationMode='isaac';
             let companionActive=false,companionTimer=null,companionKeepBusyTimer=null,companionQuestion='',companionHistory=[],companionRequestInFlight=false;
@@ -1386,10 +1386,12 @@
  if(rest)chunks.push(rest);
 
  let index=0;
- let audioContext=null;
+ let audioContext=voiceAudioContext;
  try{
-   const AC=window.AudioContext||window.webkitAudioContext;
-   if(AC)audioContext=new AC();
+   if(!audioContext){
+     const AC=window.AudioContext||window.webkitAudioContext;
+     if(AC)audioContext=voiceAudioContext=new AC();
+   }
    if(audioContext&&audioContext.state==='suspended')audioContext.resume().catch(()=>{});
  }catch(_){audioContext=null}
 
