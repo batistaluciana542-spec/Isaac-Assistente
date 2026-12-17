@@ -248,6 +248,8 @@ function deterministicIsaacFallback(question){
 function localKnowledgeFallback(question){
  // Fallback local com declaração única de q para evitar colisões de escopo no deploy.
  const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ if(/\\b(?:o que|oque|oq)\\s+(?:é|e|seria)\\s+(?:a\\s+)?nvidia\\b/.test(q)||/\\bnvidia\\b/.test(q)&&/\\b(?:o que|oque|oq|empresa|gpu|placa|placas|chips?|intelig[eê]ncia artificial)\\b/.test(q))
+  return "A NVIDIA é uma empresa de tecnologia conhecida principalmente por desenvolver GPUs, ou unidades de processamento gráfico. Suas GPUs são usadas em jogos, computação científica, data centers e inteligência artificial, onde aceleram tarefas de processamento paralelo. A empresa também desenvolve software e plataformas para aproveitar esse hardware.";
  if(/\bram\b/.test(q)&&/\bssd\b/.test(q))
   return "A memória RAM é volátil e serve para manter temporariamente os dados e programas que o computador está usando. O SSD é um armazenamento não volátil, que mantém arquivos e programas mesmo quando o computador é desligado. Em resumo: a RAM é memória de trabalho rápida; o SSD é armazenamento permanente. Ao abrir um programa, dados podem ser carregados do SSD para a RAM para serem usados pelo processador.";
  if(/lua.*cai|cai.*lua/.test(q)&&/gravidade/.test(q))
