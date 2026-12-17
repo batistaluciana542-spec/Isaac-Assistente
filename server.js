@@ -245,6 +245,14 @@ function deterministicIsaacFallback(question){
   return "A ideia de que o amor não faz mal ao próximo aparece em Romanos 13:10. O mandamento de amar o próximo como a si mesmo está em Levítico 19:18.";
  return "";
 }
+function isInsufficientKnowledgeAnswer(text){
+ const s=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
+ if(!s)return true;
+ return /^(?:ainda\s+)?nao\s+(?:tenho|possuo|consigo|sei|posso|consigo\s+responder)\b/i.test(s)
+  || /\bnao\s+tenho\s+(?:conhecimento|informacao)\b[\s\S]{0,120}\b(?:responder|responde|informar)\b/i.test(s)
+  || /\bconhecimento\s+(?:local|suficiente)\s+(?:para|pra)\s+responder\b/i.test(s)
+  || /\bnao\s+consigo\s+responder\s+(?:isso|essa|a\s+pergunta)\b/i.test(s);
+}
 async function modelKnowledgeFallback(question){
  if(!localModelConfigured())return "";
  const q=String(question||"").trim();
@@ -262,7 +270,7 @@ async function modelKnowledgeFallback(question){
      timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||12000,12000),
      think:false
     })||"").trim();
-    if(answer&&!/^(não|nao)\s+(sei|tenho conhecimento suficiente|consigo responder|posso responder)/i.test(answer))return answer;
+    if(answer&&!isInsufficientKnowledgeAnswer(answer))return answer;
    }catch(e){
     log("FALLBACK","Tentativa do núcleo de conhecimento falhou",{question:q.slice(0,500),error:String(e?.message||e).slice(0,300)});
    }
@@ -1520,12 +1528,17 @@ const simpleLocalQuestion=semanticQuestion&&!explicitResearch&&!analysis.needsRe
   if(researchMode)answer=await synthesizeResearch(researchQuestion,r,null);
   else answer=initialLocalAnswer||await modelKnowledgeFallback(contextualQuestion);
  }
+ if(isInsufficientKnowledgeAnswer(answer)){
+  log("FALLBACK","Resposta de conhecimento insuficiente descartada para nova tentativa",{sessionId,question:String(contextualQuestion||"").slice(0,600)});
+  answer="";
+ }
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
 
  if(!answer){
   if(researchMode)answer=await synthesizeResearch(researchQuestion,r,null);
   else answer=await modelKnowledgeFallback(contextualQuestion);
  }
+ if(isInsufficientKnowledgeAnswer(answer))answer="";
  if(!answer && semanticQuestion && !memoryIntent && !explicitResearch && decision.kind!=="research"){
   try{
    const budget=6500;
@@ -1796,7 +1809,7 @@ if(!answer)answer="Ainda não tenho conhecimento local suficiente para responder
     timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||9000,9000),
     think:false
    })||"").trim();
-   if(gemmaFinal&&gemmaFinal.length>=10)answer=gemmaFinal;
+   if(gemmaFinal&&gemmaFinal.length>=10&&!isInsufficientKnowledgeAnswer(gemmaFinal))answer=gemmaFinal;
    log("LOCAL_MODEL","Isaac + Gemma 4: resposta final formulada pelo motor de linguagem",{sessionId,model:String(process.env.ISAAC_LOCAL_MODEL_3||"gemma4:e4b"),role:"language-and-reasoning-engine",orchestrator:"Isaac Core"});
   }catch(e){
    logError(e,{route:"gemma-final-answer",sessionId});
