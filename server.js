@@ -1713,6 +1713,48 @@ async function handleChat(b, progress=()=>{}){
  return {answer,speechText:buildSpeechText(answer),provider:"Isaac Core",engine:"IA própria sem API de modelo",searched,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:analysis.intent,questionType:analysis.questionType,subject:analysis.subject,entities:analysis.entities,interpretedQuestion:analysis.resolvedQuestion,tool:null,learning:{examples:updated.examples.length,facts:Object.keys(updated.facts).length},searchQuery:r.searchQuery||"",queries:r.queries,sources:r.sources.slice(0,8).map(s=>({title:s.title,url:s.url})),analysis:r.analysis};
 }
 // =====================================================
+ // IA COMPANHEIRA DE VOZ DURANTE O PROCESSAMENTO DO ISAAC
+ // Usa uma chamada curta e separada ao Groq somente enquanto
+ // uma resposta principal do Isaac ainda está pendente.
+ // =====================================================
+async function voiceCompanion({question="",userReply="",history=[]}={}){
+ const key=String(process.env.GROQ_API_KEY||"").trim();
+ if(!key)return null;
+ const model=String(process.env.ISAAC_COMPANION_MODEL||process.env.GROQ_MODEL||"llama-3.1-8b-instant").trim();
+ const context=(Array.isArray(history)?history:[]).slice(-6).map(x=>String(x||"").trim()).filter(Boolean).join("\n");
+ const system="Você é uma IA companheira de conversa por voz. O usuário está esperando outra IA chamada Isaac terminar uma tarefa. Faça companhia de forma natural, leve e curta. Responda SOMENTE em português do Brasil. Nunca finja ser Isaac. Nunca diga que é humano. Não dê respostas longas. Não fale sobre configurações, APIs, código ou o processo interno. Se houver uma resposta do usuário, reaja a ela e faça uma pergunta simples para manter a conversa. Se ainda não houver resposta do usuário, faça um comentário ou pergunta curta relacionada ao assunto dele. Máximo de 2 frases.";
+ const user=[
+  "Assunto/pergunta original do usuário: "+String(question||"").slice(0,1200),
+  userReply?"Última fala do usuário para você: "+String(userReply).slice(0,1200):"Ainda não houve fala do usuário para você.",
+  context?"Conversa recente da companheira:\n"+context:""
+ ].filter(Boolean).join("\n\n");
+ try{
+  const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+   method:"POST",
+   headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+   signal:AbortSignal.timeout(5000),
+   body:JSON.stringify({
+    model,
+    temperature:0.75,
+    max_tokens:90,
+    messages:[{role:"system",content:system},{role:"user",content:user}]
+   })
+  });
+  if(!response.ok){
+   log("COMPANHEIRA","IA companheira indisponível",{status:response.status,model});
+   return null;
+  }
+  const data=await response.json();
+  const answer=String(data?.choices?.[0]?.message?.content||"").replace(/\s+/g," ").trim();
+  if(!answer)return null;
+  log("COMPANHEIRA","Fala da IA companheira gerada",{model,chars:answer.length});
+  return answer.slice(0,500);
+ }catch(e){
+  log("COMPANHEIRA","Falha na IA companheira",{model,error:String(e?.message||e).slice(0,300)});
+  return null;
+}
+
+// =====================================================
 // VOZ DO PRIMORIS: TTS
 // Voz identificada: Charlie (ID usado no PRIMORIS/EventLab)
 // Mantém a mesma configuração de voz usada pelo PRIMORIS,
@@ -1849,6 +1891,15 @@ http.createServer(async(req,res)=>{
    const valid=a.length===b.length&&timingSafeEqual(a,b);
    if(!valid)return json(res,401,{ok:false,error:"Chave administrativa inválida.",code:"invalid_admin_key"});
    return json(res,200,{ok:true,configured:true,key:SECURITY.apiKey,masked:SECURITY.apiKey.slice(0,4)+"••••••••"+SECURITY.apiKey.slice(-4),endpoint:"/api/isaac/chat",rateLimit:SECURITY.rateLimit,rateWindowMs:SECURITY.rateWindowMs});
+  }
+  if(u.pathname==="/api/companion"&&req.method==="POST"){
+   const body=await readBody(req);
+   const answer=await voiceCompanion({
+    question:String(body.question||""),
+    userReply:String(body.userReply||""),
+    history:Array.isArray(body.history)?body.history:[]
+   });
+   return json(res,200,{ok:true,answer:answer||""});
   }
   if(u.pathname==="/api/groq/status"&&req.method==="GET")return json(res,200,{ok:true,...groqStatus()});
   if(u.pathname==="/api/groq/test"&&req.method==="GET"){
