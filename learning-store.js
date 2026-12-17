@@ -62,6 +62,37 @@ export async function exportPersistenceData({limitConversations=10000,limitLearn
   out.conversations=Array.isArray(raw?.conversations)?raw.conversations.slice(-Math.max(1,Number(limitConversations)||10000)):[]; 
   out.learning=Array.isArray(raw?.learning)?raw.learning.slice(-Math.max(1,Number(limitLearning)||5000)):[];
  }catch{}
+ // O histórico principal do Isaac fica em isaac-conversations.json.
+ // O export anterior olhava apenas o learning-store e por isso podia gerar
+ // um backup com 0 conversas mesmo quando o histórico real existia.
+ try{
+  const raw=JSON.parse(await fs.readFile(CONVERSATION_FILE,"utf8"));
+  const nativeMessages=Array.isArray(raw?.messages)?raw.messages:[];
+  const nativeRows=nativeMessages.map(m=>({
+   session_id:String(m?.sessionId||"default"),
+   role:String(m?.role||"system"),
+   source:"isaac",
+   content:String(m?.content||""),
+   metadata:m?.meta&&typeof m.meta==="object"?m.meta:{},
+   created_at:String(m?.createdAt||"")
+  })).filter(x=>x.content);
+  out.conversations=mergeRows(out.conversations,nativeRows,["session_id","role","source","content","created_at"]).slice(-Math.max(1,Number(limitConversations)||10000));
+ }catch{}
+ // Os aprendizados principais também podem estar no memory.json. Incluí-los
+ // no backup evita perder regras/correções só porque o learning-store está vazio.
+ try{
+  const raw=JSON.parse(await fs.readFile(MEMORY_FILE,"utf8"));
+  const memoryRows=[];
+  for(const item of Array.isArray(raw?.examples)?raw.examples:[]){
+   const content=String(item?.output||item?.content||"").trim();
+   if(content)memoryRows.push({session_id:"memory",learning_type:"example",content,source:String(item?.source||"isaac"),confidence:Number(item?.score??item?.confidence)||0,metadata:{input:String(item?.input||"")},created_at:String(item?.createdAt||"")});
+  }
+  for(const item of Array.isArray(raw?.corrections)?raw.corrections:[]){
+   const content=String(item?.text||item?.content||item||"").trim();
+   if(content)memoryRows.push({session_id:"memory",learning_type:"correction",content,source:String(item?.source||"isaac"),confidence:Number(item?.confidence)||0,metadata:{},created_at:String(item?.createdAt||"")});
+  }
+  out.learning=mergeRows(out.learning,memoryRows,["session_id","learning_type","source","content","created_at"]).slice(-Math.max(1,Number(limitLearning)||5000));
+ }catch{}
  if(supabaseConfigured()){
   const [remoteConversations,remoteLearning]=await Promise.all([
    fetchSupabaseTable("isaac_conversations",limitConversations),
