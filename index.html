@@ -1117,6 +1117,7 @@
             }
             let voiceListening=false,voiceBusy=false,recognition=null,currentAudio=null,voiceAbortController=null,lastTouchTime=0,voiceRunId=0;
             let voiceConversationMode='isaac';
+            window.isaacVoiceConversationMode='isaac';
             let companionActive=false,companionTimer=null,companionKeepBusyTimer=null,companionQuestion='',companionHistory=[],companionRequestInFlight=false;
             function stopVoiceCompanion(){
                 companionActive=false;
@@ -1676,14 +1677,14 @@
  const cloudVoiceButton=document.getElementById('isaacVoiceCloudButton');
  function updateVoiceModeButtons(){
   if(isaacVoiceButton){
-   const on=voiceConversationMode==='isaac';
+   const on=window.isaacVoiceConversationMode==='isaac';
    isaacVoiceButton.textContent=on?'ISAAC 1':'ISAAC OFF';
    isaacVoiceButton.style.borderColor=on?'rgba(80,220,255,.7)':'rgba(120,140,150,.35)';
    isaacVoiceButton.style.background=on?'rgba(30,170,255,.16)':'rgba(80,90,100,.08)';
    isaacVoiceButton.style.color=on?'#dffbff':'#91a0a8';
   }
   if(cloudVoiceButton){
-   const on=voiceConversationMode==='cloudflare';
+   const on=window.isaacVoiceConversationMode==='cloudflare';
    cloudVoiceButton.textContent=on?'CLOUDFARE 1':'CLOUDFARE OFF';
    cloudVoiceButton.style.borderColor=on?'rgba(180,120,255,.7)':'rgba(120,140,150,.35)';
    cloudVoiceButton.style.background=on?'rgba(130,70,255,.16)':'rgba(80,90,100,.08)';
@@ -1692,6 +1693,7 @@
  }
  function startSelectedVoice(mode){
   voiceConversationMode=mode;
+  window.isaacVoiceConversationMode=mode;
   updateVoiceModeButtons();
   if(window.isaacStopVoice)window.isaacStopVoice();
   stopVoiceCompanion();
