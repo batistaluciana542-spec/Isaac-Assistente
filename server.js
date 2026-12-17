@@ -358,6 +358,13 @@ function looksLikeReviewLeak(text){
  return /(?:\b(?:groq|grok)\b|\b(?:revis[aã]o|avalia[cç][aã]o|autoriza[cç][aã]o|gate de permiss[aã]o)\b|\b(?:confian[cç]a|severity|assessment|hints|learning|facts)\s*:)/i.test(s);
 }
 
+function isRawResearchLeak(text){
+ const s=String(text||"").replace(/\\s+/g," ").trim();
+ if(!s)return true;
+ if(s.length>1800)return true;
+ return /(?:ir para o conteúdo|criar conta|iniciar sessão|ferramentas pessoais|doar|editar hiperligações|origem: wikipedia|wikip[eé]dia, a enciclop[eé]dia livre|ver artigo principal|nota:|\\[\\s*\\d+\\s*\\])/i.test(s)
+  || (/(?:fonte consultada|conte[uú]do:|\\[fonte\\s+\\d+\\])/i.test(s) && s.length>900);
+}
 function isNonAnswerResponse(text){
  const s=String(text||"").replace(/\\s+/g," ").trim().toLowerCase();
  if(!s)return true;
@@ -1829,8 +1836,26 @@ if(!answer)answer="Ainda não tenho conhecimento local suficiente para responder
     timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||9000,9000),
     think:false
    })||"").trim();
-   if(gemmaFinal&&gemmaFinal.length>=10&&!isInsufficientKnowledgeAnswer(gemmaFinal))answer=gemmaFinal;
-   log("LOCAL_MODEL","Isaac + Gemma 4: resposta final formulada pelo motor de linguagem",{sessionId,model:String(process.env.ISAAC_LOCAL_MODEL_3||"gemma4:e4b"),role:"language-and-reasoning-engine",orchestrator:"Isaac Core"});
+   if(gemmaFinal&&gemmaFinal.length>=10&&!isInsufficientKnowledgeAnswer(gemmaFinal)&&!isRawResearchLeak(gemmaFinal))answer=gemmaFinal;
+   if(isRawResearchLeak(answer)&&localModelConfigured()){
+    try{
+     const cleanResearch=String(await askLocalModel({
+      messages:[
+       {role:"system",content:"Você é a etapa final do cérebro do Isaac. Transforme a pesquisa em uma resposta ORIGINAL, curta e direta em português do Brasil. NUNCA copie ou reproduza texto de páginas da web. NUNCA devolva menus, navegação, trechos de Wikipédia, cabeçalhos, URLs, marcações [FONTE], 'Conteúdo:' ou texto bruto de uma fonte. Extraia somente os fatos necessários das evidências e responda à pergunta. Se a pergunta pedir opinião como 'melhor', deixe claro quando não houver um único vencedor objetivo e use critérios relevantes. Não mencione o processo interno."},
+       {role:"user",content:"PERGUNTA ORIGINAL:\n"+String(rawQuestion||"").slice(0,4000)+"\n\nEVIDÊNCIAS DISPONÍVEIS:\n"+String((r.sources||[]).slice(0,4).map(s=>String(s.title||"")+"\\n"+String(s.content||s.snippet||"").replace(/\\s+/g," ").slice(0,1800)).join("\\n\\n")).slice(0,6500)}
+      ],
+      temperature:0.15,maxTokens:350,
+      timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||9000,9000),
+      think:false
+     })||"").trim();
+     if(cleanResearch&&cleanResearch.length>=20&&!isInsufficientKnowledgeAnswer(cleanResearch)&&!isRawResearchLeak(cleanResearch))answer=cleanResearch;
+     else if(isRawResearchLeak(answer))answer="Encontrei informações sobre isso, mas não consegui montar uma resposta confiável agora.";
+    }catch(e){
+     log("LOCAL_MODEL","Resposta bruta de pesquisa detectada; tentativa de síntese final falhou",{sessionId,error:String(e?.message||e).slice(0,300)});
+     if(isRawResearchLeak(answer))answer="Encontrei informações sobre isso, mas não consegui montar uma resposta confiável agora.";
+    }
+   }
+   log("LOCAL_MODEL","Isaac + Gemma 4: resposta final formulada pelo motor de linguagem",{sessionId,model:String(process.env.ISAAC_LOCAL_MODEL_3||"gemma4:e4b"),role:"language-and-reasoning-engine",orchestrator:"Isaac Core",researchLeakBlocked:isRawResearchLeak(gemmaFinal||"")});
   }catch(e){
    logError(e,{route:"gemma-final-answer",sessionId});
   }
