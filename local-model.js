@@ -57,7 +57,12 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
         }
         const data=await response.json();
         const generated=cleanReasoningOutput(data?.response ?? data?.message?.content ?? data?.output_text);
-        if(generated)return generated;
+        if(generated){
+          try{
+            console.log("[LOCAL_MODEL] RESPOSTA DO MODELO LOCAL",{model:modelName(),endpoint:req.endpoint,reasoning:reasoningEnabled(),timeoutMs:maxWait});
+          }catch{}
+          return generated;
+        }
         lastError="HTTP "+response.status+" sem texto final";
       }catch(e){
         lastError=e?.name==="AbortError"?"timeout":String(e?.message||e).slice(0,300);
