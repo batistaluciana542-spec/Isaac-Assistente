@@ -1116,7 +1116,7 @@
                 shockwaves.push({ progress: 0 });
             }
             let voiceListening=false,voiceBusy=false,recognition=null,currentAudio=null,voiceAbortController=null,lastTouchTime=0,voiceRunId=0;
-            let companionActive=false,companionTimer=null,companionKeepBusyTimer=null,companionQuestion='',companionHistory=[];
+            let companionActive=false,companionTimer=null,companionKeepBusyTimer=null,companionQuestion='',companionHistory=[],companionRequestInFlight=false;
             function stopVoiceCompanion(){
                 companionActive=false;
                 if(companionTimer){clearTimeout(companionTimer);companionTimer=null}
@@ -1126,6 +1126,8 @@
                 if(window.isaacMonitorAdd)window.isaacMonitorAdd('COMPANHEIRA','IA companheira de voz encerrada.');
             }
             async function requestVoiceCompanion(userReply=''){
+  if(companionRequestInFlight)return;
+  companionRequestInFlight=true;
                 if(!companionActive||!companionQuestion)return;
                 try{
                     const response=await fetch('/api/companion',{
