@@ -1760,6 +1760,8 @@ async function voiceCompanion({question="",userReply="",history=[]}={}){
   log("COMPANHEIRA","Falha na IA companheira Cloudflare",{provider:"Cloudflare AI",model,error:String(e?.message||e).slice(0,300)});
   return null;
 }
+}
+
 // =====================================================
 // VOZ DO PRIMORIS: TTS
 // Voz identificada: Charlie (ID usado no PRIMORIS/EventLab)
