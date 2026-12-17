@@ -571,7 +571,7 @@ async function searchWeb(query){
      if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
     }
     return out;
-   },{retries:2,timeout:6000,baseDelay:400});
+   },{retries:0,timeout:2500,baseDelay:0});
   }catch{return [];}
  }));
  return settled.flatMap(x=>x.status==="fulfilled"?x.value:[]).slice(0,30);
@@ -588,7 +588,7 @@ async function fetchPages(results){
     const content=clean(await r.text()).slice(0,10000);
     if(content.length<160)return null;
     return {...item,content};
-   },{retries:1,timeout:5000,baseDelay:350});
+   },{retries:0,timeout:3500,baseDelay:0});
   }catch{return null;}
  }));
  return settled.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
@@ -754,11 +754,9 @@ async function research(question){
  }).filter(Boolean));
 
  const quality=context.researchQuality||{};
- const needsSecondPass=
-  !usable.length ||
-  usable.length<4 ||
-  Number(context.analysis?.strongSources||0)<2 ||
-  sourceDomains.size<3;
+ // Só repete a pesquisa quando a primeira rodada não encontrou nenhum resultado.
+ // Repetir por baixa diversidade/quantidade fazia o Render gratuito esperar duas rodadas.
+ const needsSecondPass=!usable.length&&!ranked.length;
 
  let secondPass={used:false,queries:[],resultsFound:0,pagesRead:0,reason:"not_needed"};
 
