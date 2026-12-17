@@ -1,12 +1,15 @@
 const DEFAULT_BASE="http://127.0.0.1:11434";
 function baseUrl(){
-  return String(process.env.ISAAC_LOCAL_MODEL_URL||process.env.OLLAMA_HOST||DEFAULT_BASE).trim().replace(/\/$/,"");
+  return String(process.env.ISAAC_LOCAL_MODEL_URL||process.env.ISAAC_LOCAL_MODEL_URL_4||process.env.OLLAMA_HOST||DEFAULT_BASE).trim().replace(/\/$/,"");
 }
 function modelName(){
-  return String(process.env.ISAAC_LOCAL_MODEL||"qwen3:8b").trim();
+  return String(process.env.ISAAC_LOCAL_MODEL||process.env.ISAAC_LOCAL_MODEL_3||"gemma4:e4b").trim();
 }
 function reasoningEnabled(){
-  return String(process.env.ISAAC_REASONING_MODE||"true").toLowerCase() !== "false";
+  return String(process.env.ISAAC_REASONING_MODE||process.env.ISAAC_REASONING_MODE_5||"true").toLowerCase() !== "false";
+}
+function isGemma4(){
+  return /^gemma4(?::|$)/i.test(modelName());
 }
 function cleanReasoningOutput(text){
   const raw=String(text||"").trim();
@@ -15,8 +18,8 @@ function cleanReasoningOutput(text){
   return withoutThink.replace(/^<think>[\s\S]*?<\/think>/i,"").trim();
 }
 export function localModelConfigured(){
-  return String(process.env.ISAAC_LOCAL_MODEL_ENABLED||"").toLowerCase()==="true" ||
-    !!process.env.ISAAC_LOCAL_MODEL_URL ||
+  return String(process.env.ISAAC_LOCAL_MODEL_ENABLED||process.env.ISAAC_LOCAL_MODEL_ENABLED_2||"").toLowerCase()==="true" ||
+    !!(process.env.ISAAC_LOCAL_MODEL_URL||process.env.ISAAC_LOCAL_MODEL_URL_4) ||
     !!process.env.OLLAMA_HOST;
 }
 export async function askLocalModel({messages,temperature=0.45,maxTokens=700,timeoutMs=45000,think}={}){
@@ -35,7 +38,7 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
     requests.push({endpoint:"/api/generate",body:{model:modelName(),prompt,stream:false,think:false,options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}}});
     requests.push({endpoint:"/api/chat",body:{model:modelName(),messages:list,stream:false,think:false,options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}}});
   }else{
-    requests.push({endpoint:"/api/chat",body:{model:modelName(),messages:[...(reasoningEnabled()?[{role:"system",content:"Use reasoning internally before answering. Do not expose chain-of-thought, hidden analysis or <think> blocks. Return only the final answer in Portuguese do Brasil."}]:[]),...list],stream:false,...(typeof think==="boolean"?{think}:{}),options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}}});
+    requests.push({endpoint:"/api/chat",body:{model:modelName(),messages:[...(reasoningEnabled()?[{role:"system",content:(isGemma4()?"<|think|>":"")+"Use reasoning internally before answering. Do not expose chain-of-thought, hidden analysis or <think> blocks. Return only the final answer in Portuguese do Brasil."}]:[]),...list],stream:false,...(typeof think==="boolean"?{think}:{}),options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}}});
   }
   let lastStatus=0;
   let lastError="";
@@ -67,10 +70,29 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
   }
   try{
     const logger=globalThis?.console;
-    logger?.warn?.("[LOCAL_MODEL] Qwen indisponível", {model:modelName(),baseUrl:baseUrl(),status:lastStatus,error:lastError});
+    logger?.warn?.("[LOCAL_MODEL] Modelo local indisponível", {model:modelName(),baseUrl:baseUrl(),status:lastStatus,error:lastError});
   }catch{}
   return null;
 }
 export function localModelInfo(){
   return {configured:localModelConfigured(),baseUrl:baseUrl(),model:modelName()};
+}
+
+export async function localModelStatus({timeoutMs=5000}={}) {
+  const configured=localModelConfigured();
+  const info=localModelInfo();
+  if(!configured)return {configured:false,reachable:false,model:info.model,baseUrl:info.baseUrl,installed:false,error:"Modelo local não configurado."};
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),Math.max(1000,Number(timeoutMs)||5000));
+  try{
+    const response=await fetch(baseUrl()+"/api/tags",{method:"GET",signal:controller.signal});
+    if(!response.ok)return {configured:true,reachable:true,model:info.model,baseUrl:info.baseUrl,installed:false,status:response.status,error:"Ollama respondeu HTTP "+response.status+"."};
+    const data=await response.json();
+    const models=Array.isArray(data?.models)?data.models:[];
+    const target=String(info.model||"").trim();
+    const installed=models.some(item=>String(item?.name||item?.model||"").trim()===target);
+    return {configured:true,reachable:true,model:target,baseUrl:info.baseUrl,installed,status:response.status,availableModels:models.map(item=>String(item?.name||item?.model||"").trim()).filter(Boolean).slice(0,50)};
+  }catch(e){
+    return {configured:true,reachable:false,model:info.model,baseUrl:info.baseUrl,installed:false,error:e?.name==="AbortError"?"timeout":String(e?.message||e).slice(0,300)};
+  }finally{clearTimeout(timer);}
 }

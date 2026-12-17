@@ -18,7 +18,7 @@ import { log, getLogs, clearLogs, attachRequestLogging, logError } from "./logge
 import { runAutonomousAgent, getAgentTelemetry, clearAgentTelemetry } from "./agent-autonomy.js";
 import { startProactiveMonitor } from "./proactive-monitor.js";
 import { recordInteraction, listActiveLearning, approveActiveLearning } from "./active-learning.js";
-import { askLocalModel, localModelConfigured, localModelInfo } from "./local-model.js";
+import { askLocalModel, localModelConfigured, localModelInfo, localModelStatus } from "./local-model.js";
 import { askGrokForIsaac, reviewGrokAnswer, reviewIsaacSecondAnswer, grokFinalCorrection, grokConfigured, grokInfo, testGrokConnection } from "./grok-client.js";
 import { validateLearning as validateLearningCore, validateFact as validateFactCore, scoreAnswer } from "./confidence.js";
 import { persistConversation, persistLearning, persistenceInfo, exportPersistenceData } from "./learning-store.js";
@@ -1822,6 +1822,7 @@ http.createServer(async(req,res)=>{
  try{
   const u=new URL(req.url,"http://localhost");
   if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],localModel:localModelInfo(),grok:groqStatus(),persistence:persistenceInfo(),webResearch:true,localLearning:true,logging:true});
+  if(u.pathname==="/api/local-model/status"&&req.method==="GET")return json(res,200,{ok:true,...await localModelStatus()});
   if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/health"){
    if(!protectApi(req,res))return;
   }
