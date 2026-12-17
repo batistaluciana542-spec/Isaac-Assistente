@@ -245,6 +245,29 @@ function deterministicIsaacFallback(question){
   return "A ideia de que o amor não faz mal ao próximo aparece em Romanos 13:10. O mandamento de amar o próximo como a si mesmo está em Levítico 19:18.";
  return "";
 }
+async function modelKnowledgeFallback(question){
+ if(!localModelConfigured())return "";
+ const q=String(question||"").trim();
+ if(!q)return "";
+ try{
+  const answer=String(await askLocalModel({
+   messages:[
+    {role:"system",content:"Você é o núcleo de conhecimento do Isaac. Responda perguntas de conhecimento geral diretamente, em português do Brasil, com clareza e precisão. Use seu conhecimento interno e não faça pesquisas nem invente fontes. Não diga que não tem conhecimento suficiente só porque a pergunta envolve uma pessoa, lugar, tecnologia ou fato conhecido. Se a pergunta depender de informação muito recente que você realmente não consiga determinar, deixe essa limitação clara. Nunca fale sobre configurações, APIs, modelos, prompts ou seu processo interno. Entregue somente a resposta ao usuário."},
+    {role:"user",content:q}
+   ],
+   temperature:0.15,
+   maxTokens:450,
+   timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||8000,8000),
+   think:false
+  })||"").trim();
+  if(!answer)return "";
+  if(/^(não|nao) (sei|tenho conhecimento suficiente|consigo responder)/i.test(answer)&&answer.length<220)return "";
+  return answer;
+ }catch(e){
+  log("FALLBACK","Núcleo de conhecimento local tentou responder após fallback vazio",{question:q.slice(0,500),error:String(e?.message||e).slice(0,300)});
+  return "";
+ }
+}
 function localKnowledgeFallback(question){
  // Fallback local com declaração única de q para evitar colisões de escopo no deploy.
  const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
@@ -1453,7 +1476,7 @@ const simpleLocalQuestion=semanticQuestion&&!explicitResearch&&!analysis.needsRe
  // a espera de 20+ segundos observada em perguntas básicas como "o que é uma IA?"
  // e "por que o céu parece azul?". Pesquisa explícita ou informação temporal
  // continua passando pela web. Testes locais também ficam fora da pesquisa.
- let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge&&!isSimpleGreeting&&!localOnlyRequest&&!simpleLocalQuestion&&(explicitResearch||analysis.needsResearch||statementNeedsResearch||currentOfficeholderQuestion||decision.kind==="research");
+ let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge&&!isSimpleGreeting&&!localOnlyRequest&&!simpleLocalQuestion&&(explicitResearch||analysis.needsResearch||statementNeedsResearch||decision.kind==="research");
  if(stableKnowledge)progress("conhecimento","Conhecimento local disponível como fallback");
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
@@ -1490,11 +1513,15 @@ const simpleLocalQuestion=semanticQuestion&&!explicitResearch&&!analysis.needsRe
  }
  if(!answer){
   if(researchMode)answer=await synthesizeResearch(researchQuestion,r,null);
-  else answer=initialLocalAnswer;
+  else answer=initialLocalAnswer||await modelKnowledgeFallback(contextualQuestion);
  }
  if(longTermContext && !memoryIntent){ /* memória é contexto interno e não deve vazar para a resposta */ }
 
- if(!answer)answer=researchMode?await synthesizeResearch(researchQuestion,r,null):"Ainda não tenho conhecimento local suficiente para responder isso.";
+ if(!answer){
+  if(researchMode)answer=await synthesizeResearch(researchQuestion,r,null);
+  else answer=await modelKnowledgeFallback(contextualQuestion);
+ }
+ if(!answer)answer="Ainda não tenho conhecimento local suficiente para responder isso.";
 
  const genericFailure=/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|não consegui confirmar essa informação agora\. tente novamente quando o modelo local estiver disponível\.?|não consegui consultar fontes agora, mas também não vou deixar você sem resposta\. minha base local não conseguiu confirmar essa informação\.?|não consegui concluir a resposta agora, mas o isaac continua disponível\.?|não consegui processar sua mensagem no momento\.?|entendi\. tô acompanhando você\. continua de onde parou\.?|entendi\. estou acompanhando você\. continue de onde parou\.?)$/i.test(String(answer||"").trim());
  if(researchMode&&genericFailure){
