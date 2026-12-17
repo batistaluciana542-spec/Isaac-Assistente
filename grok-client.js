@@ -318,20 +318,37 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
    // o conteúdo lógico do gate está correto. Normalizamos os dois formatos para
    // que o Isaac não perca o ensinamento e tente regenerar com guidance vazio.
    const teaching=parsed?.teaching&&typeof parsed.teaching==="object"?parsed.teaching:{};
+   // Alguns retornos do GPT-OSS vêm no formato {feedback:{errors,guidance}}
+   // em vez de colocar errors/hints diretamente no objeto raiz. Normalize ambos
+   // para que a reprovação do Groq realmente ensine o Isaac a corrigir a resposta.
+   const feedback=parsed?.feedback&&typeof parsed.feedback==="object"?parsed.feedback:{};
+   const feedbackErrors=Array.isArray(feedback.errors)?feedback.errors.map(x=>{
+    if(x&&typeof x==="object")return String(x.description||x.message||x.type||"").trim();
+    return String(x||"").trim();
+   }).filter(Boolean):[];
+   const feedbackGuidance=Array.isArray(feedback.guidance)?feedback.guidance.map(x=>String(x||"").trim()).filter(Boolean):[];
    const normalized={
     ...parsed,
     correct:typeof parsed.correct==="boolean"?parsed.correct:Boolean(parsed?.approved===true),
-    assessment:String(parsed.assessment||teaching.explanation||"").trim(),
-    errors:Array.isArray(parsed.errors)?parsed.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[],
+    assessment:String(parsed.assessment||feedback.assessment||feedback.explanation||teaching.explanation||"").trim(),
+    errors:Array.isArray(parsed.errors)?parsed.errors.map(x=>{
+     if(x&&typeof x==="object")return String(x.description||x.message||x.type||"").trim();
+     return String(x||"").trim();
+    }).filter(Boolean).slice(0,8):feedbackErrors.slice(0,8),
     hints:Array.isArray(parsed.hints)?parsed.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):(
-     Array.isArray(teaching.hints)?teaching.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):(
-      Array.isArray(teaching.guidance)?teaching.guidance.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[]
+     feedbackGuidance.slice(0,8).length?feedbackGuidance.slice(0,8):(
+      Array.isArray(teaching.hints)?teaching.hints.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):(
+       Array.isArray(teaching.guidance)?teaching.guidance.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8):[]
+      )
      )
     ),
-    needs_clarification:typeof parsed.needs_clarification==="boolean"?parsed.needs_clarification:Boolean(teaching.needs_clarification===true),
-    clarification_question:String(parsed.clarification_question||teaching.clarification_question||"").trim()
+    needs_clarification:typeof parsed.needs_clarification==="boolean"?parsed.needs_clarification:Boolean(feedback.needs_clarification===true||teaching.needs_clarification===true),
+    clarification_question:String(parsed.clarification_question||feedback.clarification_question||teaching.clarification_question||"").trim()
    };
-   if(!normalized.errors.length&&Array.isArray(teaching.errors))normalized.errors=teaching.errors.map(x=>String(x||"").trim()).filter(Boolean).slice(0,8);
+   if(!normalized.errors.length&&Array.isArray(teaching.errors))normalized.errors=teaching.errors.map(x=>{
+    if(x&&typeof x==="object")return String(x.description||x.message||x.type||"").trim();
+    return String(x||"").trim();
+   }).filter(Boolean).slice(0,8);
    if(Array.isArray(teaching.learning_points)&&teaching.learning_points.length){
     const learningHints=teaching.learning_points.map(x=>String(x||"").trim()).filter(Boolean).slice(0,5);
     if(learningHints.length) normalized.hints=[...normalized.hints,...learningHints].slice(0,8);
