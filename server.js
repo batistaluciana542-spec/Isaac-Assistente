@@ -1434,7 +1434,8 @@ async function handleChat(b, progress=()=>{}){
  const deterministicResearch=explicitResearch||analysis.needsResearch||parsedKind==="PESQUISAR_WEB"||statementNeedsResearch||knowledgeQuestion;
  // Perguntas simples e atemporais devem ser respondidas pelo conhecimento local/Gemma 4.
  // Só pesquisa se houver pedido explícito, necessidade real detectada, problema concreto ou decisão de pesquisa.
- const simpleLocalQuestion=semanticQuestion&&!explicitResearch&&!analysis.needsResearch&&!statementNeedsResearch&&decision.kind!=="research"&&!/\b(atual|atualmente|hoje|agora|recente|recentemente|not[ií]cia|not[ií]cias|últim[oa]|últimos|últimas)\b/i.test(q);
+ const currentOfficeholderQuestion=/\b(quem|qual|nome|nome completo)\b[\\s\\S]*\\b(presidente|primeiro[- ]ministro|primeira[- ]ministra|governador|governadora|prefeito|prefeita|vice[- ]presidente|ministro|ministra)\\b/i.test(q)||/\\b(presidente|primeiro[- ]ministro|primeira[- ]ministra|governador|governadora|prefeito|prefeita|vice[- ]presidente|ministro|ministra)\\b[\\s\\S]*\\b(quem|qual|nome|nome completo)\\b/i.test(q);
+const simpleLocalQuestion=semanticQuestion&&!explicitResearch&&!analysis.needsResearch&&!statementNeedsResearch&&decision.kind!=="research"&&!currentOfficeholderQuestion&&!/\\b(atual|atualmente|hoje|agora|recente|recentemente|not[ií]cia|not[ií]cias|últim[oa]|últimos|últimas)\\b/i.test(q);
  const forcedNonConversation=deterministicAction||commandMappedAction||semanticQuestion||deterministicResearch||decision.kind==="research"||decision.kind==="math"||decision.kind==="memory"||decision.kind==="learning";
  const isConversationIntent=!forcedNonConversation&&(parsedKind==="CONVERSA"||decision.kind==="conversation"||decision.kind==="greeting");
  // Frases declarativas comuns continuam sendo conversa. Já afirmações que descrevem
@@ -1452,7 +1453,7 @@ async function handleChat(b, progress=()=>{}){
  // a espera de 20+ segundos observada em perguntas básicas como "o que é uma IA?"
  // e "por que o céu parece azul?". Pesquisa explícita ou informação temporal
  // continua passando pela web. Testes locais também ficam fora da pesquisa.
- let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge&&!isSimpleGreeting&&!localOnlyRequest&&!simpleLocalQuestion&&(explicitResearch||analysis.needsResearch||statementNeedsResearch||decision.kind==="research");
+ let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge&&!isSimpleGreeting&&!localOnlyRequest&&!simpleLocalQuestion&&(explicitResearch||analysis.needsResearch||statementNeedsResearch||currentOfficeholderQuestion||decision.kind==="research");
  if(stableKnowledge)progress("conhecimento","Conhecimento local disponível como fallback");
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
