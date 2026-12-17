@@ -1266,17 +1266,29 @@
                             history:companionHistory.slice(-6)
                         })
                     });
-                    if(!response.ok)return;
+                    if(!response.ok){
+                        let detail='';
+                        try{
+                            const errData=await response.json();
+                            detail=String(errData?.error||errData?.message||'HTTP '+response.status);
+                        }catch(_){detail='HTTP '+response.status}
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CLOUDFARE','Cloudflare não respondeu: '+detail);
+                        return;
+                    }
                     const data=await response.json();
                     const text=cleanVoiceText(data?.answer||'');
-                    if(!text||!companionActive)return;
+                    if(!text){
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CLOUDFARE','Cloudflare retornou resposta vazia.');
+                        return;
+                    }
+                    if(!companionActive)return;
                     companionHistory.push(text);
                     if(companionHistory.length>6)companionHistory=companionHistory.slice(-6);
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('CLOUDFARE','CLOUDFARE 1 RESPONDEU: '+text);
                     appendVoiceChatMessage('assistant',text);
                     speakVoice(text);
-                    if(companionKeepBusyTimer)clearInterval(companionKeepBusyTimer);
-                    companionKeepBusyTimer=setInterval(()=>{if(companionActive)voiceBusy=true;},250);
+                    // A resposta da Cloudflare não deve travar o próximo ciclo de voz.
+                    // voiceBusy é controlado pelo ciclo atual de reconhecimento/processamento.
                 }catch(err){
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO CLOUDFARE','Cloudflare não respondeu: '+(err?.message||'falha na comunicação'));
                 }finally{
