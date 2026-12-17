@@ -1423,7 +1423,7 @@ async function handleChat(b, progress=()=>{}){
  // a espera de 20+ segundos observada em perguntas básicas como "o que é uma IA?"
  // e "por que o céu parece azul?". Pesquisa explícita ou informação temporal
  // continua passando pela web.
- let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge;
+ let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge&&!isSimpleGreeting;
  if(stableKnowledge)progress("conhecimento","Conhecimento local disponível como fallback");
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
