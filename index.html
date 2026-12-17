@@ -359,6 +359,285 @@
 #isaacProactiveToast.open{opacity:1;transform:translateX(-50%) translateY(0)}
 #isaacProactiveToast .ptitle{font-weight:700;letter-spacing:.5px;margin-bottom:5px}
 #isaacProactiveToast .pmsg{line-height:1.4;color:#cfefff}
+</style><style id="isaacModernUi">
+/* UI NOVA DO CHAT E DO MONITOR. A tela inicial/canvas do olho permanece intocada. */
+#isaacMonitorPanel,#isaacWritingModePanel{
+ background:
+  radial-gradient(900px 420px at 50% -15%,rgba(46,211,255,.14),transparent 60%),
+  radial-gradient(700px 500px at 100% 100%,rgba(104,71,255,.10),transparent 58%),
+  #05080e;
+ color:#e9f7fb;
+ font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+}
+#isaacMonitorHead,#isaacWritingHead{
+ min-height:68px;
+ padding:14px 16px;
+ background:rgba(7,12,20,.88);
+ border-bottom:1px solid rgba(145,220,255,.12);
+ box-shadow:0 8px 35px rgba(0,0,0,.28);
+ backdrop-filter:blur(22px);
+}
+#isaacMonitorTitle,#isaacWritingModeTitle{
+ font-size:12px;
+ font-weight:800;
+ letter-spacing:2px;
+ color:#eafcff;
+ text-shadow:0 0 18px rgba(65,213,255,.25);
+}
+#isaacMonitorTitle:before,#isaacWritingModeTitle:before{
+ content:"";
+ display:inline-block;
+ width:9px;height:9px;
+ margin-right:9px;
+ border-radius:50%;
+ background:#62e7ff;
+ box-shadow:0 0 8px #62e7ff,0 0 20px rgba(98,231,255,.45);
+ vertical-align:1px;
+}
+#isaacMonitorHead>div:last-child{
+ display:flex;
+ align-items:center;
+ gap:6px;
+ flex-wrap:wrap;
+ justify-content:flex-end;
+}
+#isaacMonitorHead button,#isaacWritingModeClose{
+ border:1px solid rgba(142,210,235,.18)!important;
+ background:rgba(255,255,255,.045)!important;
+ color:#ccebf2!important;
+ border-radius:11px!important;
+ padding:8px 10px!important;
+ font:700 9px/1 system-ui,sans-serif!important;
+ letter-spacing:.7px!important;
+ box-shadow:inset 0 1px rgba(255,255,255,.04);
+ transition:.18s ease;
+}
+#isaacMonitorHead button:hover,#isaacWritingModeClose:hover{
+ border-color:rgba(91,220,255,.42)!important;
+ background:rgba(55,190,255,.10)!important;
+}
+#isaacMonitorHead button:active,#isaacWritingModeClose:active{transform:scale(.95)}
+#isaacMonitorSummary{
+ margin:12px 14px 4px;
+ padding:12px 14px;
+ border:1px solid rgba(130,200,220,.09);
+ border-radius:14px;
+ background:rgba(255,255,255,.025);
+ color:#78929d;
+ font-size:10px;
+ line-height:1.5;
+}
+#isaacMonitorFilters{
+ position:sticky;
+ top:68px;
+ z-index:4;
+ display:flex;
+ gap:7px;
+ flex-wrap:wrap;
+ padding:11px 14px;
+ background:rgba(5,9,15,.88);
+ border-bottom:1px solid rgba(130,200,220,.08);
+ backdrop-filter:blur(18px);
+}
+#isaacMonitorFilters button{
+ border:1px solid rgba(130,190,210,.15);
+ border-radius:999px;
+ padding:7px 11px;
+ background:rgba(255,255,255,.035);
+ color:#718995;
+ font:800 9px/1 system-ui,sans-serif;
+ letter-spacing:.7px;
+ transition:.18s ease;
+}
+#isaacMonitorFilters button.active{
+ color:#e7fbff;
+ border-color:rgba(91,220,255,.48);
+ background:linear-gradient(135deg,rgba(50,194,255,.17),rgba(111,78,255,.13));
+ box-shadow:0 0 16px rgba(48,194,255,.08);
+}
+#isaacMonitorSection{
+ padding:13px 15px 5px;
+ color:#5e7b86;
+ font:800 9px/1 system-ui,sans-serif;
+ letter-spacing:1.4px;
+ text-transform:uppercase;
+}
+#isaacMonitorLog{padding:4px 11px 38px}
+.isaac-log{
+ position:relative;
+ margin:7px 3px;
+ padding:12px 13px;
+ border:1px solid rgba(130,190,210,.09);
+ border-radius:15px;
+ background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(65,100,140,.018));
+ box-shadow:0 8px 24px rgba(0,0,0,.16);
+ overflow:hidden;
+}
+.isaac-log:before{
+ content:"";
+ position:absolute;
+ left:0;top:0;bottom:0;width:2px;
+ background:linear-gradient(#53ddff,#7868ff);
+ opacity:.55;
+}
+.isaac-log .time{color:#58727d;font-size:9px}
+.isaac-log .tag{
+ margin-left:5px;
+ padding:4px 7px;
+ border:1px solid rgba(100,215,240,.12);
+ border-radius:999px;
+ background:rgba(60,190,220,.07);
+ color:#8ed9e8;
+ font-size:8px;
+ font-weight:800;
+ letter-spacing:.7px;
+}
+.isaac-log .body{
+ margin-top:8px;
+ color:#c9d9df;
+ font-size:11px;
+ line-height:1.58;
+ white-space:pre-wrap;
+ word-break:break-word;
+}
+.isaac-source{
+ margin-top:8px;
+ padding:7px 9px;
+ border:1px solid rgba(95,205,230,.09);
+ border-radius:9px;
+ background:rgba(45,170,215,.045);
+ color:#81cfe1!important;
+ font-size:9px;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ white-space:nowrap;
+}
+/* CHAT */
+#isaacWritingModePanel{
+ background:
+  radial-gradient(800px 400px at 50% -10%,rgba(45,202,255,.13),transparent 60%),
+  linear-gradient(180deg,#050910 0%,#070b12 52%,#04070c 100%);
+}
+#isaacWritingHead{
+ flex:0 0 auto;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ padding:13px 15px;
+}
+#isaacWritingModeTitle{
+ font-size:12px;
+ letter-spacing:1.5px;
+}
+#isaacWritingModeTitle:after{
+ content:"  ONLINE";
+ color:#67e7a9;
+ font-size:8px;
+ letter-spacing:1px;
+ vertical-align:2px;
+}
+#isaacWritingConversation{
+ flex:1;
+ padding:22px 13px 125px;
+ gap:18px;
+ scrollbar-width:thin;
+ scrollbar-color:rgba(75,205,240,.25) transparent;
+}
+#isaacWritingConversation:before{
+ content:"";
+ width:100%;
+ height:1px;
+ flex:0 0 auto;
+ background:linear-gradient(90deg,transparent,rgba(80,210,255,.10),transparent);
+}
+.isaac-writing-msg{
+ position:relative;
+ max-width:min(88%,720px);
+ padding:13px 15px;
+ border-radius:18px;
+ font-size:14px;
+ line-height:1.58;
+ letter-spacing:.05px;
+ box-shadow:0 10px 30px rgba(0,0,0,.16);
+ animation:isaacModernMessage .22s ease both;
+}
+.isaac-writing-user{
+ align-self:flex-end;
+ margin-left:12%;
+ background:linear-gradient(135deg,rgba(35,177,255,.20),rgba(90,76,255,.16));
+ border:1px solid rgba(82,211,255,.22);
+ border-bottom-right-radius:5px;
+ color:#effcff;
+}
+.isaac-writing-isaac{
+ align-self:flex-start;
+ margin-right:12%;
+ background:rgba(255,255,255,.045);
+ border:1px solid rgba(155,220,240,.12);
+ border-bottom-left-radius:5px;
+ color:#dcebf0;
+}
+.isaac-writing-user:before,.isaac-writing-isaac:before{display:none}
+.isaac-writing-isaac:after,.isaac-writing-user:after{display:none}
+.isaac-writing-status{
+ align-self:center;
+ padding:5px 10px;
+ border:1px solid rgba(125,200,220,.08);
+ border-radius:999px;
+ background:rgba(255,255,255,.025);
+ color:#607d88;
+ font-size:8px;
+ letter-spacing:1.3px;
+ text-transform:uppercase;
+}
+#isaacWritingComposerBar{
+ position:absolute;
+ left:0;right:0;bottom:0;
+ padding:11px 12px calc(11px + env(safe-area-inset-bottom));
+ display:flex;
+ gap:8px;
+ background:linear-gradient(180deg,transparent 0%,rgba(4,7,12,.82) 25%,rgba(4,7,12,.98) 58%);
+ backdrop-filter:blur(20px);
+ border-top:1px solid rgba(130,200,220,.08);
+}
+#isaacWritingComposer{
+ height:50px;
+ border:1px solid rgba(110,210,240,.20);
+ border-radius:18px;
+ background:rgba(11,18,29,.92);
+ color:#edfbff;
+ box-shadow:inset 0 1px rgba(255,255,255,.035),0 8px 26px rgba(0,0,0,.22);
+}
+#isaacWritingComposer::placeholder{color:#607b86}
+#isaacWritingComposer:focus{
+ border-color:rgba(79,211,255,.55);
+ box-shadow:0 0 0 3px rgba(60,200,255,.06),0 8px 30px rgba(0,0,0,.28);
+}
+#isaacWritingSend{
+ width:50px;height:50px;
+ flex:0 0 50px;
+ border:1px solid rgba(100,215,245,.27);
+ border-radius:18px;
+ background:linear-gradient(135deg,rgba(38,190,255,.25),rgba(108,75,255,.24));
+ color:#e3fbff;
+ box-shadow:0 0 22px rgba(45,190,255,.10);
+}
+#isaacWritingSend:not(:disabled):active{transform:scale(.93)}
+#isaacWritingSend:disabled{opacity:.4}
+@keyframes isaacModernMessage{
+ from{opacity:0;transform:translateY(7px) scale(.99)}
+ to{opacity:1;transform:none}
+}
+@media(max-width:520px){
+ #isaacMonitorHead,#isaacWritingHead{min-height:62px;padding:11px 12px}
+ #isaacMonitorHead>div:last-child{gap:4px}
+ #isaacMonitorHead button{padding:7px 8px!important;font-size:8px!important}
+ #isaacMonitorSummary{margin:9px 10px 3px}
+ #isaacMonitorFilters{top:62px;padding:9px 10px}
+ #isaacMonitorLog{padding-left:8px;padding-right:8px}
+ #isaacWritingConversation{padding-left:9px;padding-right:9px}
+ .isaac-writing-msg{max-width:90%;font-size:14px;padding:12px 13px}
+}
 </style></head>
 <body><button id="isaacHiddenMonitorButton" aria-label="Abrir monitor">LOGS</button>
 <div id="isaacMonitorPanel">
