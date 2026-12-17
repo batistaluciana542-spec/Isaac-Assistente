@@ -144,6 +144,13 @@ function titleAfter(text,patterns){
   return "";
 }
 
+function actionTitle(text,patterns){
+  const raw=String(text||"").trim();
+  const named=raw.match(/\b(?:chamado|chamada|com o nome de|intitulado|intitulada)\s+(.+?)(?:\s+(?:hoje|amanhã|amanha|às|as)\b.*)?$/i);
+  if(named?.[1])return named[1].trim().replace(/[.!?]+$/,"");
+  return titleAfter(raw,patterns);
+}
+
 function addNotification(db,title,message,type="assistant"){
   db.notifications.unshift({id:randomUUID(),title,message,type,read:false,createdAt:new Date().toISOString()});
   db.notifications=db.notifications.slice(0,50);
