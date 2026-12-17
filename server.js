@@ -1225,17 +1225,21 @@ async function handleChat(b, progress=()=>{}){
  let primorisAction=null;
  let interpretedBy="local";
  let parsedIntent=null;
- if(localModelConfigured()){
+ const normalizedIntentQuestion=rawQuestion.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
+ const needsSemanticIntent=/\\b(?:cria|crie|criar|adiciona|adicione|adicionar|marca|marque|marcar|cancela|cancele|cancelar|remove|remova|remover|exclui|exclua|excluir|conclui|conclua|concluir|anota|anote|anotar|salva|salve|salvar|registra|registre|registrar|lembra|lembre|lembrar|guarda|guarde|coloca|coloque|colocar|faz|faça|faca|gastei|gaste|recebi|devo)\\b/.test(normalizedIntentQuestion)
+  ||/\\b(?:tem|tenho|quais|qual)\\s+(?:eventos?|compromissos?|tarefas?|lembretes?|gastos?|entradas?|d[ií]vidas?|saldo)\\b/.test(normalizedIntentQuestion);
+ const isSimpleGreeting=/^(?:oi|ola|olá|bom dia|boa tarde|boa noite|hey|e ai|e aí|fala ai|fala aí)(?:\\s+isaac)?[!?.,\\s]*$/i.test(rawQuestion.trim());
+ if(localModelConfigured()&&needsSemanticIntent&&!isSimpleGreeting){
   const recent=await buildConversationHistory(sessionId);
   const bounded=buildTokenBoundedHistory(recent,rawQuestion);
   const ctx=historyPrompt(bounded.messages)+"\\n\\nREGRAS APRENDIDAS POR CORREÇÕES:\\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\\n");
   parsedIntent=await understandWithLocalQwen(rawQuestion,ctx);
   if(parsedIntent?.intent){
-  const nq=rawQuestion.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+  const nq=normalizedIntentQuestion;
   const looksExplanatory=/\\b(?:por que|porque|o que e|o que|como funciona|quem foi|quem e|explique|explique em uma frase)\\b/.test(nq);
   const hasMath=/\\b(?:quanto e|calcule|calcular|soma|subtracao|multiplicacao|divisao|vezes|multiplicado|dividido|por cento)\\b|[+*/=]/.test(nq);
   if(String(parsedIntent.intent).toUpperCase()==="MATEMATICA"&&looksExplanatory&&!hasMath)parsedIntent.intent="CONVERSA";
-  log("UNDERSTANDING","Intenção interpretada pelo Qwen3 local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500),timeScope:String(parsedIntent.timeScope||"")});
+  log("UNDERSTANDING","Intenção interpretada pelo modelo local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500),timeScope:String(parsedIntent.timeScope||"")});
  }
  }
  if(!parsedIntent && isGroqEnabled() && process.env.GROQ_API_KEY){
