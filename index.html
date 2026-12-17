@@ -1521,13 +1521,15 @@
  const KEY='isaac-monitor-log-v1';
  const panel=document.getElementById('isaacMonitorPanel'),log=document.getElementById('isaacMonitorLog'),openBtn=document.getElementById('isaacHiddenMonitorButton');
  let entries=[];try{entries=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(_){entries=[]}
+ let lastServerLogTime="";
  function esc(s){return String(s??'').replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))}
  function render(){
   log.innerHTML=entries.map(x=>'<div class="isaac-log"><span class="time">'+esc(x.time)+'</span><span class="tag">['+esc(x.type)+']</span><div class="body">'+esc(x.text)+'</div>'+(x.sources||[]).map(s=>'<a class="isaac-source" href="'+esc(s.url||'#')+'" target="_blank" rel="noopener">'+esc(s.title||s.url)+'</a>').join('')+'</div>').join('');
  }
  async function syncServerLogs(){
   try{
-   const r=await fetch('/api/monitor?limit=500&telemetryLimit=300&learningLimit=200',{cache:'no-store',credentials:'same-origin'});
+   const since=lastServerLogTime?'&since='+encodeURIComponent(lastServerLogTime):'';
+   const r=await fetch('/api/monitor?limit=500&telemetryLimit=300&learningLimit=200'+since,{cache:'no-store',credentials:'same-origin'});
    if(!r.ok){ add('ERRO','Não foi possível carregar o monitor do servidor (HTTP '+r.status+').'); return; }
    const data=await r.json();
    // Mantém o timestamp real para ordenar. Converter ISO para "10:46:37" e depois
@@ -1535,7 +1537,7 @@
    // GROQ desaparecerem do recorte final.
    const stamp=x=>new Date(x.time||x.at||x.createdAt||Date.now()).toLocaleTimeString('pt-BR');
    const sortTime=x=>{const n=new Date(x.time||x.at||x.createdAt||0).getTime();return Number.isFinite(n)&&n>0?n:Date.now();};
-   const pack=(x,tag)=>({_sort:sortTime(x),time:stamp(x),type:tag||x.type||'INFO',text:String(x.message||x.event||'')+' '+Object.entries(x).filter(([k])=>!['id','time','at','createdAt','type','event','message'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ')});
+   const pack=(x,tag)=>({_id:String(x.id||x.notificationId||x.requestId||''),_sort:sortTime(x),time:stamp(x),type:tag||x.type||'INFO',text:String(x.message||x.event||'')+' '+Object.entries(x).filter(([k])=>!['id','time','at','createdAt','type','event','message'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ')});
    const serverLogs=Array.isArray(data.logs)?data.logs:[];
    const grokLogs=serverLogs.filter(x=>String(x.type||'').toUpperCase()==='GROK');
    const serverEntries=serverLogs.map(x=>{
@@ -1559,9 +1561,18 @@
    ]:[];
    // Mistura logs do servidor e do navegador pela data. Antes, os logs locais
    // entravam por último e podiam expulsar todos os logs GROQ do painel.
-   const merged=[...serverEntries,...telemetry,...learning,...resources,...groqNotice,...local]
+   const merged=[...entries,...serverEntries,...telemetry,...learning,...resources,...groqNotice,...local]
     .filter(x=>x&&x.time)
+    .reduce((acc,x)=>{
+     const key=x._id||((x.type||'')+'|'+(x.time||'')+'|'+(x.text||''));
+     if(!acc.some(y=>(y._id||((y.type||'')+'|'+(y.time||'')+'|'+(y.text||'')))===key))acc.push(x);
+     return acc;
+    },[])
     .sort((a,b)=>(Number(a._sort)||0)-(Number(b._sort)||0));
+   if(serverLogs.length){
+    const newest=serverLogs.map(x=>Date.parse(String(x?.time||''))).filter(Number.isFinite).sort((a,b)=>b-a)[0];
+    if(Number.isFinite(newest))lastServerLogTime=new Date(newest).toISOString();
+   }
    entries=merged.slice(-300);
    render();
   }catch(_){ }
