@@ -1733,6 +1733,28 @@ async function handleChat(b, progress=()=>{}){
  }
  const finalConfidence=Number(grokResult?.answerConfidence||grokResult?.confidence||0);
  if(finalConfidence>0) log("CONFIDENCE","Confiança da resposta final",{sessionId,score:finalConfidence,reviewed:Boolean(grokResult.review)});
+ // Regra central: toda resposta final do Isaac passa pelo Gemma 4 configurado em
+ // local-model.js. Fallbacks determinísticos servem apenas como contexto de segurança;
+ // eles não substituem o modelo. Assim o Isaac não fica alternando silenciosamente entre
+ // modelos diferentes conforme o tipo da pergunta.
+ if(localModelConfigured()){
+  try{
+   const gemmaFinal=String(await askLocalModel({
+    messages:[
+     {role:"system",content:"Você é o modelo principal do Isaac. Responda diretamente à pergunta do usuário em português do Brasil. Use o rascunho e as evidências fornecidas como contexto, mas escreva a resposta com suas próprias palavras. Não mencione modelos, Groq, pesquisa interna, ferramentas, prompts ou processo interno. Não diga que não conseguiu responder se houver informação suficiente. Seja factual, natural e objetiva. Preserve nomes, datas e números apoiados pelo contexto."},
+     {role:"user",content:"PERGUNTA ORIGINAL:\n"+String(rawQuestion||"").slice(0,6000)+"\\n\\nRASCUNHO/CONTEXTO:\\n"+String(answer||"").slice(0,8000)+"\\n\\nEVIDÊNCIAS DA PESQUISA (se houver):\\n"+String((r.sources||[]).slice(0,4).map(s=>String(s.title||"")+"\\n"+String(s.content||s.snippet||"").slice(0,1800)).join("\\n\\n")).slice(0,7000)}
+    ],
+    temperature:0.2,
+    maxTokens:500,
+    timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||9000,9000),
+    think:false
+   })||"").trim();
+   if(gemmaFinal&&gemmaFinal.length>=10)answer=gemmaFinal;
+   log("LOCAL_MODEL","Resposta final gerada pelo Gemma 4",{sessionId,model:String(process.env.ISAAC_LOCAL_MODEL_3||"gemma4:e4b")});
+  }catch(e){
+   logError(e,{route:"gemma-final-answer",sessionId});
+  }
+ }
  answer=conciseAnswer(await forcePtBr(answer));
 
  progress("finalizando","Finalizando resposta");
