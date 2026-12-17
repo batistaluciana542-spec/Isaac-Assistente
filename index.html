@@ -247,7 +247,7 @@
 </style></head>
 <body><button id="isaacHiddenMonitorButton" aria-label="Abrir monitor">LOGS</button>
 <div id="isaacMonitorPanel">
- <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacWritingModeButton">CHAT</button><button id="isaacGroqToggle" class="isaac-groq-toggle" type="button">GROQ: ...</button><button id="isaacMonitorExport">BAIXAR DADOS</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
+ <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacVoiceIsaacButton" type="button" style="border:1px solid rgba(80,220,255,.5);background:rgba(30,170,255,.12);color:#dffbff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">🎤 ISAAC</button><button id="isaacVoiceCloudButton" type="button" style="border:1px solid rgba(180,120,255,.5);background:rgba(130,70,255,.12);color:#eee0ff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">☁️ CLOUDFARE</button><button id="isaacWritingModeButton">CHAT</button><button id="isaacGroqToggle" class="isaac-groq-toggle" type="button">GROQ: ...</button><button id="isaacMonitorExport">BAIXAR DADOS</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
  <div id="isaacMonitorSummary">Monitor de atividade. Exibe ações, estados, pesquisas, fontes, respostas e erros registrados. O raciocínio interno privado da IA não é exibido.</div>
  <div id="isaacMonitorLog"></div>
 </div>
@@ -1116,6 +1116,7 @@
                 shockwaves.push({ progress: 0 });
             }
             let voiceListening=false,voiceBusy=false,recognition=null,currentAudio=null,voiceAbortController=null,lastTouchTime=0,voiceRunId=0;
+            let voiceConversationMode='isaac';
             let companionActive=false,companionTimer=null,companionKeepBusyTimer=null,companionQuestion='',companionHistory=[],companionRequestInFlight=false;
             function stopVoiceCompanion(){
                 companionActive=false;
@@ -1341,6 +1342,7 @@
             window.isaacSpeakVoice=speakVoice;
             function stopVoice(){stopVoiceCompanion();voiceRunId++;voiceListening=false;stopMicrophoneMonitor();closeIsaacCameraQuestion(true);if(recognition){try{recognition.stop()}catch(_){}}if(voiceAbortController){try{voiceAbortController.abort()}catch(_){ }voiceAbortController=null}if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}if('speechSynthesis'in window)speechSynthesis.cancel();voiceBusy=false;const a=document.getElementById('isaacActivity');if(a)a.textContent='PRONTO'}
             window.isaacStopVoice=stopVoice;
+            window.isaacStartVoice=startVoice;
 
             // Compatibilidade com o fluxo de voz. O módulo atual da câmera é carregado abaixo.
             // Nenhum elemento de vídeo é criado ou exibido na interface.
@@ -1382,14 +1384,19 @@
                     if(activity)activity.textContent='PENSANDO';
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('PERGUNTA',question);
                     voiceBusy=true;
-                    // No modo voz, a pergunta continua sendo enviada ao Isaac para
-                    // aparecer no chat normal, mas Isaac NÃO fala. A única voz é a
-                    // da companheira Cloudflare.
-                    if(companionActive){
-                        companionQuestion=companionQuestion||question;
-                        requestVoiceCompanion(question);
+                    // O modo escolhido dentro de LOGS define quem responde por voz.
+                    // ISAAC: pergunta e resposta passam pelo núcleo do Isaac e Isaac fala.
+                    // CLOUDFARE: a pergunta continua indo ao Isaac para o chat normal,
+                    // mas somente a companheira Cloudflare responde por voz.
+                    if(voiceConversationMode==='cloudflare'){
+                        if(companionActive){
+                            companionQuestion=companionQuestion||question;
+                            requestVoiceCompanion(question);
+                        }else{
+                            startVoiceCompanion(question);
+                        }
                     }else{
-                        startVoiceCompanion(question);
+                        stopVoiceCompanion();
                     }
                     try{
                         voiceAbortController=new AbortController();
@@ -1405,6 +1412,9 @@
                         appendVoiceChatMessage('user',question);
                         appendVoiceChatMessage('assistant',data.answer||'Não consegui gerar uma resposta.');
                         voiceBusy=false;
+                        if(voiceConversationMode==='isaac'){
+                            speakVoice(data.answer||'Não consegui gerar uma resposta.');
+                        }
                         if(activity)activity.textContent='PRONTO';
                     }catch(err){
                         try{clearTimeout(voiceTimeout)}catch(_){}
@@ -1412,7 +1422,7 @@
                         if(err?.name==='AbortError')return;
                         voiceBusy=false;
                         appendVoiceChatMessage('assistant','Não consegui concluir a resposta no chat.');
-                        if(activity)activity.textContent='OUVINDO';
+                        if(activity)activity.textContent='PRONTO';
                         if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err?.message||'Não consegui processar sua solicitação.');
                     }
                 };
@@ -1662,6 +1672,18 @@
  }
  window.isaacMonitorAdd=add;
  const openMonitor=()=>{panel.classList.add('open');render();syncServerLogs()};
+ const isaacVoiceButton=document.getElementById('isaacVoiceIsaacButton');
+ const cloudVoiceButton=document.getElementById('isaacVoiceCloudButton');
+ function startSelectedVoice(mode){
+  voiceConversationMode=mode;
+  if(window.isaacStopVoice)window.isaacStopVoice();
+  if(mode==='isaac') stopVoiceCompanion();
+  if(mode==='cloudflare') stopVoiceCompanion();
+  panel.classList.remove('open');
+  setTimeout(()=>{if(window.isaacStartVoice)window.isaacStartVoice();},80);
+ }
+ if(isaacVoiceButton)isaacVoiceButton.addEventListener('click',()=>startSelectedVoice('isaac'));
+ if(cloudVoiceButton)cloudVoiceButton.addEventListener('click',()=>startSelectedVoice('cloudflare'));
  openBtn.addEventListener('click',openMonitor);
  openBtn.addEventListener('touchstart',e=>{e.stopPropagation();openMonitor()},{passive:true});
  document.getElementById('isaacMonitorClose').addEventListener('click',()=>panel.classList.remove('open'));document.getElementById('isaacMonitorBottom').addEventListener('click',()=>{panel.scrollTo({top:panel.scrollHeight,behavior:'smooth'});});document.getElementById('isaacMonitorCopy').addEventListener('click',async()=>{const latest=entries.slice(-50);const text=latest.map(x=>{const src=(x.sources||[]).map(s=>s.url||s.title||'').join(' | ');return '['+String(x.time||'')+'] ['+String(x.type||'INFO')+'] '+String(x.text||'')+(src?' | FONTES: '+src:'')}).join('\\n');try{await navigator.clipboard.writeText(text);add('SISTEMA','Os 50 logs mais recentes foram copiados para a área de transferência.');}catch(_){const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');add('SISTEMA','Todos os logs foram copiados para a área de transferência.');}catch(__){add('ERRO','Não foi possível copiar os logs.');}ta.remove();}});
