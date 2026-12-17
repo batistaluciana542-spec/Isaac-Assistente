@@ -1126,9 +1126,9 @@
                 if(window.isaacMonitorAdd)window.isaacMonitorAdd('COMPANHEIRA','IA companheira de voz encerrada.');
             }
             async function requestVoiceCompanion(userReply=''){
-  if(companionRequestInFlight)return;
-  companionRequestInFlight=true;
+                if(companionRequestInFlight)return;
                 if(!companionActive||!companionQuestion)return;
+                companionRequestInFlight=true;
                 try{
                     const response=await fetch('/api/companion',{
                         method:'POST',
@@ -1150,7 +1150,10 @@
                     speakVoice(text);
                     if(companionKeepBusyTimer)clearInterval(companionKeepBusyTimer);
                     companionKeepBusyTimer=setInterval(()=>{if(companionActive)voiceBusy=true;},250);
-                }catch(_){}
+                }catch(_){
+                }finally{
+                    companionRequestInFlight=false;
+                }
             }
             function scheduleVoiceCompanion(delay=5500){
                 if(!companionActive)return;
