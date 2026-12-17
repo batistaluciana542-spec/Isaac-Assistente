@@ -1791,7 +1791,14 @@
    const serverLogs=Array.isArray(data.logs)?data.logs:[];
    const grokLogs=serverLogs.filter(x=>String(x.type||'').toUpperCase()==='GROK');
    const serverEntries=serverLogs.map(x=>{
-    const tag=String(x.type||'').toUpperCase()==='GROK'?'GROQ':undefined;
+    const msg=String(x.message||x.event||'').toLowerCase();
+    let tag;
+    if(String(x.type||'').toUpperCase()==='GROK')tag='GROQ';
+    else if(msg.includes('requisição recebida')||msg.includes('pergunta recebida')||msg.includes('pergunta enviada'))tag='PERGUNTA';
+    else if(msg.includes('resposta concluída')||msg.includes('resposta enviada')||msg.includes('resposta recebida'))tag='RESPOSTA';
+    else if(msg.includes('pesquisa')||msg.includes('consulta')||msg.includes('search'))tag='PESQUISA';
+    else if(msg.includes('fonte')||msg.includes('source'))tag='FONTES';
+    else if(msg.includes('erro')||msg.includes('falha'))tag='ERRO';
     const base=pack(x,tag);
     if(String(x.message||'').toLowerCase().includes('pergunta enviada ao grok'))base.text='PERGUNTA → GROQ | '+base.text;
     else if(String(x.message||'').toLowerCase().includes('resposta recebida do grok'))base.text='RESPOSTA ← GROQ | '+base.text;
@@ -2016,7 +2023,11 @@ document.getElementById('isaacMonitorClear').addEventListener('click',async()=>{
    status.remove();
    if(!data)throw Error('O servidor não retornou uma resposta válida.');
    addMessage('assistant',data.answer||'Não consegui gerar uma resposta.');
-   if(window.isaacMonitorAdd)window.isaacMonitorAdd('RESPOSTA ESCRITA',data.answer||'');
+   if(window.isaacMonitorAdd){
+        window.isaacMonitorAdd('RESPOSTA ESCRITA',data.answer||'');
+        if(data.queries?.length)window.isaacMonitorAdd('PESQUISA','Consultas: '+data.queries.join(' | '));
+        if(data.sources?.length)window.isaacMonitorAdd('FONTES','Fontes encontradas:',data.sources);
+       }
   }catch(err){
    status.remove();
    addMessage('assistant','Não consegui concluir a resposta: '+(err?.message||'erro desconhecido')+'.');
