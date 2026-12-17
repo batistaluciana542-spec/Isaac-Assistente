@@ -220,6 +220,118 @@
  from{opacity:0;transform:translateY(5px)}
  to{opacity:1;transform:translateY(0)}
 }
+/* Refinamento visual do chat e do monitor. A esfera/olho não é alterada. */
+#isaacMonitorPanel{
+ background:
+  radial-gradient(circle at 50% -8%,rgba(45,190,255,.09),transparent 34%),
+  radial-gradient(circle at 100% 70%,rgba(105,65,255,.07),transparent 32%),
+  linear-gradient(180deg,#02060b 0%,#04080e 55%,#020409 100%);
+ backdrop-filter:blur(18px);
+}
+#isaacMonitorHead{
+ padding:14px 14px 12px;
+ background:rgba(4,9,16,.92);
+ border-bottom:1px solid rgba(105,220,255,.13);
+ box-shadow:0 8px 28px rgba(0,0,0,.28);
+}
+#isaacMonitorTitle{font-size:13px;letter-spacing:1.8px;font-weight:800;text-shadow:0 0 14px rgba(80,210,255,.22)}
+#isaacMonitorTitle:before{
+ content:"";
+ display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;
+ background:#67e8ff;box-shadow:0 0 9px #48dfff,0 0 16px rgba(72,223,255,.4);
+}
+#isaacMonitorHead button{transition:.18s ease}
+#isaacMonitorHead button:active{transform:scale(.95)}
+#isaacMonitorSummary{
+ padding:10px 14px;
+ color:#718894;
+ font-size:10px;
+ line-height:1.45;
+ background:rgba(255,255,255,.012);
+}
+#isaacMonitorFilters{
+ gap:7px;padding:10px 12px;
+ background:rgba(3,7,12,.94);
+ border-bottom:1px solid rgba(255,255,255,.05);
+ box-shadow:0 5px 18px rgba(0,0,0,.18);
+}
+#isaacMonitorFilters button{
+ min-height:30px;padding:6px 10px;
+ border-radius:999px;
+ background:rgba(255,255,255,.035);
+ border-color:rgba(130,190,210,.16);
+ color:#78909a;
+ font-size:9px;
+ letter-spacing:.65px;
+ transition:.18s ease;
+}
+#isaacMonitorFilters button.active{
+ background:linear-gradient(135deg,rgba(35,180,255,.18),rgba(105,70,255,.12));
+ border-color:rgba(95,220,255,.52);
+ color:#dffbff;
+ box-shadow:0 0 14px rgba(45,190,255,.08);
+}
+#isaacMonitorSection{
+ padding:12px 14px 7px;
+ color:#63818d;
+ font-size:9px;
+ letter-spacing:1.2px;
+}
+#isaacMonitorLog{padding:4px 10px 32px}
+.isaac-log{
+ margin:6px 2px;
+ padding:11px 12px;
+ border:1px solid rgba(130,190,210,.08);
+ border-radius:13px;
+ background:linear-gradient(135deg,rgba(255,255,255,.035),rgba(70,110,150,.018));
+ box-shadow:0 5px 18px rgba(0,0,0,.13);
+ line-height:1.5;
+}
+.isaac-log .time{color:#58717d;font-size:10px}
+.isaac-log .tag{
+ display:inline-block;
+ padding:3px 7px;
+ border-radius:999px;
+ background:rgba(75,190,225,.07);
+ color:#8fd8e9;
+ font-size:9px;
+ font-weight:800;
+ letter-spacing:.55px;
+}
+.isaac-log .body{margin-top:7px;color:#c9d8de;font-size:11px;line-height:1.55}
+.isaac-source{
+ display:block;margin-top:7px;padding:7px 9px;
+ border-radius:9px;
+ background:rgba(55,175,220,.045);
+ border:1px solid rgba(100,190,220,.08);
+ color:#86cde0!important;
+ font-size:10px;
+ text-decoration:none;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.isaac-source:active{background:rgba(55,175,220,.1)}
+#isaacWritingConversation{scroll-behavior:smooth}
+.isaac-writing-msg:before{
+ content:"";
+ position:absolute;
+ top:10px;left:-5px;width:9px;height:9px;
+ transform:rotate(45deg);
+ background:inherit;
+ border-left:inherit;border-bottom:inherit;
+}
+.isaac-writing-user:before{
+ left:auto;right:-5px;
+ border-left:0;border-bottom:0;border-top:inherit;border-right:inherit;
+}
+.isaac-writing-isaac:after,
+.isaac-writing-user:after{
+ content:"";
+ position:absolute;top:7px;width:5px;height:5px;border-radius:50%;
+ opacity:.65;
+}
+.isaac-writing-isaac:after{left:10px;background:#67dfff;box-shadow:0 0 8px rgba(70,220,255,.55)}
+.isaac-writing-user:after{right:10px;background:#9b8cff;box-shadow:0 0 8px rgba(120,100,255,.45)}
+
 @media(max-width:520px){
  #isaacWritingHead{padding:13px 13px 12px}
  #isaacWritingModeTitle{font-size:11px;letter-spacing:1.5px}
