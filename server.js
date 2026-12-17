@@ -1931,6 +1931,8 @@ http.createServer(async(req,res)=>{
   if(u.pathname==="/api/logs"&&req.method==="GET"){const limit=u.searchParams.get("limit")||"300";return json(res,200,{ok:true,logs:getLogs(limit)});}
   if(u.pathname==="/api/monitor"&&req.method==="GET"){
    const limit=u.searchParams.get("limit")||"300";
+   const sinceRaw=u.searchParams.get("since");
+   const sinceTime=sinceRaw?Date.parse(sinceRaw):NaN;
    const telemetryLimit=u.searchParams.get("telemetryLimit")||"300";
    const learningLimit=u.searchParams.get("learningLimit")||"100";
    let learning=[];
@@ -1947,7 +1949,10 @@ http.createServer(async(req,res)=>{
    return json(res,200,{
     ok:true,
     generatedAt:new Date().toISOString(),
-    logs:getLogs(limit),
+    logs:(Number.isFinite(sinceTime)?getLogs(limit).filter(x=>{
+      const t=Date.parse(String(x?.time||""));
+      return Number.isFinite(t)&&t>sinceTime;
+    }):getLogs(limit)),
     telemetry:getAgentTelemetry(telemetryLimit),
     learning,
     primoris,
