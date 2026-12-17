@@ -1419,11 +1419,16 @@ async function handleChat(b, progress=()=>{}){
  const deterministicKnowledgeFallback=localKnowledgeFallback(contextualQuestion);
  const stableKnowledge=!explicitResearch&&!/\b(atual|atualmente|hoje|agora|presidente atual|últim[oa]|recentemente|not[ií]cia|not[ií]cias|recente)\b/i.test(contextualQuestion)
   ?deterministicKnowledgeFallback:null;
+ // Testes e comandos de resposta curta não são pesquisas. Isso é especialmente
+ // importante no streaming: "Responda apenas: teste de streaming." deve terminar
+ // em milissegundos, não ficar esperando a web por 15 segundos.
+ const localOnlyRequest=/^\s*(?:responda|diga|fale|escreva)\s+apenas\s*[:,-]\s*(?:teste|teste\s+(?:de\s+)?streaming|ping|ok|ol[aá])\s*[.!?]*\s*$/i.test(rawQuestion)
+  ||/^\s*(?:teste(?:\s+de\s+streaming)?|ping|healthcheck|health\s*check)\s*[.!?]*\s*$/i.test(rawQuestion);
  // Se já existe conhecimento local estável, não faça WEB_FALLBACK. Isso elimina
  // a espera de 20+ segundos observada em perguntas básicas como "o que é uma IA?"
  // e "por que o céu parece azul?". Pesquisa explícita ou informação temporal
- // continua passando pela web.
- let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge&&!isSimpleGreeting;
+ // continua passando pela web. Testes locais também ficam fora da pesquisa.
+ let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge&&!isSimpleGreeting&&!localOnlyRequest;
  if(stableKnowledge)progress("conhecimento","Conhecimento local disponível como fallback");
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
@@ -1450,8 +1455,11 @@ async function handleChat(b, progress=()=>{}){
  const greetingAnswer=/^(?:oi|ola|olá|bom dia|boa tarde|boa noite|hey|e ai|e aí|fala ai|fala aí)(?:\s+isaac)?[!?.,\s]*$/i.test(String(rawQuestion||"").trim())
   ?"Olá! Sou o Isaac. Como posso ajudar?"
   :"";
+ const localOnlyAnswer=/^\s*responda\s+apenas\s*[:,-]\s*(teste(?:\s+(?:de\s+)?streaming)?|ping|ok|ol[aá])\s*[.!?]*\s*$/i.exec(rawQuestion);
  if(greetingAnswer){
   answer=greetingAnswer;
+ }else if(localOnlyAnswer){
+  answer=localOnlyAnswer[1].trim();
  }else if(stableKnowledge){
   answer=stableKnowledge;
  }
