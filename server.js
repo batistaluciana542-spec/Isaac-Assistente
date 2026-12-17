@@ -1720,8 +1720,7 @@ async function handleChat(b, progress=()=>{}){
 }
 // =====================================================
  // IA COMPANHEIRA DE VOZ DURANTE O PROCESSAMENTO DO ISAAC
- // Usa uma chamada curta e separada ao Groq somente enquanto
- // uma resposta principal do Isaac ainda está pendente.
+ // Usa uma chamada curta e separada ao Cloudflare Workers AI somente no modo de voz.
  // =====================================================
 async function voiceCompanion({question="",userReply="",history=[]}={}){
  const accountId=String(process.env.CLOUDFLARE_ACCOUNT_ID||"").trim();
@@ -1908,10 +1907,18 @@ http.createServer(async(req,res)=>{
   }
   if(u.pathname==="/api/companion"&&req.method==="POST"){
    const body=await readBody(req);
+   log("CLOUDFARE","CLOUDFARE 1: requisição de companheira recebida",{
+    model:String(process.env.ISAAC_COMPANION_MODEL||process.env.CLOUDFLARE_MODEL||"@cf/openai/gpt-oss-120b"),
+    question:String(body.question||"").slice(0,300)
+   });
    const answer=await voiceCompanion({
     question:String(body.question||""),
     userReply:String(body.userReply||""),
     history:Array.isArray(body.history)?body.history:[]
+   });
+   log("CLOUDFARE",answer?"CLOUDFARE 1: resposta gerada e enviada":"CLOUDFARE 1: não foi possível gerar resposta",{
+    ok:Boolean(answer),
+    provider:"Cloudflare AI"
    });
    return json(res,200,{ok:true,answer:answer||""});
   }
