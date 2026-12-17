@@ -1494,6 +1494,8 @@
             }
 
             async function startVoice(){
+                voiceConversationMode=window.isaacVoiceConversationMode||voiceConversationMode||'isaac';
+                if(window.isaacMonitorAdd)window.isaacMonitorAdd('VOZ','Iniciando voz no modo: '+(voiceConversationMode==='cloudflare'?'CLOUDFARE 1':'ISAAC 1'));
                 if(window.isaacWritingModeActive)return;
                 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
                 if(!SR){speakVoice('O reconhecimento de voz não está disponível neste navegador.');return}
@@ -1521,7 +1523,9 @@
                     finalReceived=true;
                     voiceListening=false;
                     if(activity)activity.textContent='PENSANDO';
+                    voiceConversationMode=window.isaacVoiceConversationMode||voiceConversationMode||'isaac';
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('PERGUNTA',question);
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('VOZ','Pergunta encaminhada para: '+(voiceConversationMode==='cloudflare'?'CLOUDFARE 1':'ISAAC 1'));
                     voiceBusy=true;
                     // O modo escolhido dentro de LOGS define quem responde por voz.
                     // ISAAC: pergunta e resposta passam pelo núcleo do Isaac e Isaac fala.
