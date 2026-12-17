@@ -1413,7 +1413,7 @@ async function handleChat(b, progress=()=>{}){
   return {answer,speechText:buildSpeechText(answer),provider:"local-memory",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"learning",questionType:"correction",subject:"",entities:[],tool:null,learning:{correction:true},queries:[],sources:[],analysis:{totalSources:0}};
  }
  const contextual=resolveContextualQuestion(q,conversationContext);
- const identityQuestion=/^\s*(?:quem\s+(?:e|é)\s+voce|quem\s+(?:e|é)\s+você|qual\s+(?:e|é)\s+seu\s+nome|como\s+voce\s+se\s+chama|como\s+você\s+se\s+chama)\s*[?!.]*\s*$/i.test(rawQuestion);
+ const identityQuestion=/^\s*(?:quem\s+(?:e|é)\s+voce|quem\s+(?:e|é)\s+você|qual\s+(?:e|é)\s+seu\s+nome|como\s+voce\s+se\s+chama|como\s+você\s+se\s+chama)\s*(?:isaac)?\s*[?!.]*\s*$/i.test(rawQuestion);
  if(identityQuestion||/^(?:quem\\s+te\\s+criou|quem\\s+desenvolveu\\s+voce|quem\\s+desenvolveu\\s+você|quem\\s+montou\\s+voce|quem\\s+montou\\s+você)\\s*[?!.]*$/i.test(rawQuestion)){
   const answer="Eu sou o Isaac, desenvolvido por Anthony.";
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,identity:true}});
