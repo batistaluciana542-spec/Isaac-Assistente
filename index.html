@@ -1563,8 +1563,9 @@
                         }else if(window.isaacMonitorAdd){
                             window.isaacMonitorAdd('ISAAC','Isaac processou em segundo plano; resposta ao usuário exclusiva com CLOUDFARE.');
                         }
-                        voiceBusy=false;
-                        if(activity)activity.textContent='PRONTO';
+                        // speakVoice() controla o ciclo de áudio e mantém FALANDO até o fim da reprodução.
+                        // Não marque PRONTO aqui, pois isso cancelava a condição de reprodução do áudio.
+                        if(window.isaacMonitorAdd)window.isaacMonitorAdd('VOZ','Resposta encaminhada para reprodução de voz.');
                     }catch(err){
                         try{clearTimeout(voiceTimeout)}catch(_){}
                         voiceAbortController=null;
