@@ -200,7 +200,7 @@ async function understandWithLocalQwen(input,context=""){
  if(!localModelConfigured())return null;
  const system="Você é a camada de entendimento do Isaac. Interprete português brasileiro natural, informal, abreviado e com erros de transcrição. Use o contexto para entender referências. Não responda ao usuário. Retorne SOMENTE JSON válido com intent e, quando houver, title, amount, date, time, query e timeScope. Intents: CRIAR_TAREFA, LISTAR_TAREFAS, CONCLUIR_TAREFA, EXCLUIR_TAREFA, CRIAR_EVENTO, LISTAR_EVENTOS, CANCELAR_EVENTO, CRIAR_LEMBRETE, LISTAR_LEMBRETES, CRIAR_ESTUDO, CRIAR_OPORTUNIDADE, CRIAR_NOTA, REGISTRAR_ENTRADA, REGISTRAR_GASTO, REGISTRAR_DIVIDA, CONSULTAR_SALDO, LISTAR_FINANCAS, PESQUISAR_WEB, CALCULO_IDADE, MATEMATICA, CONVERSA. Para PESQUISAR_WEB, query deve ser uma pergunta de pesquisa completa, preservando exatamente os nomes, entidades e assunto do usuário. timeScope deve ser CURRENT_FUTURE quando a pergunta pedir planos, intenção, próximos passos, situação atual, notícias ou o que uma entidade pretende fazer; HISTORICAL quando pedir passado/história; TIMELESS quando não depender de data. Nunca troque uma pergunta atual por um assunto histórico parecido. Não invente informações ausentes.";
  try{
-  const raw=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(context||"").slice(0,5000)+"\\n\\nMensagem atual: "+String(input||"")}],temperature:0.1,maxTokens:300,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000,
+  const raw=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(context||"").slice(0,5000)+"\\n\\nMensagem atual: "+String(input||"")}],temperature:0.1,maxTokens:300,timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||8000,8000),
       think:false});
   if(!raw)return null;
   const cleaned=String(raw).replace(/^\\s*```(?:json)?\\s*/i,"").replace(/\\s*```\\s*$/,"").trim();
@@ -909,8 +909,8 @@ async function synthesizeResearch(question,r,tool){
      const local=String(await askLocalModel({
       messages:[{role:"system",content:prompts[attempt].system},{role:"user",content:prompts[attempt].user}],
       temperature:0.1,
-      maxTokens:attempt===0?600:450,
-      timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000,45000),
+      maxTokens:attempt===0?350:280,
+      timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||12000,12000),
       think:false
      })||"").trim();
      const invalid=/^(não consegui|nao consegui|não posso|nao posso|ainda não tenho|ainda nao tenho|não consegui confirmar|nao consegui confirmar|não consegui consultar|nao consegui consultar)\b/i.test(local);
@@ -928,8 +928,8 @@ async function synthesizeResearch(question,r,tool){
       {role:"system",content:"Responda diretamente em português do Brasil. Use as evidências abaixo para responder à pergunta. Não mencione o processo de pesquisa, não invente fatos e não diga que o modelo está indisponível."},
       {role:"user",content:"PERGUNTA:\n"+String(question||"")+"\n\nEVIDÊNCIAS:\n"+evidence}
      ],
-     temperature:0.15,maxTokens:500,
-     timeoutMs:45000,
+     temperature:0.15,maxTokens:350,
+     timeoutMs:12000,
      think:false
     })||"").trim();
     if(fallback&&fallback.length>=40&&!/^(não consegui|nao consegui|não posso|nao posso)\b/i.test(fallback))return fallback;
@@ -943,8 +943,8 @@ async function synthesizeResearch(question,r,tool){
      {role:"system",content:"Você é Isaac, um assistente pessoal em português do Brasil. A pesquisa na web não trouxe fontes utilizáveis, então responda usando seu conhecimento interno. Responda diretamente ao que foi perguntado, de forma natural e curta. Não diga que pesquisou, não invente fontes e não copie conteúdo da internet. Se a informação depender de atualização muito recente e você não tiver certeza, deixe a incerteza clara."},
      {role:"user",content:String(question||"")}
     ],
-    temperature:0.25,maxTokens:300,
-    timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000,45000)
+    temperature:0.25,maxTokens:220,
+    timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||12000,12000)
    });
    if(fallback)return fallback;
   }catch(error){logError(error,{route:"research-no-sources-local-fallback"});}
@@ -1470,7 +1470,7 @@ async function handleChat(b, progress=()=>{}){
       {role:"user",content:"PERGUNTA:\n"+String(contextualQuestion||"")+"\n\nEVIDÊNCIAS:\n"+evidence}
      ],
      temperature:0.1,maxTokens:260,
-     timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000,30000)
+     timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||12000,12000)
     });
     if(retry&&retry.trim()&&!genericFailure.test(retry.trim()))answer=retry.trim();
    }catch(e){logError(e,{route:"research-short-retry",sessionId});}
@@ -1689,7 +1689,7 @@ async function handleChat(b, progress=()=>{}){
  if(looksLikeReviewLeak(answer)){
   try{
    const cleanSystem="Você é Isaac, assistente pessoal em português do Brasil. Responda diretamente à pergunta do usuário. Escreva somente a resposta final, em suas próprias palavras. Nunca mencione Groq, revisão, avaliação, erros, fontes indisponíveis ou o processo interno. Se souber a resposta, responda com confiança e de forma curta.";
-   const clean=await askLocalModel({messages:[{role:"system",content:cleanSystem},{role:"user",content:String(rawQuestion||"")}],temperature:0.2,maxTokens:350,timeoutMs:Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||45000});
+   const clean=await askLocalModel({messages:[{role:"system",content:cleanSystem},{role:"user",content:String(rawQuestion||"")}],temperature:0.2,maxTokens:350,timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||12000,12000)});
    if(clean&&clean.trim()&&!looksLikeReviewLeak(clean)&&(!groqMustApprove||secondReview?.correct===true||grokResult?.correct===true))answer=clean.trim();
   }catch(e){log("LOCAL_MODEL","Falha ao limpar resposta meta",{sessionId,error:String(e?.message||e)});}
  }
