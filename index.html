@@ -362,7 +362,7 @@
 </style></head>
 <body><button id="isaacHiddenMonitorButton" aria-label="Abrir monitor">LOGS</button>
 <div id="isaacMonitorPanel">
- <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacVoiceIsaacButton" type="button" style="border:1px solid rgba(80,220,255,.5);background:rgba(30,170,255,.12);color:#dffbff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">🎤 ISAAC</button><button id="isaacVoiceCloudButton" type="button" style="border:1px solid rgba(180,120,255,.5);background:rgba(130,70,255,.12);color:#eee0ff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">☁️ CLOUDFARE</button><button id="isaacWritingModeButton">CHAT</button><button id="isaacGroqToggle" class="isaac-groq-toggle" type="button">GROQ: ...</button><button id="isaacMonitorRefresh" type="button">ATUALIZAR LOGS</button><button id="isaacMonitorExport">BAIXAR DADOS</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
+ <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacVoiceIsaacButton" type="button" style="border:1px solid rgba(80,220,255,.5);background:rgba(30,170,255,.12);color:#dffbff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">🎤 ISAAC</button><button id="isaacVoiceCloudButton" type="button" style="border:1px solid rgba(180,120,255,.5);background:rgba(130,70,255,.12);color:#eee0ff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">☁️ CLOUDFARE</button><button id="isaacWritingModeButton">CHAT</button><button id="isaacGroqToggle" class="isaac-groq-toggle" type="button">GROQ: ...</button><button id="isaacMonitorExport">BAIXAR DADOS</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
  <div id="isaacMonitorSummary">Monitor de atividade. Exibe ações, estados, pesquisas, fontes, respostas e erros registrados. O raciocínio interno privado da IA não é exibido.</div><div id="isaacMonitorFilters">
 <button type="button" data-filter="TODOS" class="active">TODOS</button>
 <button type="button" data-filter="PERGUNTA">PERGUNTAS</button>
@@ -1909,7 +1909,7 @@
   });
   refreshGroqToggle();
  }
-document.getElementById('isaacMonitorRefresh').addEventListener('click',async()=>{const btn=document.getElementById('isaacMonitorRefresh');if(!btn)return;const old=btn.textContent;btn.disabled=true;btn.textContent='ATUALIZANDO...';try{await syncServerLogs();add('SISTEMA','Logs do servidor atualizados manualmente.');}finally{btn.disabled=false;btn.textContent=old;}});
+
 document.getElementById('isaacMonitorExport').addEventListener('click',async()=>{
   const btn=document.getElementById('isaacMonitorExport');
   const old=btn.textContent; btn.disabled=true; btn.textContent='EXPORTANDO...';
