@@ -2120,7 +2120,7 @@ http.createServer(async(req,res)=>{
     recordInteraction({requestId:req.isaacRequestId,question:body.question||"",sessionId:body.sessionId||"default"});
     log("CHAT","Requisição recebida",{requestId:req.isaacRequestId,sessionId:body.sessionId||"default",question:String(body.question||"").slice(0,1000)});
     const result=await handleChat(body);
-    log("CHAT","Resposta concluída",{requestId:req.isaacRequestId,durationMs:Math.round((performance.now()-started)*100)/100,provider:result.provider,searched:result.searched});
+    log("CHAT","Resposta concluída",{requestId:req.isaacRequestId,durationMs:Math.round((performance.now()-started)*100)/100,provider:result.provider,searched:result.searched,answer:String(result.answer||"").slice(0,5000),queries:Array.isArray(result.queries)?result.queries:[],sources:Array.isArray(result.sources)?result.sources.length:0});
     return json(res,200,result);
    }catch(e){
     const durationMs=Math.round((performance.now()-started)*100)/100;
