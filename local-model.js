@@ -32,7 +32,7 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
     return content?role+":\\n"+content:"";
   }).filter(Boolean).join("\\n\\n");
   if(!prompt)return null;
-  const maxWait=Math.max(3000,Number(timeoutMs)||45000);
+  const maxWait=Math.max(3000,Math.min(Number(timeoutMs)||8000,8000));
   const requests=[];
   if(think===false){
     requests.push({endpoint:"/api/generate",body:{model:modelName(),prompt,stream:false,think:false,options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}}});
@@ -42,8 +42,10 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
   }
   let lastStatus=0;
   let lastError="";
-  for(let round=0;round<3;round++){
-    for(const req of requests){
+  // Uma única tentativa curta evita que uma pergunta fique presa por até
+  // vários ciclos quando o Ollama/Gemma não está acessível.
+  for(let round=0;round<1;round++){
+    for(const req of requests.slice(0, think===false ? 1 : requests.length)){
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),maxWait);
       try{
