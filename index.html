@@ -1148,7 +1148,7 @@
                     if(!text||!companionActive)return;
                     companionHistory.push(text);
                     if(companionHistory.length>6)companionHistory=companionHistory.slice(-6);
-                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('COMPANHEIRA','Falando somente por voz: '+text);
+                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('CLOUDFARE','CLOUDFARE RESPONDEU POR VOZ: '+text);
                     speakVoice(text);
                     if(companionKeepBusyTimer)clearInterval(companionKeepBusyTimer);
                     companionKeepBusyTimer=setInterval(()=>{if(companionActive)voiceBusy=true;},250);
@@ -1172,7 +1172,7 @@
                 companionQuestion=String(question||'').trim();
                 companionHistory=[];
                 if(!companionQuestion)return;
-                if(window.isaacMonitorAdd)window.isaacMonitorAdd('COMPANHEIRA','Modo voz: Cloudflare AI é a única IA que fala. Isaac responde somente no chat, sem voz.');
+                if(window.isaacMonitorAdd)window.isaacMonitorAdd('CLOUDFARE','CLOUDFARE 1 ATIVO: Cloudflare é a única IA que fala. Isaac responde somente no chat, sem voz.');
                 scheduleVoiceCompanion(0);
             }
 
@@ -1695,6 +1695,7 @@
   voiceConversationMode=mode;
   window.isaacVoiceConversationMode=mode;
   updateVoiceModeButtons();
+  if(window.isaacMonitorAdd)window.isaacMonitorAdd('VOZ','Modo selecionado: '+(mode==='cloudflare'?'CLOUDFARE 1':'ISAAC 1'));
   if(window.isaacStopVoice)window.isaacStopVoice();
   stopVoiceCompanion();
   panel.classList.remove('open');
