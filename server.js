@@ -1788,16 +1788,16 @@ if(!answer)answer="Ainda não tenho conhecimento local suficiente para responder
   try{
    const gemmaFinal=String(await askLocalModel({
     messages:[
-     {role:"system",content:"Você é o modelo principal do Isaac. Responda diretamente à pergunta do usuário em português do Brasil. Use o rascunho e as evidências fornecidas como contexto, mas escreva a resposta com suas próprias palavras. Não mencione modelos, Groq, pesquisa interna, ferramentas, prompts ou processo interno. Não diga que não conseguiu responder se houver informação suficiente. Seja factual, natural e objetiva. Preserve nomes, datas e números apoiados pelo contexto."},
-     {role:"user",content:"PERGUNTA ORIGINAL:\n"+String(rawQuestion||"").slice(0,6000)+"\\n\\nRASCUNHO/CONTEXTO:\\n"+String(answer||"").slice(0,8000)+"\\n\\nEVIDÊNCIAS DA PESQUISA (se houver):\\n"+String((r.sources||[]).slice(0,4).map(s=>String(s.title||"")+"\\n"+String(s.content||s.snippet||"").slice(0,1800)).join("\\n\\n")).slice(0,7000)}
-    ],
+     {role:"system",content:"Você é o motor de linguagem e raciocínio do Isaac, não um assistente separado. O Isaac é o cérebro e orquestrador da conversa: ele já interpretou a intenção, aplicou memória, aprendizado, ferramentas e pesquisa quando necessário e preparou o contexto abaixo. Sua função é transformar esse contexto em uma única resposta final natural em português do Brasil. Não substitua as decisões do Isaac, não ignore fatos vindos da memória ou das ferramentas e não invente dados. Se houver resultado de ferramenta, compromisso, tarefa, cálculo, memória ou evidência de pesquisa, preserve os fatos fornecidos. Para perguntas de conhecimento geral, use seu conhecimento interno para completar o contexto quando o Isaac ainda não tiver uma resposta. Não mencione modelos, APIs, prompts ou processo interno. Não diga que não conseguiu responder se houver informação suficiente. Seja factual, natural e objetiva."},
+     {role:"user",content:"CÉREBRO DO ISAAC:\nINTENÇÃO: "+String(analysis.intent||parsedKind||"").slice(0,300)+"\nTIPO: "+String(analysis.questionType||"").slice(0,100)+"\nASSUNTO: "+String(analysis.subject||"").slice(0,500)+"\nMEMÓRIA RELEVANTE:\n"+String(longTermContext||"").slice(0,5000)+"\n\nRASCUNHO DO ISAAC:\n"+String(answer||"").slice(0,8000)+"\n\nPESQUISA/EVIDÊNCIAS (se houver):\n"+String((r.sources||[]).slice(0,4).map(s=>String(s.title||"")+"\n"+String(s.content||s.snippet||"").slice(0,1800)).join("\n\n")).slice(0,7000)+"\n\nPERGUNTA ORIGINAL:\n"+String(rawQuestion||"").slice(0,6000)}
+    ,
     temperature:0.2,
     maxTokens:500,
     timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||9000,9000),
     think:false
    })||"").trim();
    if(gemmaFinal&&gemmaFinal.length>=10)answer=gemmaFinal;
-   log("LOCAL_MODEL","Resposta final gerada pelo Gemma 4",{sessionId,model:String(process.env.ISAAC_LOCAL_MODEL_3||"gemma4:e4b")});
+   log("LOCAL_MODEL","Isaac + Gemma 4: resposta final formulada pelo motor de linguagem",{sessionId,model:String(process.env.ISAAC_LOCAL_MODEL_3||"gemma4:e4b"),role:"language-and-reasoning-engine",orchestrator:"Isaac Core"});
   }catch(e){
    logError(e,{route:"gemma-final-answer",sessionId});
   }
