@@ -1405,7 +1405,7 @@
                         appendVoiceChatMessage('user',question);
                         appendVoiceChatMessage('assistant',data.answer||'Não consegui gerar uma resposta.');
                         voiceBusy=false;
-                        if(activity)activity.textContent='OUVINDO';
+                        if(activity)activity.textContent='PRONTO';
                     }catch(err){
                         try{clearTimeout(voiceTimeout)}catch(_){}
                         voiceAbortController=null;
@@ -1431,7 +1431,7 @@
                     // Se houve transcrição, o fluxo de PENSANDO/resposta já está em andamento.
                     // Nunca voltar silenciosamente para PRONTO antes de enviar a pergunta.
                     if(!finalReceived&&!voiceBusy){
-                        if(activity)activity.textContent='NÃO ENTENDI';
+                        if(activity)activity.textContent='PRONTO';
                         if(window.isaacMonitorAdd)window.isaacMonitorAdd('RECONHECIMENTO','A captura terminou sem entregar uma transcrição.');
                     }
                 };
