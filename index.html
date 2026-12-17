@@ -1155,15 +1155,14 @@
                     companionRequestInFlight=false;
                 }
             }
-            function scheduleVoiceCompanion(delay=5500){
+            function scheduleVoiceCompanion(delay=0){
                 if(!companionActive)return;
                 if(companionTimer)clearTimeout(companionTimer);
                 companionTimer=setTimeout(async()=>{
                     companionTimer=null;
                     if(!companionActive)return;
-                    await requestVoiceCompanion('');
-                    if(companionActive)scheduleVoiceCompanion(10500);
-                },delay);
+                    await requestVoiceCompanion(companionQuestion);
+                },Math.max(0,Number(delay)||0));
             }
             function startVoiceCompanion(question){
                 stopVoiceCompanion();
@@ -1171,8 +1170,8 @@
                 companionQuestion=String(question||'').trim();
                 companionHistory=[];
                 if(!companionQuestion)return;
-                if(window.isaacMonitorAdd)window.isaacMonitorAdd('COMPANHEIRA','Outra IA ativada somente por voz enquanto o Isaac processa a resposta.');
-                scheduleVoiceCompanion(5000);
+                if(window.isaacMonitorAdd)window.isaacMonitorAdd('COMPANHEIRA','Modo voz: Cloudflare AI é a única IA que fala. Isaac responde somente no chat, sem voz.');
+                scheduleVoiceCompanion(0);
             }
 
             // Captura de microfone otimizada para voz: redução de ruído, eco, ganho automático e gate adaptativo.
@@ -1383,6 +1382,9 @@
                     if(activity)activity.textContent='PENSANDO';
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('PERGUNTA',question);
                     voiceBusy=true;
+                    // No modo voz, a pergunta continua sendo enviada ao Isaac para
+                    // aparecer no chat normal, mas Isaac NÃO fala. A única voz é a
+                    // da companheira Cloudflare.
                     startVoiceCompanion(question);
                     try{
                         voiceAbortController=new AbortController();
@@ -1395,18 +1397,21 @@
                         }
                         clearTimeout(voiceTimeout);
                         voiceAbortController=null;
-                        stopVoiceCompanion();
+                        appendVoiceChatMessage('user',question);
+                        appendVoiceChatMessage('assistant',data.answer||'Não consegui gerar uma resposta.');
                         voiceBusy=false;
-                        speakVoice(data.speechText||data.answer||'Não consegui gerar uma resposta.');
+                        if(activity)activity.textContent='OUVINDO';
+                        // Continua a conversa por voz somente com a Cloudflare.
+                        if(companionActive)startVoiceRecognitionAgain();
                     }catch(err){
                         try{clearTimeout(voiceTimeout)}catch(_){}
                         voiceAbortController=null;
-                        stopVoiceCompanion();
                         if(err?.name==='AbortError')return;
                         voiceBusy=false;
-                        if(activity)activity.textContent='ERRO';
+                        appendVoiceChatMessage('assistant','Não consegui concluir a resposta no chat.');
+                        if(activity)activity.textContent='OUVINDO';
                         if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err?.message||'Não consegui processar sua solicitação.');
-                        speakVoice(err?.message||'Não consegui processar sua solicitação.');
+                        if(companionActive)startVoiceRecognitionAgain();
                     }
                 };
                 recognition.onerror=event=>{
@@ -1437,6 +1442,19 @@
                     if(activity)activity.textContent='ERRO NA ESCUTA';
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err?.message||'Não foi possível iniciar o reconhecimento.');
                 }
+            }
+            function appendVoiceChatMessage(role,text){
+                const conversation=document.getElementById('isaacWritingConversation');
+                if(!conversation)return;
+                const el=document.createElement('div');
+                el.className='isaac-writing-msg '+(role==='user'?'isaac-writing-user':'isaac-writing-isaac');
+                el.textContent=String(text||'');
+                conversation.appendChild(el);
+                conversation.scrollTop=conversation.scrollHeight;
+            }
+            function startVoiceRecognitionAgain(){
+                if(!companionActive||voiceBusy||voiceListening)return;
+                setTimeout(()=>{if(companionActive&&!voiceBusy&&!voiceListening)startVoice()},250);
             }
             async function requestIsaacJson(question, signal, sessionId){
                 const response=await fetch('/api/chat',{
