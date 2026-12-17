@@ -174,7 +174,7 @@ export async function reviewGrokAnswer({question,answer="",context="",intent="",
  };
  const result=await groqRequest({
   timeoutMs:Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||15000,
-  maxTokens:700,temperature:0,responseSchema:schema,
+  maxTokens:1400,temperature:0,responseSchema:null,
   messages:[
    {role:"system",content:"Você é o revisor final do Isaac. O assistente é ISAAC, desenvolvido por Anthony. Revise a resposta já produzida. Corrija erros claros, não invente informação, preserve nomes, datas e números apoiados pelo contexto e mantenha português do Brasil. Retorne somente o JSON solicitado."},
    {role:"user",content:"PERGUNTA:\n"+String(question||"").slice(0,5000)+"\n\nRESPOSTA:\n"+String(answer||"").slice(0,5000)+"\n\nCONTEXTO:\n"+String(context||"").slice(-7000)+"\n\nINTENÇÃO:"+String(intent||"")+"\nFONTES:"+String(sources||0)}
@@ -209,7 +209,7 @@ export async function reviewIsaacSecondAnswer({question,firstAnswer,secondAnswer
  };
  const result=await groqRequest({
   timeoutMs:Number(process.env.ISAAC_GROK_REVIEW_TIMEOUT_MS)||12000,
-  maxTokens:450,temperature:0,responseSchema:schema,
+  maxTokens:1000,temperature:0,responseSchema:null,
   messages:[
    {role:"system",content:"Você é o professor/revisor do Isaac. Avalie SOMENTE a segunda resposta depois da primeira orientação. severity=minor para estilo, gramática ou pequena omissão que não muda a resposta. severity=critical somente quando muda sentido, conclusão, fato importante, nome, data, número, cálculo, identidade ou torna a resposta enganosa. Erros minor NÃO interrompem o Isaac. Retorne somente JSON válido."},
    {role:"user",content:"PERGUNTA:\n"+String(question||"").slice(0,5000)+"\n\nPRIMEIRA RESPOSTA:\n"+String(firstAnswer||"").slice(0,5000)+"\n\nSEGUNDA RESPOSTA:\n"+String(secondAnswer||"").slice(0,5000)+"\n\nCONTEXTO:\n"+String(context||"").slice(-6000)+"\n\nINTENÇÃO:"+String(intent||"")}
@@ -299,7 +299,7 @@ export async function askGrokForIsaac({question,context="",draft="",intent="",le
  };
  const result=await groqRequest({
   timeoutMs:Number(process.env.ISAAC_GROK_TIMEOUT_MS)||15000,
-  maxTokens:Number(process.env.ISAAC_GROK_GATE_MAX_TOKENS)||3200,temperature:0,responseSchema:gateSchema,
+  maxTokens:Number(process.env.ISAAC_GROK_GATE_MAX_TOKENS)||1600,temperature:0,responseSchema:null,
   messages:[{role:"system",content:system},{role:"user",content:user}]
  });
  if(!result.ok){
