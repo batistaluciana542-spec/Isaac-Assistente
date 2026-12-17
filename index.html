@@ -1674,14 +1674,31 @@
  const openMonitor=()=>{panel.classList.add('open');render();syncServerLogs()};
  const isaacVoiceButton=document.getElementById('isaacVoiceIsaacButton');
  const cloudVoiceButton=document.getElementById('isaacVoiceCloudButton');
+ function updateVoiceModeButtons(){
+  if(isaacVoiceButton){
+   const on=voiceConversationMode==='isaac';
+   isaacVoiceButton.textContent=on?'ISAAC 1':'ISAAC OFF';
+   isaacVoiceButton.style.borderColor=on?'rgba(80,220,255,.7)':'rgba(120,140,150,.35)';
+   isaacVoiceButton.style.background=on?'rgba(30,170,255,.16)':'rgba(80,90,100,.08)';
+   isaacVoiceButton.style.color=on?'#dffbff':'#91a0a8';
+  }
+  if(cloudVoiceButton){
+   const on=voiceConversationMode==='cloudflare';
+   cloudVoiceButton.textContent=on?'CLOUDFARE 1':'CLOUDFARE OFF';
+   cloudVoiceButton.style.borderColor=on?'rgba(180,120,255,.7)':'rgba(120,140,150,.35)';
+   cloudVoiceButton.style.background=on?'rgba(130,70,255,.16)':'rgba(80,90,100,.08)';
+   cloudVoiceButton.style.color=on?'#eee0ff':'#91a0a8';
+  }
+ }
  function startSelectedVoice(mode){
   voiceConversationMode=mode;
+  updateVoiceModeButtons();
   if(window.isaacStopVoice)window.isaacStopVoice();
-  if(mode==='isaac') stopVoiceCompanion();
-  if(mode==='cloudflare') stopVoiceCompanion();
+  stopVoiceCompanion();
   panel.classList.remove('open');
   setTimeout(()=>{if(window.isaacStartVoice)window.isaacStartVoice();},80);
  }
+ updateVoiceModeButtons();
  if(isaacVoiceButton)isaacVoiceButton.addEventListener('click',()=>startSelectedVoice('isaac'));
  if(cloudVoiceButton)cloudVoiceButton.addEventListener('click',()=>startSelectedVoice('cloudflare'));
  openBtn.addEventListener('click',openMonitor);
