@@ -234,7 +234,10 @@
 
 #isaacMonitorExport{border:1px solid rgba(95,220,255,.32);background:linear-gradient(135deg,rgba(35,170,255,.16),rgba(120,65,255,.12));color:#dffbff;border-radius:8px;padding:7px 11px;margin-left:6px;font-weight:700;letter-spacing:.4px}#isaacMonitorBottom{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}#isaacMonitorCopy{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}#isaacMonitorClear{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}
 #isaacMonitorSummary{padding:12px 16px;font-size:12px;color:#9daeb8;border-bottom:1px solid rgba(255,255,255,.06)}
-#isaacMonitorLog{padding:10px 14px 30px}
+#isaacMonitorLog{padding:10px 14px 30px}\n#isaacMonitorFilters{display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.06);background:#05070b;position:sticky;top:56px;z-index:2}
+#isaacMonitorFilters button{border:1px solid rgba(120,180,200,.25);background:rgba(80,100,110,.08);color:#9fb3bd;border-radius:7px;padding:6px 9px;font-size:10px;font-weight:700;letter-spacing:.4px}
+#isaacMonitorFilters button.active{border-color:rgba(80,220,255,.7);background:rgba(30,170,255,.16);color:#dffbff}
+#isaacMonitorSection{padding:8px 14px 0;font-size:11px;color:#7f969f;letter-spacing:1px;text-transform:uppercase}
 .isaac-log{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:12px;line-height:1.5}
 .isaac-log .time{color:#6f8792;margin-right:7px}.isaac-log .tag{color:#9beaff}.isaac-log .body{color:#d7e0e5;white-space:pre-wrap;word-break:break-word;margin-top:4px}
 .isaac-source{display:block;color:#8ddcff;text-decoration:none;margin-top:4px}
@@ -248,7 +251,16 @@
 <body><button id="isaacHiddenMonitorButton" aria-label="Abrir monitor">LOGS</button>
 <div id="isaacMonitorPanel">
  <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacVoiceIsaacButton" type="button" style="border:1px solid rgba(80,220,255,.5);background:rgba(30,170,255,.12);color:#dffbff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">🎤 ISAAC</button><button id="isaacVoiceCloudButton" type="button" style="border:1px solid rgba(180,120,255,.5);background:rgba(130,70,255,.12);color:#eee0ff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">☁️ CLOUDFARE</button><button id="isaacWritingModeButton">CHAT</button><button id="isaacGroqToggle" class="isaac-groq-toggle" type="button">GROQ: ...</button><button id="isaacMonitorExport">BAIXAR DADOS</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
- <div id="isaacMonitorSummary">Monitor de atividade. Exibe ações, estados, pesquisas, fontes, respostas e erros registrados. O raciocínio interno privado da IA não é exibido.</div>
+ <div id="isaacMonitorSummary">Monitor de atividade. Exibe ações, estados, pesquisas, fontes, respostas e erros registrados. O raciocínio interno privado da IA não é exibido.</div><div id="isaacMonitorFilters">
+<button type="button" data-filter="TODOS" class="active">TODOS</button>
+<button type="button" data-filter="PERGUNTA">PERGUNTAS</button>
+<button type="button" data-filter="RESPOSTA">RESPOSTAS</button>
+<button type="button" data-filter="PESQUISA">CONSULTAS</button>
+<button type="button" data-filter="FONTES">FONTES</button>
+<button type="button" data-filter="VOZ">VOZ</button>
+<button type="button" data-filter="ERRO">ERROS</button>
+</div>
+<div id="isaacMonitorSection">TODOS OS REGISTROS</div>
  <div id="isaacMonitorLog"></div>
 </div>
 <div id="isaacWritingModePanel" aria-hidden="true">
@@ -1610,10 +1622,25 @@
  const KEY='isaac-monitor-log-v1';
  const panel=document.getElementById('isaacMonitorPanel'),log=document.getElementById('isaacMonitorLog'),openBtn=document.getElementById('isaacHiddenMonitorButton');
  let entries=[];try{entries=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(_){entries=[]}
- let lastServerLogTime="";
+ let lastServerLogTime="",monitorFilter='TODOS';
+ const filterLabel={TODOS:'TODOS OS REGISTROS',PERGUNTA:'PERGUNTAS',RESPOSTA:'RESPOSTAS',PESQUISA:'CONSULTAS / PESQUISAS',FONTES:'FONTES',VOZ:'VOZ / CLOUDFARE / ISAAC',ERRO:'ERROS'};
+ function entryMatches(x){
+  if(monitorFilter==='TODOS')return true;
+  const t=String(x.type||'').toUpperCase();
+  if(monitorFilter==='PERGUNTA')return t.includes('PERGUNTA');
+  if(monitorFilter==='RESPOSTA')return t.includes('RESPOSTA');
+  if(monitorFilter==='PESQUISA')return t.includes('PESQUISA')||t.includes('CONSULTA');
+  if(monitorFilter==='FONTES')return t.includes('FONTE');
+  if(monitorFilter==='VOZ')return ['VOZ','CLOUDFARE','COMPANHEIRA','TTS','MICROFONE','RECONHECIMENTO'].some(v=>t.includes(v));
+  if(monitorFilter==='ERRO')return t.includes('ERRO')||t.includes('FALHA');
+  return false;
+ }
  function esc(s){return String(s??'').replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))}
  function render(){
-  log.innerHTML=entries.map(x=>'<div class="isaac-log"><span class="time">'+esc(x.time)+'</span><span class="tag">['+esc(x.type)+']</span><div class="body">'+esc(x.text)+'</div>'+(x.sources||[]).map(s=>'<a class="isaac-source" href="'+esc(s.url||'#')+'" target="_blank" rel="noopener">'+esc(s.title||s.url)+'</a>').join('')+'</div>').join('');
+  const visible=entries.filter(entryMatches);
+  const section=document.getElementById('isaacMonitorSection');
+  if(section)section.textContent=(filterLabel[monitorFilter]||monitorFilter)+' · '+visible.length+' REGISTRO(S)';
+  log.innerHTML=visible.length?visible.map(x=>'<div class="isaac-log"><span class="time">'+esc(x.time)+'</span><span class="tag">['+esc(x.type)+']</span><div class="body">'+esc(x.text)+'</div>'+(x.sources||[]).map(s=>'<a class="isaac-source" href="'+esc(s.url||'#')+'" target="_blank" rel="noopener">'+esc(s.title||s.url)+'</a>').join('')+'</div>').join(''):'<div style="padding:24px 4px;color:#6f818a;font-size:12px">Nenhum registro nesta categoria.</div>';
  }
  async function syncServerLogs(){
   try{
@@ -1672,6 +1699,11 @@
   localStorage.setItem(KEY,JSON.stringify(entries));render();
  }
  window.isaacMonitorAdd=add;
+ document.querySelectorAll('#isaacMonitorFilters button').forEach(btn=>btn.addEventListener('click',()=>{
+  monitorFilter=String(btn.dataset.filter||'TODOS');
+  document.querySelectorAll('#isaacMonitorFilters button').forEach(b=>b.classList.toggle('active',b===btn));
+  render();
+ }));
  const openMonitor=()=>{panel.classList.add('open');render();syncServerLogs()};
  const isaacVoiceButton=document.getElementById('isaacVoiceIsaacButton');
  const cloudVoiceButton=document.getElementById('isaacVoiceCloudButton');
