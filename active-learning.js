@@ -7,7 +7,7 @@ const MAX_PENDING=Number(process.env.ISAAC_ACTIVE_LEARNING_MAX_PENDING)||200;
 const interactions=new Map();
 
 function cleanText(value,max=5000){
- return String(value||"").replace(/\\s+/g," ").trim().slice(0,max);
+ return String(value||"").replace(/\s+/g," ").trim().slice(0,max);
 }
 
 export function recordInteraction({requestId,question,sessionId="default"}={}){

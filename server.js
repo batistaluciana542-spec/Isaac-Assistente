@@ -136,7 +136,7 @@ async function readBody(req){
 }
 function clean(s){return sanitizeWebText(String(s||"")).replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;/g,"'");}
 function looksEnglish(text){
- const s=String(text||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ const s=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  const en=(s.match(/\b(the|you|your|are|is|this|that|with|from|for|and|but|can|will|have|has|not|please|what|how|where|when|why)\b/g)||[]).length;
  const pt=(s.match(/\b(o|a|os|as|voce|você|seu|sua|com|para|de|do|da|e|mas|pode|vai|tem|nao|não|que|como|onde|quando|por|porque)\b/g)||[]).length;
  return en>=3 && en>pt;
@@ -203,8 +203,8 @@ async function understandWithLocalQwen(input,context=""){
   const raw=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(context||"").slice(0,5000)+"\\n\\nMensagem atual: "+String(input||"")}],temperature:0.1,maxTokens:300,timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||8000,8000),
       think:false});
   if(!raw)return null;
-  const cleaned=String(raw).replace(/^\\s*```(?:json)?\\s*/i,"").replace(/\\s*```\\s*$/,"").trim();
-  const match=cleaned.match(/\\{[\\s\\S]*\\}/);
+  const cleaned=String(raw).replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,"").trim();
+  const match=cleaned.match(/\{[\s\S]*\}/);
   if(!match)return null;
   const parsed=JSON.parse(match[0]);
   return parsed&&typeof parsed==="object"&&parsed.intent?parsed:null;
@@ -237,7 +237,7 @@ function findPersonalFact(question,memory,conversation){
 function deterministicIsaacFallback(question){
  const raw=String(question||"").trim();
  const normalized=raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
- const m=raw.match(/^responda\\s+apenas\\s*[:,-]\\s*(.+)$/i);
+ const m=raw.match(/^responda\s+apenas\s*[:,-]\s*(.+)$/i);
  if(m)return m[1].trim();
  if(/\bonde\s+diz\s+na\s+biblia\b/.test(normalized) && /\bnao\s+(pode|se\s+pode)\s+beber\s+agua\b/.test(normalized))
   return "A Bíblia não apresenta uma proibição geral de beber água. Se você está procurando uma passagem específica, é preciso identificar o contexto ou a referência, porque essa afirmação não corresponde a um mandamento bíblico geral.";
@@ -311,7 +311,7 @@ function localKnowledgeFallback(question){
   return "Pelé foi Edson Arantes do Nascimento, um dos maiores jogadores de futebol da história. Nasceu em 23 de outubro de 1940, em Três Corações, Minas Gerais, e morreu em 29 de dezembro de 2022. Ele conquistou três Copas do Mundo com o Brasil, em 1958, 1962 e 1970, e é reconhecido como um dos maiores jogadores da história do futebol.";
  if(/\b(?:quem|como)\s+(?:foi|era|é|e)\s+(?:o\s+)?neymar(?:\s+j[uú]nior|\s+jr\.?|\s+jr)?\s+(?:de\s+)?2016\b|\bneymar\b.*\b2016\b/.test(q))
   return "Em 2016, Neymar Júnior tinha 24 anos e jogava pelo Barcelona. Naquele ano, ele foi convocado para os Jogos Olímpicos do Rio e ajudou o Brasil a conquistar a primeira medalha de ouro olímpica masculina no futebol. Neymar também marcou na final contra a Alemanha e converteu a cobrança decisiva na disputa de pênaltis. Pelo Barcelona, terminou a temporada 2015-16 como um dos principais jogadores do ataque e começou a temporada 2016-17 formando o trio MSN com Lionel Messi e Luis Suárez.";
- if(/\\b(?:o que|oque|oq)\\s+(?:é|e|seria)\\s+(?:o\\s+)?openrouter\\b/.test(q))
+ if(/\b(?:o que|oque|oq)\s+(?:é|e|seria)\s+(?:o\s+)?openrouter\b/.test(q))
   return "OpenRouter é uma plataforma que oferece uma API unificada para acessar muitos modelos de inteligência artificial de diferentes provedores. Em vez de integrar cada provedor separadamente, um aplicativo pode usar uma única API e trocar o modelo pelo identificador correspondente. O OpenRouter também oferece roteamento entre provedores e alternativas automáticas quando um provedor falha.";
  // Conhecimento geral estável: não desperdice uma pesquisa web quando o Isaac
  // já consegue responder com segurança. A web continua sendo usada quando o
@@ -359,16 +359,16 @@ function looksLikeReviewLeak(text){
 }
 
 function isRawResearchLeak(text){
- const s=String(text||"").replace(/\\s+/g," ").trim();
+ const s=String(text||"").replace(/\s+/g," ").trim();
  if(!s)return true;
  if(s.length>1800)return true;
- return /(?:ir para o conteúdo|criar conta|iniciar sessão|ferramentas pessoais|doar|editar hiperligações|origem: wikipedia|wikip[eé]dia, a enciclop[eé]dia livre|ver artigo principal|nota:|\\[\\s*\\d+\\s*\\])/i.test(s)
-  || (/(?:fonte consultada|conte[uú]do:|\\[fonte\\s+\\d+\\])/i.test(s) && s.length>900);
+ return /(?:ir para o conteúdo|criar conta|iniciar sessão|ferramentas pessoais|doar|editar hiperligações|origem: wikipedia|wikip[eé]dia, a enciclop[eé]dia livre|ver artigo principal|nota:|\[\s*\d+\s*\])/i.test(s)
+  || (/(?:fonte consultada|conte[uú]do:|\[fonte\s+\d+\])/i.test(s) && s.length>900);
 }
 function isNonAnswerResponse(text){
- const s=String(text||"").replace(/\\s+/g," ").trim().toLowerCase();
+ const s=String(text||"").replace(/\s+/g," ").trim().toLowerCase();
  if(!s)return true;
- return /^(?:entendi(?:[.!]?\\s*(?:to|tô|estou) acompanhando você)?[.!]?|ok[.!]?|certo[.!]?|beleza[.!]?|tô acompanhando você[.!]?|estou acompanhando você[.!]?|continue de onde parou[.!]?|não consegui concluir(?: a resposta)?(?: agora)?[.!]?|nao consegui concluir(?: a resposta)?(?: agora)?[.!]?|não consegui processar sua mensagem(?: no momento)?[.!]?|nao consegui processar sua mensagem(?: no momento)?[.!]?|não posso responder[.!]?|nao posso responder[.!]?)$/i.test(s);
+ return /^(?:entendi(?:[.!]?\s*(?:to|tô|estou) acompanhando você)?[.!]?|ok[.!]?|certo[.!]?|beleza[.!]?|tô acompanhando você[.!]?|estou acompanhando você[.!]?|continue de onde parou[.!]?|não consegui concluir(?: a resposta)?(?: agora)?[.!]?|nao consegui concluir(?: a resposta)?(?: agora)?[.!]?|não consegui processar sua mensagem(?: no momento)?[.!]?|nao consegui processar sua mensagem(?: no momento)?[.!]?|não posso responder[.!]?|nao posso responder[.!]?)$/i.test(s);
 }
 
 function conciseAnswer(text){
@@ -416,7 +416,7 @@ function solveAgeQuestion(text){
  const patterns=[
   {re:new RegExp("\\b(meu\\s+)?(irmao|irma|irmao mais velho|irmao mais novo)\\s+(?:tem|esta com|ta com)\\s+("+numWord+")","gi"),who:"other"},
   {re:new RegExp("\\b(eu|eu tenho|eu to com|eu estou com|tenho)\\s+("+numWord+")","gi"),who:"me"},
-  {re:new RegExp("\b(meu)\\s+("+numWord+")","gi"),who:"me"}
+  {re:new RegExp("\\b(meu)\\s+("+numWord+")","gi"),who:"me"}
  ];
  for(const p of patterns){
   for(const m of raw.matchAll(p.re)){
@@ -454,7 +454,7 @@ function solveAgeQuestion(text){
 }
 function solveSimpleMath(text){
  let q=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[?!.]/g,' ').replace(/,/g,'.').replace(/\b(quanto|e|da|de|o|resultado|resultado de|calcule|calcula|calcular|qual|valor)\b/g,' ').replace(/\s+/g,' ').trim();
- q=q.replace(/multiplicado por|vezes|x|\\bc\\b|multiplicaçao|multiplicacao/g,' * ').replace(/dividido por|divisao/g,' / ').replace(/mais/g,' + ').replace(/menos/g,' - ');
+ q=q.replace(/multiplicado por|vezes|x|\bc\b|multiplicaçao|multiplicacao/g,' * ').replace(/dividido por|divisao/g,' / ').replace(/mais/g,' + ').replace(/menos/g,' - ');
  const tokenPattern=String.raw`(?:\d+(?:\.\d+)?|[a-z]+(?:\s+[a-z]+){0,3})`;
  const m=q.match(new RegExp(String.raw`^(${tokenPattern})\s*([+\-*/])\s*(${tokenPattern})$`));
  if(!m)return null;
@@ -471,9 +471,9 @@ function solveSimpleMath(text){
 }
 function shouldResearchStatement(text){
  const raw=String(text||"").trim();
- const n=raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ const n=raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  if(!raw || /[?؟]$/.test(raw))return false;
- if(/^(oi|ola|olá|bom dia|boa tarde|boa noite|obrigad|valeu|beleza|tudo bem)\\b/.test(n))return false;
+ if(/^(oi|ola|olá|bom dia|boa tarde|boa noite|obrigad|valeu|beleza|tudo bem)\b/.test(n))return false;
  const problemDomains=[
   "ventilador","geladeira","microondas","micro-ondas","televisao","televisão","celular",
   "computador","notebook","internet","wifi","wi-fi","roteador","impressora","carro",
@@ -486,12 +486,12 @@ function shouldResearchStatement(text){
 }
 function localConversationFallback(question){
  const raw=String(question||"").trim();
- const n=raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ const n=raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 
- if(/^(oi|ola|olá|bom dia|boa tarde|boa noite|e ai|e aí|hey|fala)\\b/.test(n))
+ if(/^(oi|ola|olá|bom dia|boa tarde|boa noite|e ai|e aí|hey|fala)\b/.test(n))
   return "Oi! Tô aqui com você. Como foi seu dia?";
 
- if(/\\b(meu dia foi|hoje foi|foi um dia|meu dia esta|meu dia está|meu dia ta|meu dia tá)\\b/.test(n)){
+ if(/\b(meu dia foi|hoje foi|foi um dia|meu dia esta|meu dia está|meu dia ta|meu dia tá)\b/.test(n)){
   if(/cansad|cansativo|puxad|dif[ií]cil|ruim|horr[ií]vel|complicad|estress|pesad|corrid/.test(n))
    return "Poxa, parece que hoje te puxou bastante. Essas coisas vão acumulando e deixam a cabeça cansada mesmo. Se quiser continuar, me conta o que mais te deixou assim.";
   if(/bom|otim|ótim|legal|feliz|tranquil|divertid|maravilh/.test(n))
@@ -499,17 +499,17 @@ function localConversationFallback(question){
   return "Entendi. Parece que seu dia teve bastante coisa. Pode me contar o que aconteceu, eu acompanho o assunto com você.";
  }
 
- if(/\\b(estou|to|tô|tou|me sinto|estou me sentindo)\\b/.test(n)){
+ if(/\b(estou|to|tô|tou|me sinto|estou me sentindo)\b/.test(n)){
   if(/cansad|trist|chatead|irritad|nervos|preocupad|ansios|mal|desanimad/.test(n))
    return "Entendi. Parece que isso está pesando um pouco em você. Não precisa explicar tudo de uma vez. Pode me contar o que aconteceu do seu jeito.";
   if(/feliz|animad|bem|tranquil|empolgad/.test(n))
    return "Que bom. Gosto mais quando a conversa vem com uma notícia dessas. O que aconteceu?";
  }
 
- if(/\\b(meu|minha)\\b/.test(n)&&/\\b(irmao|irmã|irma|mae|mãe|pai|amigo|amiga|escola|aula|professor|professora|jogo|filme|celular|computador)\\b/.test(n))
+ if(/\b(meu|minha)\b/.test(n)&&/\b(irmao|irmã|irma|mae|mãe|pai|amigo|amiga|escola|aula|professor|professora|jogo|filme|celular|computador)\b/.test(n))
   return "Entendi. Isso parece importante dentro do que você está contando. Continua, quero manter o contexto em vez de fingir que cada mensagem começou uma conversa nova.";
 
- if(/\\b(ventilador|celular|computador|internet|calor|frio|chuva|escola|aula|trabalho|jogo|filme|musica|música)\\b/i.test(n))
+ if(/\b(ventilador|celular|computador|internet|calor|frio|chuva|escola|aula|trabalho|jogo|filme|musica|música)\b/i.test(n))
   return "Entendi. Estou acompanhando. Me conta mais um pouco do que aconteceu.";
 
  if(/[?]$/.test(raw))return "";
@@ -551,10 +551,10 @@ function resolveContextualQuestion(question,messages){
  return {question:resolved,used:true,source:prev};
 }
 function conversationRelevantContext(question,messages){
- const q=String(question||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  const qWords=new Set((q.match(/[a-z0-9]{4,}/g)||[]).filter(w=>!["para","como","isso","essa","esse","mais","muito","hoje","meu","minha","voce","você","estou","estava","tive","tenho","porque","quando","onde","tambem","também"].includes(w)));
  return (Array.isArray(messages)?messages:[]).filter(m=>{
-  const text=String(m?.content||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+  const text=String(m?.content||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
   const words=text.match(/[a-z0-9]{4,}/g)||[];
   const overlap=words.filter(w=>qWords.has(w)).length;
   return overlap>0;
@@ -648,9 +648,9 @@ async function fallbackOfficialSources(question){
  const q=normalize(String(question||""));
  const out=[];
  const targets=[];
- if(/\\bmondial\\b/.test(q)){
+ if(/\bmondial\b/.test(q)){
   targets.push({title:"Ventiladores Mondial | Mesa, Coluna, Teto e Torre",url:"https://www.mondial.com.br/climatizacao/ventilador"});
-  if(/\\bmesa\\b/.test(q))targets.push({title:"Ventilador de Mesa Mondial",url:"https://www.mondial.com.br/climatizacao/ventilador/ventilador-de-mesa"});
+  if(/\bmesa\b/.test(q))targets.push({title:"Ventilador de Mesa Mondial",url:"https://www.mondial.com.br/climatizacao/ventilador/ventilador-de-mesa"});
  }
  for(const item of targets){
   try{
@@ -681,8 +681,8 @@ async function fallbackKnowledge(question){
  // O endpoint de busca do Google/DDG pode ficar sem resultados no Render.
  // Tenta o resumo direto da Wikipédia para entidades claramente identificáveis.
  if(!out.length){
-  const candidates=[raw.replace(/^(o que é|o que e|quem é|quem e|defina|explique)\\s+/i,"").replace(/[?!.,]+$/,"").trim()];
-  if(/\\bnvidia\\b/i.test(raw))candidates.unshift("NVIDIA");
+  const candidates=[raw.replace(/^(o que é|o que e|quem é|quem e|defina|explique)\s+/i,"").replace(/[?!.,]+$/,"").trim()];
+  if(/\bnvidia\b/i.test(raw))candidates.unshift("NVIDIA");
   for(const name of [...new Set(candidates)].slice(0,2)){
    try{
     const u="https://pt.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(name.replace(/ /g,"_"));
@@ -739,14 +739,14 @@ async function generateHydeDocument(question){
 }
 
 function researchProfile(question){
- const n=String(question||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
- const currentFuture=/\\b(planeja|planejamento|pretende|plano|planos|futuro|futuros|proxim|proximos|proximas|a seguir|daqui pra frente|atualmente|atual|agora|hoje|recente|noticia|noticias)\\b/.test(n);
- const historical=/\\b(passado|historia|historico|apollo|1969|1970|antigamente|na epoca)\\b/.test(n)||/\\b(?:\\d{1,2}\\s+anos?\\s+atras|ha\\s+\\d{1,2}\\s+anos?|ano\\s+passado)\\b/.test(n);
+ const n=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const currentFuture=/\b(planeja|planejamento|pretende|plano|planos|futuro|futuros|proxim|proximos|proximas|a seguir|daqui pra frente|atualmente|atual|agora|hoje|recente|noticia|noticias)\b/.test(n);
+ const historical=/\b(passado|historia|historico|apollo|1969|1970|antigamente|na epoca)\b/.test(n)||/\b(?:\d{1,2}\s+anos?\s+atras|ha\s+\d{1,2}\s+anos?|ano\s+passado)\b/.test(n);
  const entities=[];
- if(/\\bnasa\\b/.test(n))entities.push("nasa.gov");
- if(/\\bspacex\\b/.test(n))entities.push("spacex.com");
- if(/\\bblue origin\\b/.test(n))entities.push("blueorigin.com");
- if(/\\bopenai\\b/.test(n))entities.push("openai.com");
+ if(/\bnasa\b/.test(n))entities.push("nasa.gov");
+ if(/\bspacex\b/.test(n))entities.push("spacex.com");
+ if(/\bblue origin\b/.test(n))entities.push("blueorigin.com");
+ if(/\bopenai\b/.test(n))entities.push("openai.com");
  return {currentFuture,historical,officialDomains:entities};
 }
 
@@ -1075,12 +1075,12 @@ async function scheduleLongTermMemory(memory,sessionId){
 }
 function inputQuality(text){
  const raw=String(text||"").trim();
- const n=raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
+ const n=raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
  if(!raw)return {ok:false,score:0,reason:"empty"};
- const words=n.split(/\\s+/).filter(Boolean);
+ const words=n.split(/\s+/).filter(Boolean);
  const letters=(n.match(/[a-z]/g)||[]).length;
- const digits=(n.match(/\\d/g)||[]).length;
- const repeatedChars=/(.)\\1{5,}/.test(n);
+ const digits=(n.match(/\d/g)||[]).length;
+ const repeatedChars=/(.)\1{5,}/.test(n);
  const gibberish=/^(.){1,3}$/.test(n)||/^[^a-z0-9]+$/i.test(n);
  let score=0.5;
  if(words.length>=2)score+=0.2;
@@ -1205,11 +1205,11 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
 }
 function groqClarificationFallback(question){
  const q=String(question||"").trim();
- const n=q.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+ const n=q.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  // Perguntas causais com verbo incompleto/ambíguo não devem virar uma resposta inventada.
  // Ex.: "Por que Neymar vai tanto?" pode significar coisas diferentes.
- if(/^\\s*por que\\s+[^?!.]{2,80}\\s+vai\\s+tanto[?!.]*\\s*$/i.test(n)){
-  const entity=(n.match(/^\\s*por que\\s+(.+?)\\s+vai\\s+tanto/i)||[])[1]||"isso";
+ if(/^\s*por que\s+[^?!.]{2,80}\s+vai\s+tanto[?!.]*\s*$/i.test(n)){
+  const entity=(n.match(/^\s*por que\s+(.+?)\s+vai\s+tanto/i)||[])[1]||"isso";
   return "Você quis dizer por que "+entity+" vai tanto a algum lugar, ou por que essa pessoa faz determinada ação com tanta frequência?";
  }
  return "";
@@ -1218,11 +1218,11 @@ function progressGrok(){return;}
 
 async function handleChat(b, progress=()=>{}){
  const rawQuestion=String(b.question||"").trim();if(!rawQuestion)throw Error("Escreva uma pergunta.");
- const normalizedEarly=rawQuestion.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/\\s+/g," ").trim();
+ const normalizedEarly=rawQuestion.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
  // Respostas básicas e testes internos são determinísticos: nunca devem cair
  // na pesquisa web nem depender do Gemma/Groq para produzir o texto solicitado.
- const earlyIdentity=/^(?:ola|oi)\\s+isaac[,.!\\s]*(?:quem\\s+e\\s+voce|quem\\s+e\\s+vc|qual\\s+e\\s+seu\\s+nome)[?!.,\\s]*$/i.test(normalizedEarly);
- const earlyStreamingTest=/^responda\\s+apenas\\s*[:,-]\\s*teste\\s+de\\s+streaming[.!?\\s]*$/i.test(normalizedEarly);
+ const earlyIdentity=/^(?:ola|oi)\s+isaac[,.!\s]*(?:quem\s+e\s+voce|quem\s+e\s+vc|qual\s+e\s+seu\s+nome)[?!.,\s]*$/i.test(normalizedEarly);
+ const earlyStreamingTest=/^responda\s+apenas\s*[:,-]\s*teste\s+de\s+streaming[.!?\s]*$/i.test(normalizedEarly);
  if(earlyIdentity||earlyStreamingTest){
   const sessionId=String(b.sessionId||"default");
   const answer=earlyStreamingTest?"teste de streaming":"Olá! Eu sou o Isaac, um assistente virtual desenvolvido por Anthony. Estou aqui para ajudar com suas perguntas e tarefas.";
@@ -1289,10 +1289,10 @@ async function handleChat(b, progress=()=>{}){
  let primorisAction=null;
  let interpretedBy="local";
  let parsedIntent=null;
- const normalizedIntentQuestion=rawQuestion.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
- const needsSemanticIntent=/\\b(?:cria|crie|criar|adiciona|adicione|adicionar|marca|marque|marcar|cancela|cancele|cancelar|remove|remova|remover|exclui|exclua|excluir|conclui|conclua|concluir|anota|anote|anotar|salva|salve|salvar|registra|registre|registrar|lembra|lembre|lembrar|guarda|guarde|coloca|coloque|colocar|faz|faça|faca|gastei|gaste|recebi|devo)\\b/.test(normalizedIntentQuestion)
-  ||/\\b(?:tem|tenho|quais|qual)\\s+(?:eventos?|compromissos?|tarefas?|lembretes?|gastos?|entradas?|d[ií]vidas?|saldo)\\b/.test(normalizedIntentQuestion);
- const isSimpleGreeting=/^(?:oi|ola|olá|bom dia|boa tarde|boa noite|hey|e ai|e aí|fala ai|fala aí)(?:\\s+isaac)?[!?.,\\s]*$/i.test(rawQuestion.trim());
+ const normalizedIntentQuestion=rawQuestion.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ const needsSemanticIntent=/\b(?:cria|crie|criar|adiciona|adicione|adicionar|marca|marque|marcar|cancela|cancele|cancelar|remove|remova|remover|exclui|exclua|excluir|conclui|conclua|concluir|anota|anote|anotar|salva|salve|salvar|registra|registre|registrar|lembra|lembre|lembrar|guarda|guarde|coloca|coloque|colocar|faz|faça|faca|gastei|gaste|recebi|devo)\b/.test(normalizedIntentQuestion)
+  ||/\b(?:tem|tenho|quais|qual)\s+(?:eventos?|compromissos?|tarefas?|lembretes?|gastos?|entradas?|d[ií]vidas?|saldo)\b/.test(normalizedIntentQuestion);
+ const isSimpleGreeting=/^(?:oi|ola|olá|bom dia|boa tarde|boa noite|hey|e ai|e aí|fala ai|fala aí)(?:\s+isaac)?[!?.,\s]*$/i.test(rawQuestion.trim());
  if(localModelConfigured()&&needsSemanticIntent&&!isSimpleGreeting){
   const recent=await buildConversationHistory(sessionId);
   const bounded=buildTokenBoundedHistory(recent,rawQuestion);
@@ -1300,8 +1300,8 @@ async function handleChat(b, progress=()=>{}){
   parsedIntent=await understandWithLocalQwen(rawQuestion,ctx);
   if(parsedIntent?.intent){
   const nq=normalizedIntentQuestion;
-  const looksExplanatory=/\\b(?:por que|porque|o que e|o que|como funciona|quem foi|quem e|explique|explique em uma frase)\\b/.test(nq);
-  const hasMath=/\\b(?:quanto e|calcule|calcular|soma|subtracao|multiplicacao|divisao|vezes|multiplicado|dividido|por cento)\\b|[+*/=]/.test(nq);
+  const looksExplanatory=/\b(?:por que|porque|o que e|o que|como funciona|quem foi|quem e|explique|explique em uma frase)\b/.test(nq);
+  const hasMath=/\b(?:quanto e|calcule|calcular|soma|subtracao|multiplicacao|divisao|vezes|multiplicado|dividido|por cento)\b|[+*/=]/.test(nq);
   if(String(parsedIntent.intent).toUpperCase()==="MATEMATICA"&&looksExplanatory&&!hasMath)parsedIntent.intent="CONVERSA";
   log("UNDERSTANDING","Intenção interpretada pelo modelo local",{question:rawQuestion.slice(0,1000),intent:String(parsedIntent.intent),title:String(parsedIntent.title||"").slice(0,300),date:String(parsedIntent.date||""),time:String(parsedIntent.time||""),amount:parsedIntent.amount||null,query:String(parsedIntent.query||"").slice(0,500),timeScope:String(parsedIntent.timeScope||"")});
  }
@@ -1434,7 +1434,7 @@ async function handleChat(b, progress=()=>{}){
  }
  const contextual=resolveContextualQuestion(q,conversationContext);
  const identityQuestion=/^\s*(?:quem\s+(?:e|é)\s+voce|quem\s+(?:e|é)\s+você|qual\s+(?:e|é)\s+seu\s+nome|como\s+voce\s+se\s+chama|como\s+você\s+se\s+chama)\s*(?:isaac)?\s*[?!.]*\s*$/i.test(rawQuestion);
- if(identityQuestion||/^(?:quem\\s+te\\s+criou|quem\\s+desenvolveu\\s+voce|quem\\s+desenvolveu\\s+você|quem\\s+montou\\s+voce|quem\\s+montou\\s+você)\\s*[?!.]*$/i.test(rawQuestion)){
+ if(identityQuestion||/^(?:quem\s+te\s+criou|quem\s+desenvolveu\s+voce|quem\s+desenvolveu\s+você|quem\s+montou\s+voce|quem\s+montou\s+você)\s*[?!.]*$/i.test(rawQuestion)){
   const answer="Eu sou o Isaac, desenvolvido por Anthony.";
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,identity:true}});
   return {answer,speechText:buildSpeechText(answer),provider:"local-identity",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"IDENTIDADE",questionType:"identidade",subject:"Isaac",entities:[],tool:null,learning:{facts:Object.keys(memory.facts||{}).length},queries:[],sources:[],analysis:{totalSources:0}};
@@ -1699,7 +1699,7 @@ if(!answer)answer="Ainda não tenho conhecimento local suficiente para responder
      // reprovada. Se o Qwen falhar, só aceitamos um conhecimento determinístico que
      // seja realmente do núcleo do Isaac. Isso impede o ciclo "mesma resposta -> reprova
      // -> mesma resposta -> reprova" observado nos testes.
-     const generic=/^(entendi|ok|certo|beleza|tô acompanhando|estou acompanhando|continue de onde parou|não consegui|nao consegui|não posso|nao posso|ainda não tenho|ainda nao tenho|não entendi|nao entendi)\\b/i;
+     const generic=/^(entendi|ok|certo|beleza|tô acompanhando|estou acompanhando|continue de onde parou|não consegui|nao consegui|não posso|nao posso|ainda não tenho|ainda nao tenho|não entendi|nao entendi)\b/i;
      if(!candidate||generic.test(candidate)||candidate.length<60){
       log("LOCAL_MODEL","Primeira nova resposta rejeitada por ser vazia, curta ou genérica",{sessionId,chars:candidate.length});
       try{
@@ -1842,7 +1842,7 @@ if(!answer)answer="Ainda não tenho conhecimento local suficiente para responder
      const cleanResearch=String(await askLocalModel({
       messages:[
        {role:"system",content:"Você é a etapa final do cérebro do Isaac. Transforme a pesquisa em uma resposta ORIGINAL, curta e direta em português do Brasil. NUNCA copie ou reproduza texto de páginas da web. NUNCA devolva menus, navegação, trechos de Wikipédia, cabeçalhos, URLs, marcações [FONTE], 'Conteúdo:' ou texto bruto de uma fonte. Extraia somente os fatos necessários das evidências e responda à pergunta. Se a pergunta pedir opinião como 'melhor', deixe claro quando não houver um único vencedor objetivo e use critérios relevantes. Não mencione o processo interno."},
-       {role:"user",content:"PERGUNTA ORIGINAL:\n"+String(rawQuestion||"").slice(0,4000)+"\n\nEVIDÊNCIAS DISPONÍVEIS:\n"+String((r.sources||[]).slice(0,4).map(s=>String(s.title||"")+"\\n"+String(s.content||s.snippet||"").replace(/\\s+/g," ").slice(0,1800)).join("\\n\\n")).slice(0,6500)}
+       {role:"user",content:"PERGUNTA ORIGINAL:\n"+String(rawQuestion||"").slice(0,4000)+"\n\nEVIDÊNCIAS DISPONÍVEIS:\n"+String((r.sources||[]).slice(0,4).map(s=>String(s.title||"")+"\n"+String(s.content||s.snippet||"").replace(/\s+/g," ").slice(0,1800)).join("\n\n")).slice(0,6500)}
       ],
       temperature:0.15,maxTokens:350,
       timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||9000,9000),
@@ -1934,7 +1934,7 @@ async function primorisTTS(text){
   String(process.env.ELEVENLABS_API_KEY_2||"").trim()
  ].filter(Boolean);
  if(!apiKeys.length)throw Object.assign(new Error("Nenhuma ELEVENLABS_API_KEY está configurada no servidor."),{status:503,code:"elevenlabs_not_configured"});
- const cleanText=String(text||"").replace(/\\s+/g," ").trim();
+ const cleanText=String(text||"").replace(/\s+/g," ").trim();
  if(!cleanText)throw Object.assign(new Error("Texto para voz vazio."),{status:400,code:"text_required"});
  if(cleanText.length>4000)throw Object.assign(new Error("Texto para voz muito longo."),{status:400,code:"text_too_long"});
 

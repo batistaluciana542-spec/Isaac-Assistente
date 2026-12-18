@@ -56,7 +56,7 @@ export async function rewriteSearchQuery(question,conversationContext=[]){
 export function buildQueries(question){
  const raw=resolveRelativeTime(question).trim(),base=buildSearchQuery(raw)||raw,n=normalize(raw),qs=[];
  const subject=extractMainTerms(raw).filter(x=>!["causa","definição","como funciona","quem","data","localização","preço","atual","comparação"].includes(x)).slice(0,10).join(" ");
- const add=(q)=>{const s=String(q||"").replace(/\\s+/g," ").trim();if(s&&s.length>=3)qs.push(s);};
+ const add=(q)=>{const s=String(q||"").replace(/\s+/g," ").trim();if(s&&s.length>=3)qs.push(s);};
  // A consulta principal preserva o assunto real. Nada de sufixos genéricos que empurram
  // uma pergunta simples para resultados sobre assuntos parecidos.
  add(base);
@@ -69,7 +69,7 @@ export function buildQueries(question){
   add((subject||base)+" planos atuais futuros 2026 fonte oficial");
   add((subject||base)+" próximas ações missões projetos 2026 2027 2028 fonte oficial");
  }
- if(/compar|melhor|versus|vs\\b/.test(n))add((subject||base)+" comparação");
+ if(/compar|melhor|versus|vs\b/.test(n))add((subject||base)+" comparação");
  if(/quem/.test(n))add((subject||base)+" quem é biografia");
  if(/quando|data|ano/.test(n))add((subject||base)+" data ano");
  if(/onde|localizacao/.test(n))add((subject||base)+" localização");
