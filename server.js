@@ -750,7 +750,15 @@ function researchProfile(question){
  return {currentFuture,historical,officialDomains:entities};
 }
 
-async function research(question){
+// Repassa as etapas reais da pesquisa ao stream, mas para de repassar quando o tempo limite
+// vence (a pesquisa pode continuar em segundo plano e não deve inventar etapas fora de hora).
+function gatedProgress(progress){
+ let active=true;
+ const fn=(state,message,detail)=>{if(active)progress(state,message,detail)};
+ fn.stop=()=>{active=false};
+ return fn;
+}
+async function research(question,_conversationContext,progress=()=>{}){
  // Pipeline inspirado no GPT Researcher, sem trocar o provedor de resposta:
  // 1) planeja subpesquisas;
  // 2) pesquisa as consultas em paralelo;
@@ -767,6 +775,10 @@ async function research(question){
  const plan=buildResearchPlan(normalizedResearchQuestion);
  const queries=plan.map(x=>x.query);
  const executedQueries=[...new Set(queries)];
+ const hostCount=(items)=>new Set(items.map(x=>{try{return new URL(x.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean)).size;
+ const plural=(n,one,many)=>n+" "+(n===1?one:many);
+ progress("planejando","Planejei "+plural(executedQueries.length,"consulta","consultas")+" de pesquisa",{queries:executedQueries});
+ progress("buscando","Buscando na web");
 
  const batches=await Promise.allSettled(executedQueries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
@@ -780,8 +792,10 @@ async function research(question){
   }catch{}
  };
  for(const x of all)addUnique(x);
+ progress("buscando","Encontrei "+plural(unique.length,"resultado","resultados")+" em "+plural(hostCount(unique),"site","sites"));
 
  if(!unique.length){
+  progress("alternativa","A busca não trouxe resultados; consultando a Wikipédia");
   const wiki=await fallbackKnowledge(normalizedResearchQuestion);
   for(const x of wiki)addUnique(x);
   if(wiki.length)log("RESEARCH","Fallback estruturado recuperou fontes após busca vazia",{
@@ -811,7 +825,13 @@ async function research(question){
  // A primeira rodada lê mais fontes que a versão anterior, mas mantém limite
  // para não transformar o Render gratuito numa usina de sofrimento.
  const firstSelection=selectDiverse(ranked,Math.max(6,Math.min(10,Number(process.env.ISAAC_RESEARCH_FIRST_SOURCES)||8)));
+ const brief=(items)=>items.map(s=>({title:String(s.title||"").slice(0,120),url:s.url}));
+ if(firstSelection.length){
+  progress("ranqueando","Escolhi "+plural(firstSelection.length,"fonte","fontes")+" mais relevantes",{sources:brief(firstSelection)});
+  progress("lendo","Lendo "+plural(firstSelection.length,"página","páginas"));
+ }
  let pages=await fetchPages(firstSelection);
+ if(firstSelection.length)progress("lendo","Consegui ler "+pages.length+" de "+plural(firstSelection.length,"página","páginas"),{sources:brief(pages)});
  let usable=pages.length?pages:[];
  let context=buildResearchContext(normalizedResearchQuestion,usable.length?usable:ranked.slice(0,8));
 
@@ -833,6 +853,7 @@ async function research(question){
    .slice(0,3);
 
   if(followups.length){
+   progress("segunda-rodada","Poucos resultados: fazendo uma segunda rodada com "+plural(followups.length,"consulta","consultas"),{queries:followups});
    secondPass={used:true,queries:followups,resultsFound:0,pagesRead:0,reason:!usable.length?"insufficient_initial_results":"insufficient_source_quality"};
    const pass2=await Promise.allSettled(followups.map(q=>searchWeb(q)));
    const secondResults=pass2.flatMap(x=>x.status==="fulfilled"?x.value:[]);
@@ -844,6 +865,7 @@ async function research(question){
    const secondSelection=selectDiverse(ranked.filter(x=>!alreadyRead.has(x.url)),6);
    const secondPages=await fetchPages(secondSelection);
    secondPass.pagesRead=secondPages.length;
+   progress("lendo","Segunda rodada: li "+plural(secondPages.length,"página nova","páginas novas"),{sources:brief(secondPages)});
 
    const combined=[];
    const pageSeen=new Set();
@@ -857,6 +879,7 @@ async function research(question){
  }
 
  if(!usable.length){
+  progress("alternativa","Nenhuma página pôde ser lida; usando a Wikipédia como apoio");
   const wiki=await fallbackKnowledge(normalizedResearchQuestion);
   usable=Array.isArray(wiki)?wiki.slice(0,5):[];
  }
@@ -1509,10 +1532,11 @@ async function handleChat(b, progress=()=>{}){
   searched=true;
   progress("pesquisando","Não encontrei uma resposta local suficiente. Pesquisando na web para tentar ajudar");
   log("WEB_FALLBACK","Pesquisa automática acionada por falta de conhecimento local",{question:q.slice(0,1000),reason:explicitResearch?"pesquisa_explicita":statementNeedsResearch?"problema_declarado":needsAnswer?"pergunta_sem_resposta":"resposta_local_indisponivel"});
+  const rp=gatedProgress(progress);
   try{ const researchBudgetMs=Math.max(6000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||8000,8000));
    r=await Promise.race([
-    research(researchQuestion,conversationContext),
-    new Promise((_,reject)=>setTimeout(()=>reject(new Error("Pesquisa excedeu o limite de "+researchBudgetMs+"ms.")),researchBudgetMs))
+    research(researchQuestion,conversationContext,rp),
+    new Promise((_,reject)=>setTimeout(()=>{rp.stop();reject(new Error("Pesquisa excedeu o limite de "+researchBudgetMs+"ms."))},researchBudgetMs))
    ]); }catch(e){ logError(e,{route:"research-fast",sessionId}); r={queries:[researchQuestion],searchQuery:researchQuestion,sources:[],analysis:{totalSources:0},conflicts:[],followups:[],researchQuality:{failed:true}}; }
   progress("sintetizando","Organizando as informações encontradas");
  } else {
@@ -1548,9 +1572,11 @@ async function handleChat(b, progress=()=>{}){
  if(!answer && semanticQuestion && !memoryIntent && !explicitResearch && decision.kind!=="research"){
   try{
    const budget=6500;
+   progress("pesquisando","A resposta local não bastou; pesquisando na web como alternativa");
+   const rp2=gatedProgress(progress);
    const rr=await Promise.race([
-    research(researchQuestion,conversationContext),
-    new Promise((_,reject)=>setTimeout(()=>reject(new Error("fallback web timeout")),budget))
+    research(researchQuestion,conversationContext,rp2),
+    new Promise((_,reject)=>setTimeout(()=>{rp2.stop();reject(new Error("fallback web timeout"))},budget))
    ]);
    const webAnswer=await synthesizeResearch(researchQuestion,rr,null);
    if(webAnswer&&!/^(não consegui|nao consegui|ainda não tenho|ainda nao tenho)\b/i.test(webAnswer))answer=webAnswer;
@@ -1562,9 +1588,11 @@ if(!answer && semanticQuestion && !memoryIntent){
   try{
    const budget=7000;
    log("WEB_FALLBACK","Conhecimento local insuficiente; Isaac acionando recuperação factual",{sessionId,question:String(contextualQuestion||"").slice(0,1000)});
+   progress("pesquisando","Conhecimento local insuficiente; recuperando a informação pela pesquisa");
+   const rp3=gatedProgress(progress);
    const rr=await Promise.race([
-    research(researchQuestion,conversationContext),
-    new Promise((_,reject)=>setTimeout(()=>reject(new Error("fallback factual excedeu o limite")),budget))
+    research(researchQuestion,conversationContext,rp3),
+    new Promise((_,reject)=>setTimeout(()=>{rp3.stop();reject(new Error("fallback factual excedeu o limite"))},budget))
    ]);
    const recovered=await synthesizeResearch(researchQuestion,rr,null);
    if(recovered&&!isInsufficientKnowledgeAnswer(recovered)&&!/^(não consegui|nao consegui|não foi possível confirmar|nao foi possivel confirmar)\b/i.test(recovered.trim())){
@@ -2316,6 +2344,9 @@ http.createServer(async(req,res)=>{
   if(u.pathname==="/api/chat/stream"&&req.method==="POST"){
    const streamStarted=performance.now();
    const b=await readBody(req);
+   b._requestId=req.isaacRequestId;
+   recordInteraction({requestId:req.isaacRequestId,question:b.question||"",sessionId:b.sessionId||"default"});
+   log("CHAT","Requisição recebida (stream)",{requestId:req.isaacRequestId,sessionId:b.sessionId||"default",question:String(b.question||"").slice(0,1000)});
    res.writeHead(200,{
     "Content-Type":"text/event-stream; charset=utf-8",
     "Cache-Control":"no-cache, no-store, must-revalidate",
@@ -2327,7 +2358,8 @@ http.createServer(async(req,res)=>{
    });
    const send=(event,data)=>{if(res.writableEnded||res.destroyed)return false;try{let payload;try{payload=JSON.stringify(data??{});}catch(_){payload=JSON.stringify({error:"Falha ao serializar resposta do streaming."});}res.write("event: "+event+"\ndata: "+payload+"\n\n");return true}catch(_){return false}};
    try{
-    const result=await handleChat(b,(state,message)=>send("status",{state,message}));
+    const result=await handleChat(b,(state,message,detail)=>send("status",{state,message,detail:detail||undefined,at:Date.now()}));
+    log("CHAT","Resposta concluída (stream)",{requestId:req.isaacRequestId,durationMs:Math.round((performance.now()-streamStarted)*100)/100,provider:result.provider,searched:result.searched,answer:String(result.answer||"").slice(0,1000)});
     send("done",result);
    }catch(e){
     logError(e,{route:"chat-stream",sessionId:String(b?.sessionId||"default")});
@@ -2389,6 +2421,19 @@ http.createServer(async(req,res)=>{
    return json(res,200,{facts:m.facts,learnedExamples:m.examples.length,stats:m.stats,corrections:m.corrections||[],conversation:await conversationStats()});
   }
   if(u.pathname==="/api/conversation"&&req.method==="GET"){const sessionId=u.searchParams.get("sessionId")||"default",q=u.searchParams.get("q")?.trim(),all=u.searchParams.get("all")==="1";if(q)return json(res,200,{sessionId,allSessions:all,results:await searchConversation(q,{sessionId,limit:50,allSessions:all})});return json(res,200,{sessionId,allSessions:all,messages:await recentConversation(sessionId,100,{allSessions:all})});}
+  if(req.method==="GET"&&u.pathname.startsWith("/assets/")){
+   const ASSET_TYPES={".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".ico":"image/x-icon",".webp":"image/webp"};
+   const assetsDir=path.join(ROOT,"assets");
+   let file="";
+   try{file=path.resolve(assetsDir,decodeURIComponent(u.pathname.slice("/assets/".length)));}catch{}
+   const type=ASSET_TYPES[path.extname(file).toLowerCase()];
+   if(!file||!type||!file.startsWith(assetsDir+path.sep))return json(res,404,{error:"Arquivo não encontrado."});
+   try{
+    const data=await readFile(file);
+    res.writeHead(200,{"Content-Type":type,"Cache-Control":"no-cache","X-Content-Type-Options":"nosniff"});
+    return res.end(data);
+   }catch{return json(res,404,{error:"Arquivo não encontrado."});}
+  }
   if(u.pathname==="/"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");if(!hasValidBrowserSession(req))issueBrowserSession(res);res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Permissions-Policy":"camera=(self)"});return res.end(html);}
   if(u.pathname==="/index.html"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");if(!hasValidBrowserSession(req))issueBrowserSession(res);res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Permissions-Policy":"camera=(self)"});return res.end(html);}
   return json(res,404,{error:"Rota não encontrada."});

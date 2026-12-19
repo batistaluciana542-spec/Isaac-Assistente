@@ -1,0 +1,168 @@
+/* Visual do chat por escrita: etapas ao vivo, texto formatado e boas-vindas.
+   Carregado depois de styles.css, então estas regras têm a palavra final. */
+
+:root{
+ --isaac-cyan:#6fe3ff;
+ --isaac-cyan-soft:rgba(95,220,255,.16);
+ --isaac-green:#5ee6b0;
+ --isaac-red:#ff8a8a;
+ --isaac-text:#dcebf0;
+ --isaac-muted:#6f8f9a;
+}
+
+/* ---------- Mensagens ---------- */
+.isaac-writing-user .isaac-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.isaac-writing-user .isaac-time{margin-top:6px;text-align:right;font-size:10px;letter-spacing:.4px;color:rgba(200,240,255,.5)}
+.isaac-writing-isaac.isaac-turn{max-width:min(94%,760px);margin-right:4%;white-space:normal;overflow-wrap:anywhere}
+
+/* ---------- Cartão de etapas ---------- */
+.isaac-steps{
+ margin:0;
+ border:0;
+ border-left:3px solid rgba(111,227,255,.55);
+ border-radius:10px;
+ background:rgba(60,170,230,.07);
+ overflow:hidden;
+}
+.isaac-steps.finished{border-left-color:rgba(94,230,176,.6)}
+.isaac-steps.failed{border-left-color:rgba(255,138,138,.7)}
+.isaac-steps-summary{
+ display:flex;align-items:center;gap:9px;
+ padding:10px 12px;
+ cursor:pointer;list-style:none;
+ font-size:12px;letter-spacing:.3px;color:#a8e6f5;
+ user-select:none;
+}
+.isaac-steps-summary::-webkit-details-marker{display:none}
+.isaac-steps-summary::after{
+ content:"";width:7px;height:7px;margin-left:2px;flex:0 0 auto;
+ border-right:2px solid var(--isaac-muted);border-bottom:2px solid var(--isaac-muted);
+ transform:rotate(45deg);transition:transform .18s ease;
+}
+.isaac-steps[open]>.isaac-steps-summary::after{transform:rotate(-135deg)}
+.isaac-steps-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.isaac-steps-total{font-size:11px;color:var(--isaac-muted);font-variant-numeric:tabular-nums}
+.isaac-steps-summary:focus-visible,.isaac-chip:focus-visible,.isaac-action:focus-visible,.isaac-step-source:focus-visible{
+ outline:2px solid rgba(155,234,255,.6);outline-offset:2px;
+}
+.isaac-spinner{
+ width:13px;height:13px;flex:0 0 auto;border-radius:50%;
+ border:2px solid rgba(111,227,255,.25);border-top-color:var(--isaac-cyan);
+ animation:isaacSpin .8s linear infinite;
+}
+.isaac-steps.finished .isaac-steps-title{color:var(--isaac-green)}
+.isaac-steps.failed .isaac-steps-title{color:var(--isaac-red)}
+
+.isaac-steps-list{
+ margin:0;padding:2px 12px 12px;list-style:none;
+ display:flex;flex-direction:column;gap:9px;
+}
+.isaac-step{position:relative;font-size:12.5px;line-height:1.4;color:#b9d3db;animation:isaacStepIn .2s ease both}
+.isaac-step-line{display:flex;align-items:flex-start;gap:9px}
+.isaac-step-dot{
+ width:8px;height:8px;margin-top:5px;flex:0 0 auto;border-radius:50%;
+ background:var(--isaac-muted);
+}
+.isaac-step.active .isaac-step-dot{background:var(--isaac-cyan);box-shadow:0 0 0 0 rgba(111,227,255,.55);animation:isaacPulse 1.3s ease-out infinite}
+.isaac-step.active .isaac-step-text{color:#effcff}
+.isaac-step.done .isaac-step-dot{background:var(--isaac-green)}
+.isaac-step-text{flex:1;min-width:0}
+.isaac-step-time{flex:0 0 auto;margin-left:6px;font-size:11px;color:var(--isaac-muted);font-variant-numeric:tabular-nums}
+
+.isaac-step-detail{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 0 17px}
+.isaac-step-chip{
+ padding:3px 9px;border-radius:999px;font-size:11px;color:#bfeaf6;
+ background:rgba(90,210,255,.08);border:1px solid rgba(90,210,255,.18);
+ max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.isaac-step-sources{flex-direction:column;gap:5px}
+.isaac-step-source{
+ display:flex;align-items:baseline;gap:8px;min-width:0;
+ padding:5px 9px;border-radius:9px;text-decoration:none;
+ background:rgba(255,255,255,.035);border:1px solid rgba(155,220,240,.1);
+}
+.isaac-step-source:hover{background:rgba(90,210,255,.09)}
+.isaac-step-host{flex:0 0 auto;font-size:10.5px;letter-spacing:.3px;color:var(--isaac-cyan)}
+.isaac-step-name{min-width:0;font-size:11.5px;color:#b9d3db;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- Resposta formatada ---------- */
+.isaac-answer{white-space:normal;color:var(--isaac-text);font-size:14px;line-height:1.62}
+.isaac-steps+.isaac-answer:not(:empty){margin-top:12px}
+.isaac-answer>:first-child{margin-top:0}
+.isaac-answer>:last-child{margin-bottom:0}
+.isaac-answer p{margin:0 0 .7em}
+.isaac-answer h4{margin:1em 0 .4em;font-size:14px;letter-spacing:.3px;color:#effcff}
+.isaac-answer ul,.isaac-answer ol{margin:.2em 0 .8em;padding-left:1.35em}
+.isaac-answer li{margin:.25em 0}
+.isaac-answer strong{color:#fff;font-weight:700}
+.isaac-answer a{color:var(--isaac-cyan);text-decoration:underline;text-underline-offset:2px;text-decoration-color:rgba(111,227,255,.4)}
+.isaac-answer a:hover{text-decoration-color:var(--isaac-cyan)}
+.isaac-answer code{
+ padding:.12em .4em;border-radius:6px;font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+ background:rgba(255,255,255,.08);color:#d6f6ff;
+}
+.isaac-answer pre{
+ margin:.4em 0 .9em;padding:11px 13px;overflow:auto;border-radius:11px;
+ background:rgba(0,0,0,.45);border:1px solid rgba(155,220,240,.12);
+}
+.isaac-answer pre code{padding:0;background:none;font-size:12.5px;line-height:1.5}
+.isaac-answer blockquote{
+ margin:.4em 0 .8em;padding:.2em 0 .2em 12px;
+ border-left:3px solid rgba(111,227,255,.4);color:#b9d3db;
+}
+.isaac-answer-error{color:var(--isaac-red)}
+
+/* ---------- Ações ---------- */
+.isaac-actions{display:flex;align-items:center;gap:10px;margin-top:11px;padding-top:9px;border-top:1px solid rgba(155,220,240,.08)}
+.isaac-actions[hidden]{display:none}
+.isaac-action{
+ padding:5px 11px;border-radius:999px;cursor:pointer;
+ font:600 11px Arial,sans-serif;letter-spacing:.4px;color:#bfeaf6;
+ background:rgba(90,210,255,.07);border:1px solid rgba(90,210,255,.2);
+ transition:background .15s ease,transform .1s ease;
+}
+.isaac-action:hover{background:rgba(90,210,255,.14)}
+.isaac-action:active{transform:scale(.96)}
+.isaac-actions .isaac-time{margin-left:auto;font-size:10px;letter-spacing:.4px;color:var(--isaac-muted)}
+
+/* ---------- Boas-vindas ---------- */
+.isaac-welcome{
+ align-self:center;margin:auto;padding:26px 8px 12px;max-width:440px;
+ display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;
+ animation:isaacStepIn .35s ease both;
+}
+.isaac-welcome-orb{
+ width:58px;height:58px;border-radius:50%;margin-bottom:6px;
+ background:radial-gradient(circle at 35% 32%,#e8fbff 0%,#6fe3ff 28%,#5a4cff 68%,#1a1450 100%);
+ box-shadow:0 0 34px rgba(80,200,255,.45),0 0 80px rgba(110,80,255,.25);
+ animation:isaacBreathe 3.6s ease-in-out infinite;
+}
+.isaac-welcome-title{font-size:19px;font-weight:700;letter-spacing:.3px;color:#effcff}
+.isaac-welcome-text{font-size:13px;line-height:1.55;color:#8fb2bd}
+.isaac-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
+.isaac-chip{
+ padding:8px 13px;border-radius:999px;cursor:pointer;
+ font:13px Arial,sans-serif;color:#cdeffa;
+ background:rgba(90,210,255,.07);border:1px solid rgba(90,210,255,.22);
+ transition:background .15s ease,border-color .15s ease,transform .1s ease;
+}
+.isaac-chip:hover{background:rgba(90,210,255,.15);border-color:rgba(90,210,255,.4)}
+.isaac-chip:active{transform:scale(.97)}
+
+/* ---------- Animações ---------- */
+@keyframes isaacSpin{to{transform:rotate(360deg)}}
+@keyframes isaacPulse{70%{box-shadow:0 0 0 7px rgba(111,227,255,0)}100%{box-shadow:0 0 0 0 rgba(111,227,255,0)}}
+@keyframes isaacStepIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes isaacBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+@media (prefers-reduced-motion:reduce){
+ .isaac-spinner,.isaac-step.active .isaac-step-dot,.isaac-welcome-orb{animation:none}
+ .isaac-step,.isaac-welcome{animation:none}
+}
+
+@media (max-width:520px){
+ .isaac-writing-isaac.isaac-turn{max-width:100%;margin-right:0}
+ .isaac-step-detail{margin-left:0}
+}
+
+/* Cabeçalho do modo escrita: título numa linha só, sem encostar no "ONLINE" */
+#isaacWritingModeTitle{white-space:nowrap}

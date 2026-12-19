@@ -6,3 +6,6 @@ node_modules/
 # Dados locais do PRIMORIS/Isaac (não versionar dados pessoais)
 isaac-primoris-data.json
 isaac-primoris-data.json.tmp
+isaac-conversations.json
+isaac-learning-store.json
+isaac-memory.json
