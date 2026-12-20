@@ -293,12 +293,15 @@
   if(/failed to fetch|networkerror|load failed/i.test(m))return 'Não consegui falar com o servidor do Isaac. Confira sua internet e tente de novo.';
   return m||'Algo deu errado. Tente de novo em instantes.';
  }
- async function send(textOverride){
+ async function send(textOverride,opts){
   const input=$('user-input');
+  const viaVoice=!!(opts&&opts.voice);
   const text=String(textOverride!==undefined?textOverride:input.value).trim();
-  if(!text||isGenerating)return;
+  if(!text||isGenerating)return null;
   isGenerating=true;
-  input.value='';autoResize();
+  // Por voz, o que a pessoa já digitou no campo fica como está.
+  if(!viaVoice){input.value='';autoResize()}
+  let spoken=null;
   const chat=ensureChat(text);
   chat.messages.push({role:'user',text,at:Date.now()});
   chat.updatedAt=Date.now();
@@ -319,7 +322,7 @@
   const body=block.querySelector('.markdown-body');
   log('PERGUNTA',text);
   try{
-   const data=await Isaac.request(text,{signal:controller.signal,sessionId:chat.id,deep:settings.mode==='pro',onStatus:s=>{card.step(s);scrollToBottom(false)}});
+   const data=await Isaac.request(text,{signal:controller.signal,sessionId:chat.id,deep:settings.mode==='pro',onStatus:s=>{card.step(s);scrollToBottom(false);if(viaVoice)voiceState('thinking',Isaac.activityLabel(s))}});
    const answer=String(data&&data.answer||'').trim()||'Não consegui gerar uma resposta.';
    const sources=Isaac.cleanSources(data&&data.sources);
    const summary=card.finish(false);
@@ -330,6 +333,7 @@
    chat.messages.push({role:'model',text:answer,at:Date.now(),sources,steps:summary.count?summary:undefined});
    chat.updatedAt=Date.now();
    save();
+   spoken=answer;
    await typeOut(body,answer);
    const src=sourcesRow(sources);if(src)block.querySelector('.slot-sources').appendChild(src);
    block.querySelector('.slot-actions').appendChild(actionsBar(answer));
@@ -348,6 +352,7 @@
    isGenerating=false;
    updateSendButton();scrollToBottom(false);
   }
+  return spoken;
  }
 
  /* ---------- Campo de texto ---------- */
@@ -430,8 +435,28 @@
   }
  }
 
+ /* ---------- Estado do microfone (botão + faixa de status) ---------- */
+ const VOICE_TEXT={listening:'Ouvindo… pode falar',thinking:'Pensando…',speaking:'Falando… toque no botão para parar'};
+ function voiceState(state,detail){
+  const btn=$('mic-btn'),pill=$('voice-pill'),txt=$('voice-pill-text');
+  if(!btn)return;
+  btn.dataset.voice=state;
+  const active=state!=='idle';
+  btn.setAttribute('aria-label',state==='idle'?'Conversar por voz':(state==='listening'?'Parar de ouvir':'Parar a voz'));
+  btn.title=btn.getAttribute('aria-label');
+  if(pill){
+   pill.hidden=!active;pill.dataset.state=state;
+   if(txt)txt.textContent=state==='thinking'&&detail?String(detail).replace(/^\s+|\s+$/g,'').toLowerCase().replace(/^./,c=>c.toUpperCase()):(VOICE_TEXT[state]||'');
+  }
+ }
+
  /* ---------- Ponte com a conversa por voz ---------- */
  window.IsaacApp={
+  // A fala vira uma pergunta normal do chat (com etapas e fontes) e devolve a resposta para ser falada.
+  askByVoice(text){return send(text,{voice:true})},
+  abort:abortCurrent,
+  voiceState,
+  toast,
   sessionId,
   // A voz grava cada fala na conversa aberta (cria uma se ainda não houver).
   voiceMessage(role,text,meta){
@@ -462,7 +487,7 @@
   'save-settings':()=>saveSettings(),
   'clear-all':()=>{if(confirm('Apagar todas as conversas deste aparelho?'))clearAll()},
   'open-monitor':()=>{closeSettings();const b=$('isaacHiddenMonitorButton');if(b)b.click()},
-  'open-voice':()=>{if(window.IsaacVoice)window.IsaacVoice.open({listen:true});else toast('A conversa por voz não está disponível')},
+  'open-voice':()=>{if(window.IsaacVoice)window.IsaacVoice.toggleInline();else toast('A conversa por voz não está disponível')},
   'close-voice':()=>{if(window.IsaacVoice)window.IsaacVoice.close()}
  };
  document.addEventListener('click',e=>{

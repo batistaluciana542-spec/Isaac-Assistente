@@ -162,6 +162,9 @@
         <!-- Barra de entrada -->
         <div class="shrink-0 px-3 sm:px-6 pt-2 bg-gradient-to-t from-[#131314] via-[#131314] to-transparent" style="padding-bottom:max(1.25rem,env(safe-area-inset-bottom))">
             <div class="max-w-3xl mx-auto">
+                <div id="voice-pill" class="voice-pill" role="status" aria-live="polite" hidden>
+                    <span class="voice-dot"></span><span id="voice-pill-text"></span>
+                </div>
                 <div class="input-bar-container relative flex items-center gap-2 mx-auto">
 
                     <button type="button" id="clear-input-btn" data-action="clear-input" class="p-2.5 rounded-full text-[#c4c7c5] hover:bg-[#282a2c] hover:text-white transition-colors shrink-0 hidden" title="Limpar texto" aria-label="Limpar texto">
@@ -179,9 +182,10 @@
                         class="flex-1 bg-transparent text-[#e3e3e3] placeholder-[#c4c7c5]/60 text-[15px] leading-6 py-2 px-2 resize-none focus:outline-none max-h-44 overflow-y-auto"
                     ></textarea>
 
-                    <!-- Conversa por voz (abre a esfera e já começa a ouvir) -->
-                    <button type="button" id="mic-btn" data-action="open-voice" class="p-2.5 rounded-full text-[#c4c7c5] hover:bg-[#282a2c] hover:text-white transition-colors shrink-0" title="Conversar por voz" aria-label="Conversar por voz">
-                        <i data-lucide="mic" class="w-5 h-5"></i>
+                    <!-- Conversa por voz (fica no próprio chat: ouve, responde por escrito e fala) -->
+                    <button type="button" id="mic-btn" data-action="open-voice" data-voice="idle" class="p-2.5 rounded-full text-[#c4c7c5] hover:bg-[#282a2c] hover:text-white transition-colors shrink-0" title="Conversar por voz" aria-label="Conversar por voz">
+                        <i data-lucide="mic" class="w-5 h-5 ico-mic"></i>
+                        <i data-lucide="square" class="w-5 h-5 ico-stop"></i>
                     </button>
 
                     <button type="button" id="send-btn" data-action="send" disabled class="p-2.5 rounded-full bg-[#282a2c] text-[#c4c7c5]/40 transition-all shrink-0 disabled:cursor-not-allowed" aria-label="Enviar mensagem">

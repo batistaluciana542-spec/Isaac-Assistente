@@ -991,7 +991,7 @@
  const browserFallback=(message)=>{
    if(run!==voiceRunId)return;
    if(window.isaacMonitorAdd)window.isaacMonitorAdd('TTS','ElevenLabs não reproduziu: '+message+' | usando voz do navegador.');
-   if(audioContext){try{audioContext.close()}catch(_){ }}
+   if(audioContext){try{const c=audioContext;if(voiceAudioContext===c)voiceAudioContext=null;if(c.state!=='closed')c.close().catch(()=>{})}catch(_){ }}
    if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}
    if(!('speechSynthesis'in window)){
      voiceBusy=false;if(a)a.textContent='ERRO NA VOZ';return;
@@ -1019,7 +1019,7 @@
    if(run!==voiceRunId||!voiceBusy)return;
    if(index>=chunks.length){
      voiceBusy=false;
-     if(audioContext){try{audioContext.close()}catch(_){ }}
+     if(audioContext){try{const c=audioContext;if(voiceAudioContext===c)voiceAudioContext=null;if(c.state!=='closed')c.close().catch(()=>{})}catch(_){ }}
      if(a)a.textContent='PRONTO';
      return;
    }
@@ -1074,7 +1074,7 @@
  playNext();
 }
             window.isaacSpeakVoice=speakVoice;
-            function stopVoice(){stopVoiceCompanion();voiceRunId++;voiceListening=false;stopMicrophoneMonitor();closeIsaacCameraQuestion(true);if(recognition){try{recognition.stop()}catch(_){}}if(voiceAbortController){try{voiceAbortController.abort()}catch(_){ }voiceAbortController=null}if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}if('speechSynthesis'in window)speechSynthesis.cancel();voiceBusy=false;const a=document.getElementById('isaacActivity');if(a)a.textContent='PRONTO'}
+            function stopVoice(){stopVoiceCompanion();voiceRunId++;voiceListening=false;stopMicrophoneMonitor();closeIsaacCameraQuestion(true);if(recognition){const r=recognition;recognition=null;r.onresult=null;r.onerror=null;r.onend=null;try{r.abort()}catch(_){try{r.stop()}catch(__){}}}if(voiceAbortController){try{voiceAbortController.abort()}catch(_){ }voiceAbortController=null}if(currentAudio){try{currentAudio.pause();currentAudio.currentTime=0}catch(_){ }currentAudio=null}if('speechSynthesis'in window)speechSynthesis.cancel();voiceBusy=false;const a=document.getElementById('isaacActivity');if(a)a.textContent='PRONTO'}
             window.isaacStopVoice=stopVoice;
             window.isaacStartVoice=startVoice;
 
@@ -1118,6 +1118,7 @@
                     finalReceived=true;
                     voiceListening=false;
                     if(activity)activity.textContent='PENSANDO';
+                    if(inlineMode){handleInlineQuestion(question);return}
                     voiceConversationMode=window.isaacVoiceConversationMode||voiceConversationMode||'isaac';
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('PERGUNTA',question);
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('VOZ','Pergunta encaminhada para: '+(voiceConversationMode==='cloudflare'?'CLOUDFARE 1':'ISAAC 1'));
@@ -1338,7 +1339,57 @@
                 voiceOverlay.setAttribute('aria-hidden', 'true');
                 if (window.IsaacApp && window.IsaacApp.refresh) window.IsaacApp.refresh();
             }
+            // ---- Modo de voz dentro do chat: não abre a esfera, a tela continua a mesma ----
+            let inlineMode = false;
+            const setActivity = t => { const a = document.getElementById('isaacActivity'); if (a) a.textContent = t; };
+            function endInline() {
+                inlineMode = false;
+                if (!overlayOpen) window.isaacWritingModeActive = true; // volta a não falar em voz alta
+                if (window.IsaacApp) IsaacApp.voiceState('idle');
+            }
+            async function handleInlineQuestion(question) {
+                voiceBusy = true;
+                if (window.IsaacApp) IsaacApp.voiceState('thinking');
+                let answer = null;
+                try { answer = await IsaacApp.askByVoice(question); } catch (_) { answer = null; }
+                if (!inlineMode) return; // a pessoa cancelou enquanto o Isaac pensava
+                if (answer) { if (window.IsaacApp) IsaacApp.voiceState('thinking', 'Preparando a voz…'); speakVoice(answer); }
+                else { voiceBusy = false; setActivity('PRONTO'); }
+            }
+            function toggleInline() {
+                if (overlayOpen || !window.IsaacApp) return;
+                if (inlineMode) { // segundo toque: para de ouvir, de pensar ou de falar
+                    if (voiceBusy && !voiceListening && window.IsaacApp.abort) IsaacApp.abort();
+                    inlineMode = false;
+                    stopVoice();
+                    endInline();
+                    return;
+                }
+                if (!window.IsaacVoice.supported()) { IsaacApp.toast('O reconhecimento de voz não está disponível neste navegador.'); return; }
+                inlineMode = true;
+                window.isaacWritingModeActive = false; // libera a fala enquanto a conversa por voz está ativa
+                IsaacApp.voiceState('listening');
+                startVoice();
+            }
+            // O motor de voz escreve o estado em #isaacActivity; o botão e a faixa do chat acompanham.
+            (function watchActivity() {
+                const a = document.getElementById('isaacActivity');
+                if (!a || !window.MutationObserver) return;
+                const FALHAS = { 'NÃO ENTENDI': 'Não ouvi nada. Toque no microfone e fale de novo.', 'ERRO NA ESCUTA': 'Não consegui usar o microfone. Confira a permissão do navegador.', 'ERRO NA VOZ': 'Não consegui falar a resposta em voz alta.' };
+                new MutationObserver(records => {
+                    // Cada escrita em #isaacActivity vira um nó de texto novo; lê todas, na ordem.
+                    const valores = [];
+                    for (const r of records) { if (r.addedNodes.length) r.addedNodes.forEach(n => valores.push((n.textContent || '').trim())); else valores.push((a.textContent || '').trim()); }
+                    for (const t of valores) {
+                        if (!inlineMode || !window.IsaacApp) return;
+                        if (t === 'OUVINDO') IsaacApp.voiceState('listening');
+                        else if (t === 'FALANDO') IsaacApp.voiceState('speaking');
+                        else if (t === 'PRONTO' || FALHAS[t]) { if (FALHAS[t]) IsaacApp.toast(FALHAS[t]); endInline(); }
+                    }
+                }).observe(a, { childList: true, characterData: true, subtree: true });
+            })();
             window.IsaacVoice = {
+                toggleInline,
                 open: openVoice,
                 close: closeVoice,
                 isOpen: () => overlayOpen,
@@ -1348,5 +1399,5 @@
                 if (!overlayOpen) return;
                 if (document.hidden) stopSphere(); else startSphere();
             });
-            document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && overlayOpen) closeVoice(); });
+            document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (overlayOpen) closeVoice(); else if (inlineMode) toggleInline(); });
         })();
