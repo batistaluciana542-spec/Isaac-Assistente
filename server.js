@@ -23,7 +23,7 @@ import { askGrokForIsaac, reviewGrokAnswer, reviewIsaacSecondAnswer, grokFinalCo
 import { validateLearning as validateLearningCore, validateFact as validateFactCore, scoreAnswer } from "./confidence.js";
 import { persistConversation, persistLearning, persistenceInfo, exportPersistenceData } from "./learning-store.js";
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
-import { analyzeQuery, composeAnswer, extractMainText, stripCitationMarkers, isFailureAnswer } from "./qa.js";
+import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer } from "./qa.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -1571,7 +1571,7 @@ async function handleChat(b, progress=()=>{}){
  const timeScope=String(parsedIntent?.timeScope||"").toUpperCase();
  const temporalInstruction=timeScope==="CURRENT_FUTURE"?" Priorize informações atuais e futuras; não responda com história antiga.":timeScope==="HISTORICAL"?" Priorize informações históricas.":"";
  const researchQuestion=place?(modelResearchQuery+" "+place+temporalInstruction).trim():(modelResearchQuery+temporalInstruction).trim();
- let r={queries:[],searchQuery:"",sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false;
+ let r={queries:[],searchQuery:"",sources:[],analysis:{totalSources:0},conflicts:[],followups:[]},searched=false,groundedLookup=false;
  if(researchMode){
   searched=true;
   progress("pesquisando","Não encontrei uma resposta local suficiente. Pesquisando na web para tentar ajudar");
@@ -1584,7 +1584,29 @@ async function handleChat(b, progress=()=>{}){
    ]); }catch(e){ logError(e,{route:"research-fast",sessionId}); r={queries:[researchQuestion],searchQuery:researchQuestion,sources:[],analysis:{totalSources:0},conflicts:[],followups:[],researchQuality:{failed:true}}; }
   progress("sintetizando","Organizando as informações encontradas");
  } else {
-  progress("raciocinando","Construindo a resposta com o conhecimento local");
+  // Pergunta factual (quem, quando, onde, o que é) no modo Rápido: antes de responder só de cabeça,
+  // confere de forma curta na Wikipédia. Se achar algo que trate do assunto, a resposta sai com fonte;
+  // se não achar, segue exatamente como antes (conhecimento local).
+  const wantsGrounding=knowledgeQuestion&&!stableKnowledge&&!memoryIntent&&!deterministicAction&&!isSimpleGreeting&&!localOnlyRequest
+   &&!["math","memory","learning"].includes(String(decision.kind||""))&&process.env.ISAAC_QUICK_GROUNDING!=="false";
+  if(wantsGrounding){
+   progress("pesquisando","Conferindo na Wikipédia para responder com fonte");
+   try{
+    const items=await Promise.race([
+     fallbackKnowledge(researchQuestion),
+     new Promise(resolve=>setTimeout(()=>resolve([]),3000))
+    ]);
+    const good=(items||[]).filter(x=>Number(x._score||0)>=2).slice(0,3);
+    const check=good.length?composeAnswerDetailed(researchQuestion,good):null;
+    // Só vale se a fonte trata mesmo do assunto (sem o aviso "não achei uma fonte que trate...").
+    if(check&&check.text&&!/^não achei uma fonte/i.test(check.text)&&!check.uncovered.length){
+     r={queries:[researchQuestion],searchQuery:researchQuestion,sources:good,analysis:{totalSources:good.length},conflicts:[],followups:[]};
+     searched=true;groundedLookup=true;
+     progress("buscando","Encontrei "+good.length+(good.length===1?" fonte":" fontes")+" na Wikipédia",{sources:good.map(x=>({title:x.title,url:x.url}))});
+    }
+   }catch(e){log("GROUNDING","Conferência rápida falhou; seguindo com o conhecimento local",{error:String(e?.message||e).slice(0,200)});}
+  }
+  if(!groundedLookup)progress("raciocinando","Construindo a resposta com o conhecimento local");
  }
  let answer="";
  const greetingAnswer=/^(?:oi|ola|olá|bom dia|boa tarde|boa noite|hey|e ai|e aí|fala ai|fala aí)(?:\s+isaac)?[!?.,\s]*$/i.test(String(rawQuestion||"").trim())
@@ -1599,8 +1621,13 @@ async function handleChat(b, progress=()=>{}){
   answer=stableKnowledge;
  }
  if(!answer){
-  if(researchMode)answer=await synthesizeResearch(researchQuestion,r,null);
+  if(researchMode||groundedLookup)answer=await synthesizeResearch(researchQuestion,r,null);
   else answer=initialLocalAnswer||await modelKnowledgeFallback(contextualQuestion);
+  if(groundedLookup&&(!answer||isFailureAnswer(answer))){ // a fonte não bastou: volta ao conhecimento local, sem fonte
+   groundedLookup=false;searched=false;answer="";
+   r={queries:[],searchQuery:"",sources:[],analysis:{totalSources:0},conflicts:[],followups:[]};
+   answer=initialLocalAnswer||await modelKnowledgeFallback(contextualQuestion);
+  }
  }
  if(isInsufficientKnowledgeAnswer(answer)){
   log("FALLBACK","Resposta de conhecimento insuficiente descartada para nova tentativa",{sessionId,question:String(contextualQuestion||"").slice(0,600)});
