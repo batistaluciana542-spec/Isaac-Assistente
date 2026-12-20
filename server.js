@@ -1532,10 +1532,13 @@ async function handleChat(b, progress=()=>{}){
  // são engolidos pelo modo de conversa só porque o classificador respondeu CONVERSA.
  const deterministicAction=/\b(cria|crie|criar|adiciona|adicione|adicionar|marca|marque|marcar|cancela|cancele|cancelar|remove|remova|remover|exclui|exclua|excluir|conclui|conclua|concluir|anota|anote|anotar|salva|salve|salvar|registra|registre|registrar|lembra|lembre|lembrar|guarda|guarde|guarda|coloca|coloque|colocar|faz|faca|faça|mostra|mostrar|lista|listar|consulta|consultar)\b/i.test(q);
  const commandMappedAction=Number(decision.commandConfidence||0)>=0.62 && !["CONVERSA","PESQUISAR_WEB","MEMORIA","MATEMATICA","CALCULO_IDADE"].includes(String(decision.commandIntent||""));
- const semanticQuestion=analysis.isQuestion||/^\s*(quanto|qual|quais|quem|quando|onde|como|por que|porque|o que|oque|me explica|me diga|me fala)\b/i.test(q);
+ const naturalKnowledgeStatement=/\b(?:marca|nome|fabricante|criador|origem|significado|defini[cç][aã]o|capital|pa[ií]s|cidade|empresa)\b/i.test(q)
+  && !deterministicAction
+  && q.length>=6;
+ const semanticQuestion=analysis.isQuestion||/^\s*(quanto|qual|quais|quem|quando|onde|como|por que|porque|o que|oque|me explica|me diga|me fala)\b/i.test(q)||naturalKnowledgeStatement;
  const statementNeedsResearch=shouldResearchStatement(contextualQuestion);
  const knowledgeQuestion=semanticQuestion&&["person","date","place","definition","choice","cause"].includes(String(analysis.questionType||""));
- const deterministicResearch=explicitResearch||analysis.needsResearch||parsedKind==="PESQUISAR_WEB"||statementNeedsResearch||knowledgeQuestion;
+ const deterministicResearch=explicitResearch||analysis.needsResearch||parsedKind==="PESQUISAR_WEB"||statementNeedsResearch||knowledgeQuestion||naturalKnowledgeStatement;
  // Perguntas simples e atemporais devem ser respondidas pelo conhecimento local/Gemma 4.
  // Só pesquisa se houver pedido explícito, necessidade real detectada, problema concreto ou decisão de pesquisa.
  const simpleLocalQuestion=semanticQuestion&&!explicitResearch&&!analysis.needsResearch&&!statementNeedsResearch&&decision.kind!=="research"&&!/\b(atual|atualmente|hoje|agora|recente|recentemente|not[ií]cia|not[ií]cias|últim[oa]|últimos|últimas)\b/i.test(q);
@@ -1556,7 +1559,7 @@ async function handleChat(b, progress=()=>{}){
  // a espera de 20+ segundos observada em perguntas básicas como "o que é uma IA?"
  // e "por que o céu parece azul?". Pesquisa explícita ou informação temporal
  // continua passando pela web. Testes locais também ficam fora da pesquisa.
- let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge&&!isSimpleGreeting&&!localOnlyRequest&&!simpleLocalQuestion&&(explicitResearch||analysis.needsResearch||statementNeedsResearch||decision.kind==="research");
+ let researchMode=!memoryIntent&&!deterministicAction&&!stableKnowledge&&!isSimpleGreeting&&!localOnlyRequest&&!simpleLocalQuestion&&(explicitResearch||analysis.needsResearch||statementNeedsResearch||decision.kind==="research"||naturalKnowledgeStatement);
  if(stableKnowledge)progress("conhecimento","Conhecimento local disponível como fallback");
  const asksLocation=/\b(onde|cidade|localiza[cç][aã]o|perto|pr[oó]ximo|clima|tempo|temperatura|previs[aã]o)\b/i.test(q);
  const place=asksLocation?(b.location?.city?b.location.city+" "+(b.location.region||""):await locationName(b.location)):"";
