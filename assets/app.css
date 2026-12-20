@@ -107,11 +107,6 @@ a.step-source:hover{border-color:#4a4d52}
 #mic-btn[data-voice="thinking"]{background:#282a2c;color:#8ab4f8}
 #mic-btn[data-voice="speaking"]{background:#1e3a5f;color:#d3e3fd}
 @keyframes micPulse{0%{box-shadow:0 0 0 0 rgba(138,180,248,.55)}100%{box-shadow:0 0 0 14px rgba(138,180,248,0)}}
-.voice-pill{display:flex;align-items:center;justify-content:center;gap:8px;width:fit-content;max-width:100%;margin:0 auto 8px;padding:5px 14px;border-radius:999px;background:#1e1f20;border:1px solid #333537;color:#c4c7c5;font-size:12px;letter-spacing:.02em}
-.voice-pill[hidden]{display:none}
-.voice-pill .voice-dot{width:8px;height:8px;border-radius:50%;background:#8ab4f8;flex:none;animation:dotBlink 1s ease-in-out infinite}
-.voice-pill[data-state="speaking"] .voice-dot{background:#81c995}
-@keyframes dotBlink{0%,100%{opacity:1}50%{opacity:.3}}
-@media (prefers-reduced-motion:reduce){#mic-btn[data-voice="listening"],.voice-pill .voice-dot{animation:none}}
+@media (prefers-reduced-motion:reduce){#mic-btn[data-voice="listening"]{animation:none}}
 /* Durante a conversa por voz, o próprio microfone é o botão de parar */
 .input-bar-container:has(#mic-btn:not([data-voice="idle"])) #send-btn{display:none}

@@ -322,7 +322,7 @@
   const body=block.querySelector('.markdown-body');
   log('PERGUNTA',text);
   try{
-   const data=await Isaac.request(text,{signal:controller.signal,sessionId:chat.id,deep:settings.mode==='pro',onStatus:s=>{card.step(s);scrollToBottom(false);if(viaVoice)voiceState('thinking',Isaac.activityLabel(s))}});
+   const data=await Isaac.request(text,{signal:controller.signal,sessionId:chat.id,deep:settings.mode==='pro',onStatus:s=>{card.step(s);scrollToBottom(false);if(viaVoice)voiceState('thinking')}});
    const answer=String(data&&data.answer||'').trim()||'Não consegui gerar uma resposta.';
    const sources=Isaac.cleanSources(data&&data.sources);
    const summary=card.finish(false);
@@ -435,19 +435,13 @@
   }
  }
 
- /* ---------- Estado do microfone (botão + faixa de status) ---------- */
- const VOICE_TEXT={listening:'Ouvindo… pode falar',thinking:'Pensando…',speaking:'Falando… toque no botão para parar'};
- function voiceState(state,detail){
-  const btn=$('mic-btn'),pill=$('voice-pill'),txt=$('voice-pill-text');
+ /* ---------- Estado do microfone (cor e ícone do botão) ---------- */
+ function voiceState(state){
+  const btn=$('mic-btn');
   if(!btn)return;
   btn.dataset.voice=state;
-  const active=state!=='idle';
-  btn.setAttribute('aria-label',state==='idle'?'Conversar por voz':(state==='listening'?'Parar de ouvir':'Parar a voz'));
-  btn.title=btn.getAttribute('aria-label');
-  if(pill){
-   pill.hidden=!active;pill.dataset.state=state;
-   if(txt)txt.textContent=state==='thinking'&&detail?String(detail).replace(/^\s+|\s+$/g,'').toLowerCase().replace(/^./,c=>c.toUpperCase()):(VOICE_TEXT[state]||'');
-  }
+  const label=state==='idle'?'Conversar por voz':(state==='listening'?'Parar de ouvir':'Parar a voz');
+  btn.setAttribute('aria-label',label);btn.title=label;
  }
 
  /* ---------- Ponte com a conversa por voz ---------- */
