@@ -1,9 +1,50 @@
-/* Utilidades compartilhadas pelos outros scripts da página (carregado primeiro). */
+/* Utilidades compartilhadas pelos outros scripts da página (carregado antes deles). */
 (function(){
  const Isaac=window.Isaac=window.Isaac||{};
 
  const ESC={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
  Isaac.esc=function(value){return String(value??'').replace(/[&<>"']/g,m=>ESC[m])};
+ Isaac.hostOf=function(url){try{return new URL(url).hostname.replace(/^www\./,'')}catch(_){return ''}};
+
+ /* Fontes devolvidas pelo servidor -> lista curta e segura ({title,url}), só links http(s), sem repetir. */
+ Isaac.cleanSources=function(list,max){
+  const out=[],seen=new Set();
+  for(const s of Array.isArray(list)?list:[]){
+   const url=String(s&&s.url||'');
+   if(!/^https?:\/\//i.test(url)||seen.has(url))continue;
+   seen.add(url);
+   out.push({title:String(s.title||Isaac.hostOf(url)||url).replace(/\s+/g,' ').trim().slice(0,100),url:url.slice(0,500)});
+   if(out.length>=(max||6))break;
+  }
+  return out;
+ };
+
+ /* Copia texto para a área de transferência (com plano B para navegadores sem a API). */
+ Isaac.copyText=function(text){
+  return new Promise(resolve=>{
+   const fallback=()=>{
+    const area=document.createElement('textarea');
+    area.value=text;area.setAttribute('readonly','');area.style.cssText='position:fixed;opacity:0;pointer-events:none';
+    document.body.appendChild(area);area.select();
+    let ok=false;try{ok=document.execCommand('copy')}catch(_){}
+    area.remove();resolve(ok);
+   };
+   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(()=>resolve(true),fallback);
+   else fallback();
+  });
+ };
+
+ /* ---------- Configurações guardadas no aparelho ---------- */
+ Isaac.settings=function(){
+  try{return JSON.parse(localStorage.getItem('isaac_settings_v1')||'{}')||{}}catch(_){return {}}
+ };
+ /* Cabeçalhos das chamadas ao servidor. A chave só é enviada se a pessoa preencheu nas configurações. */
+ Isaac.headers=function(extra){
+  const h=Object.assign({'Content-Type':'application/json'},extra||{});
+  const key=String(Isaac.settings().apiKey||'').trim();
+  if(key)h['x-api-key']=key;
+  return h;
+ };
 
  /* ---------- Markdown seguro ----------
     Todo o texto é escapado ANTES de virar HTML, então nada vindo do servidor ou de páginas da web
@@ -30,13 +71,17 @@
   while(i<lines.length){
    const line=lines[i];
    if(/^\s*```/.test(line)){
-    flush();const buf=[];i++;
+    flush();
+    const lang=((line.match(/^\s*```\s*([\w+#.-]{1,20})/)||[])[1]||'texto').toLowerCase();
+    const buf=[];i++;
     while(i<lines.length&&!/^\s*```\s*$/.test(lines[i])){buf.push(lines[i]);i++}
-    i++;out.push('<pre><code>'+Isaac.esc(buf.join('\n'))+'</code></pre>');continue;
+    i++;
+    out.push('<div class="code-block"><div class="code-header"><span>'+Isaac.esc(lang)+'</span><button type="button" data-copy-code>Copiar código</button></div><pre><code>'+Isaac.esc(buf.join('\n'))+'</code></pre></div>');
+    continue;
    }
    if(!line.trim()){flush();i++;continue}
-   const h=line.match(/^\s{0,3}#{1,4}\s+(.+)$/);
-   if(h){flush();out.push('<h4>'+inline(h[1])+'</h4>');i++;continue}
+   const h=line.match(/^\s{0,3}(#{1,4})\s+(.+)$/);
+   if(h){flush();const tag=h[1].length<=2?'h2':'h3';out.push('<'+tag+'>'+inline(h[2])+'</'+tag+'>');i++;continue}
    if(isBullet(line)){
     flush();const items=[];
     while(i<lines.length&&isBullet(lines[i])){items.push(lines[i].replace(/^\s*[-*•]\s+/,''));i++}
@@ -77,15 +122,15 @@
     Usa /api/chat/stream (Server-Sent Events via fetch). Devolve o resultado final ("done"), ou null se o
     stream não estiver disponível — nesse caso quem chamou usa o /api/chat normal. */
  Isaac.streamChat=async function(opts){
-  const {question,sessionId,signal,onStatus}=opts||{};
+  const {question,sessionId,signal,onStatus,deep}=opts||{};
   let response;
   try{
    response=await fetch('/api/chat/stream',{
     method:'POST',
-    headers:{'Content-Type':'application/json',Accept:'text/event-stream'},
+    headers:Isaac.headers({Accept:'text/event-stream'}),
     credentials:'same-origin',
     signal,
-    body:JSON.stringify({question,candidates:[question],sessionId:sessionId||'default'})
+    body:JSON.stringify({question,candidates:[question],sessionId:sessionId||'default',deep:deep===true})
    });
   }catch(err){
    if(err&&err.name==='AbortError')throw err;
@@ -124,5 +169,24 @@
    return null;
   }
   return result;
+ };
+
+ /* Pergunta ao Isaac: tenta o stream (com as etapas reais) e, se não houver, usa o chat normal. */
+ Isaac.request=async function(question,opts){
+  const {signal,sessionId,onStatus,deep}=opts||{};
+  const streamed=await Isaac.streamChat({question,signal,sessionId,onStatus,deep});
+  if(streamed)return streamed;
+  const response=await fetch('/api/chat',{
+   method:'POST',
+   headers:Isaac.headers(),
+   credentials:'same-origin',
+   signal,
+   body:JSON.stringify({question,candidates:[question],sessionId:sessionId||'default',deep:deep===true})
+  });
+  let data=null;
+  try{data=await response.json()}catch(_){}
+  if(!response.ok)throw Error(data?.error||('Falha ao conectar com o núcleo de IA (HTTP '+response.status+').'));
+  if(!data)throw Error('O servidor não retornou uma resposta válida.');
+  return data;
  };
 })();

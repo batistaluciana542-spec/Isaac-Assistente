@@ -1480,7 +1480,8 @@ async function handleChat(b, progress=()=>{}){
  const longTermContext=formatLongTermMemory(longTermItems);
  const analysis=analyzeQuestion(contextualQuestion,conversationContext);
  const decision=decide(contextualQuestion,memory,conversationContext);
- const explicitResearch=/pesquis|internet|fonte|fontes|not[ií]cia|atualiza[cç][aã]o|not[ií]cia|pre[cç]o|compare|comparar|clima|tempo|temperatura|previs[aã]o/i.test(contextualQuestion);
+ // Modo "Pro" da interface (b.deep) força a pesquisa na web, como se a pessoa tivesse pedido "pesquise".
+ const explicitResearch=b.deep===true||/pesquis|internet|fonte|fontes|not[ií]cia|atualiza[cç][aã]o|not[ií]cia|pre[cç]o|compare|comparar|clima|tempo|temperatura|previs[aã]o/i.test(contextualQuestion);
  const memoryIntent=decision.kind==="memory"||asksHistory;
  const needsAnswer=analysis.isQuestion||decision.kind==="research";
  const initialLocalAnswer=memoryIntent?buildLocalAnswer(q,memory):buildLocalAnswer(q,memory);
@@ -1578,7 +1579,12 @@ if(!answer && semanticQuestion && !memoryIntent && !explicitResearch && decision
     new Promise((_,reject)=>setTimeout(()=>{rp2.stop();reject(new Error("fallback web timeout"))},budget))
    ]);
    const webAnswer=await synthesizeResearch(researchQuestion,rr,null);
-   if(webAnswer&&!/^(não consegui|nao consegui|ainda não tenho|ainda nao tenho)\b/i.test(webAnswer))answer=webAnswer;
+   if(webAnswer&&!/^(não consegui|nao consegui|ainda não tenho|ainda nao tenho)\b/i.test(webAnswer)){
+    answer=webAnswer;
+    // Marca que houve pesquisa e guarda consultas/fontes para a resposta (antes saíam vazias).
+    searched=true;
+    r=rr;
+   }
   }catch(e){log("FALLBACK","Fallback web não conseguiu recuperar resposta",{question:contextualQuestion.slice(0,500),error:String(e?.message||e).slice(0,250)});}
 }
 if(!answer && semanticQuestion && !memoryIntent && !webResearchTried){

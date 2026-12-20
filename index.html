@@ -1,54 +1,302 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="theme-color" content="#131314">
     <title>Isaac</title>
-    
-<link rel="stylesheet" href="/assets/styles.css">
-<link rel="stylesheet" href="/assets/chat.css">
+    <!-- Fontes (se não carregarem, o navegador usa a fonte do sistema) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/tailwind.css">
+    <link rel="stylesheet" href="/assets/app.css">
+    <link rel="stylesheet" href="/assets/voz.css">
 </head>
-<body><button id="isaacHiddenMonitorButton" aria-label="Abrir monitor">LOGS</button>
-<div id="isaacMonitorPanel">
- <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacVoiceIsaacButton" type="button" style="border:1px solid rgba(80,220,255,.5);background:rgba(30,170,255,.12);color:#dffbff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">🎤 ISAAC</button><button id="isaacVoiceCloudButton" type="button" style="border:1px solid rgba(180,120,255,.5);background:rgba(130,70,255,.12);color:#eee0ff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">☁️ CLOUDFARE</button><button id="isaacWritingModeButton">CHAT</button><button id="isaacGroqToggle" class="isaac-groq-toggle" type="button">GROQ: ...</button><button id="isaacMonitorExport">BAIXAR DADOS</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
- <div id="isaacMonitorSummary">Monitor de atividade. Exibe ações, estados, pesquisas, fontes, respostas e erros registrados. O raciocínio interno privado da IA não é exibido.</div><div id="isaacMonitorFilters">
-<button type="button" data-filter="TODOS" class="active">TODOS</button>
-<button type="button" data-filter="PERGUNTA">PERGUNTAS</button>
-<button type="button" data-filter="RESPOSTA">RESPOSTAS</button>
-<button type="button" data-filter="PESQUISA">CONSULTAS</button>
-<button type="button" data-filter="FONTES">FONTES</button>
-<button type="button" data-filter="VOZ">VOZ</button>
-<button type="button" data-filter="ERRO">ERROS</button>
-</div>
-<div id="isaacMonitorSection">TODOS OS REGISTROS</div>
- <div id="isaacMonitorLog"></div>
-</div>
-<div id="isaacWritingModePanel" aria-hidden="true">
- <div id="isaacWritingHead"><div id="isaacWritingModeTitle">ISAAC // ESCRITA</div><button id="isaacWritingModeClose">FECHAR</button></div>
- <div id="isaacWritingConversation"></div>
- <div id="isaacWritingComposerBar"><input id="isaacWritingComposer" type="text" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" placeholder="Escreva para o Isaac..."><button id="isaacWritingSend" aria-label="Enviar mensagem">➤</button></div>
-</div>
-    <canvas id="energyCanvas"></canvas>
-    <div id="isaacActivity" style="position:fixed;left:50%;top:calc(50% + 150px);transform:translateX(-50%);width:min(88vw,520px);text-align:center;color:#8feaff;font:600 13px Arial,sans-serif;letter-spacing:1.8px;text-shadow:0 0 10px rgba(70,210,255,.65);pointer-events:none;z-index:10;opacity:.9;">PRONTO</div>
-    <div id="isaacCameraRecording" aria-live="polite">● CÂMERA GRAVANDO</div>
-    <button id="isaacCameraCallButton" type="button" aria-label="Iniciar chamada automática da câmera">Iniciar</button>
-    <div id="isaacCameraQuestion" aria-hidden="true">
-        <div id="isaacCameraQuestionCard" role="dialog" aria-modal="true" aria-labelledby="isaacCameraQuestionTitle">
-            <div id="isaacCameraQuestionTitle">Enviar Perguntas?</div>
-            <div id="isaacCameraQuestionActions">
-                <button id="isaacCameraQuestionYes" type="button">SIM</button>
-                <button id="isaacCameraQuestionNo" type="button">NÃO</button>
+<body class="h-dvh w-screen flex bg-[#131314] text-[#e3e3e3] overflow-hidden selection:bg-blue-500/30">
+
+    <!-- Fundo escuro do menu no celular -->
+    <div id="sidebar-overlay" class="fixed inset-0 bg-black/60 z-30 hidden md:hidden transition-opacity" data-action="close-sidebar"></div>
+
+    <!-- Menu lateral -->
+    <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-[280px] bg-[#1e1f20] flex flex-col justify-between transition-all duration-300 ease-in-out -translate-x-full md:translate-x-0 border-r border-[#333537]/50 shrink-0">
+        <div class="p-3 flex flex-col gap-4 overflow-hidden flex-1">
+            <div class="flex items-center justify-between px-2 pt-1">
+                <button type="button" data-action="toggle-sidebar" class="p-2 rounded-full hover:bg-[#282a2c] text-[#c4c7c5] transition-colors" title="Recolher menu" aria-label="Recolher menu">
+                    <i data-lucide="menu" class="w-5 h-5"></i>
+                </button>
+                <span class="text-xs font-medium text-[#c4c7c5]/70 uppercase tracking-wider sidebar-label">Histórico</span>
+            </div>
+
+            <button type="button" data-action="new-chat" class="flex items-center gap-3 w-fit md:w-full px-4 py-3 rounded-full bg-[#282a2c] hover:bg-[#333537] text-[#e3e3e3] text-sm font-medium transition-all border border-[#333537]/60 shadow-sm active:scale-[0.98]">
+                <i data-lucide="plus" class="w-5 h-5 text-[#c4c7c5]"></i>
+                <span class="sidebar-label truncate">Nova conversa</span>
+            </button>
+
+            <div class="flex flex-col flex-1 overflow-hidden mt-2">
+                <div class="px-3 mb-2 text-xs font-medium text-[#c4c7c5] sidebar-label">Recentes</div>
+                <div id="chat-list" class="flex-1 overflow-y-auto space-y-1 pr-1"></div>
+            </div>
+        </div>
+
+        <div class="p-3 border-t border-[#333537]/50 flex flex-col gap-1" style="padding-bottom:max(0.75rem,env(safe-area-inset-bottom))">
+            <button type="button" data-action="open-settings" class="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors">
+                <i data-lucide="settings" class="w-4 h-4 text-[#c4c7c5]"></i>
+                <span class="sidebar-label">Configurações</span>
+            </button>
+            <div class="flex items-center gap-2 px-3 py-2 text-[11px] text-[#c4c7c5]/70 sidebar-label" role="status">
+                <span id="conn-dot" class="w-2 h-2 rounded-full bg-[#5f6368]"></span>
+                <span id="conn-text">Verificando conexão…</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Área principal -->
+    <main class="flex-1 flex flex-col h-full min-w-0 relative bg-[#131314]">
+
+        <header class="h-16 px-4 flex items-center justify-between shrink-0 z-20" style="padding-top:env(safe-area-inset-top)">
+            <div class="flex items-center gap-2">
+                <button type="button" id="mobile-menu-btn" data-action="toggle-sidebar" class="p-2 rounded-full hover:bg-[#282a2c] text-[#c4c7c5] transition-colors md:hidden" aria-label="Abrir menu">
+                    <i data-lucide="menu" class="w-5 h-5"></i>
+                </button>
+                <button type="button" id="desktop-expand-btn" data-action="toggle-sidebar" class="p-2 rounded-full hover:bg-[#282a2c] text-[#c4c7c5] transition-colors hidden" aria-label="Mostrar menu">
+                    <i data-lucide="panel-left" class="w-5 h-5"></i>
+                </button>
+
+                <div class="relative" id="model-picker">
+                    <button type="button" data-action="toggle-model-menu" class="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-[#1e1f20] transition-colors" aria-haspopup="true">
+                        <span id="assistant-name-header" class="text-lg font-medium text-[#e3e3e3] tracking-tight">Isaac</span>
+                        <span id="current-model-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#282a2c] text-[#c4c7c5] border border-[#333537]">Rápido</span>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-[#c4c7c5]"></i>
+                    </button>
+
+                    <div id="model-dropdown" class="hidden absolute left-0 top-full mt-2 w-64 bg-[#1e1f20] border border-[#333537] rounded-2xl shadow-2xl p-2 z-50">
+                        <div class="px-3 py-1.5 text-[11px] font-medium text-[#c4c7c5]/80 uppercase">Escolha o modo</div>
+                        <button type="button" data-action="select-model" data-mode="rapido" class="w-full flex items-start gap-3 p-2.5 rounded-xl hover:bg-[#282a2c] text-left transition-colors">
+                            <i data-lucide="zap" class="w-4 h-4 text-blue-400 mt-0.5 shrink-0"></i>
+                            <div>
+                                <div class="text-sm font-medium text-[#e3e3e3] flex items-center gap-2">
+                                    Rápido
+                                    <i id="check-rapido" data-lucide="check" class="w-3.5 h-3.5 text-blue-400"></i>
+                                </div>
+                                <div class="text-xs text-[#c4c7c5]/80">Respostas ágeis para o dia a dia</div>
+                            </div>
+                        </button>
+                        <button type="button" data-action="select-model" data-mode="pro" class="w-full flex items-start gap-3 p-2.5 rounded-xl hover:bg-[#282a2c] text-left transition-colors">
+                            <i data-lucide="sparkles" class="w-4 h-4 text-purple-400 mt-0.5 shrink-0"></i>
+                            <div>
+                                <div class="text-sm font-medium text-[#e3e3e3] flex items-center gap-2">
+                                    Pro
+                                    <i id="check-pro" data-lucide="check" class="w-3.5 h-3.5 text-purple-400 hidden"></i>
+                                </div>
+                                <div class="text-xs text-[#c4c7c5]/80">Sempre pesquisa na web antes de responder</div>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button type="button" data-action="new-chat" class="p-2 rounded-full hover:bg-[#282a2c] text-[#c4c7c5] transition-colors md:hidden" title="Nova conversa" aria-label="Nova conversa">
+                    <i data-lucide="square-pen" class="w-5 h-5"></i>
+                </button>
+                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 via-purple-500 to-pink-500 flex items-center justify-center text-xs font-bold text-white shadow-md select-none" title="Perfil do usuário">
+                    U
+                </div>
+            </div>
+        </header>
+
+        <!-- Mensagens / tela inicial -->
+        <div id="chat-container" class="flex-1 overflow-y-auto px-4 md:px-6 pb-6">
+            <div class="max-w-4xl mx-auto w-full h-full flex flex-col">
+
+                <div id="welcome-screen" class="welcome-glow flex-1 flex flex-col items-center justify-center py-8 md:py-12">
+                    <div class="relative z-10 text-center mb-10 md:mb-12 max-w-2xl">
+                        <h1 class="text-4xl sm:text-5xl font-semibold tracking-tight isaac-gradient-text leading-tight mb-3">
+                            Olá, como posso ajudar hoje?
+                        </h1>
+                        <p class="text-base sm:text-lg text-[#c4c7c5]/80 font-normal">
+                            Pergunte, pesquise na web, faça contas ou converse por voz com o Isaac.
+                        </p>
+                    </div>
+
+                    <div class="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
+                        <button type="button" data-action="suggestion" data-prompt="Quanto é 25 vezes 4?" class="suggestion-card card-blue group">
+                            <div class="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-400/25 flex items-center justify-center mb-4 text-blue-400 group-hover:scale-105 transition-transform">
+                                <i data-lucide="calculator" class="w-5 h-5"></i>
+                            </div>
+                            <div class="text-sm font-semibold text-white mb-1">Contas e cálculos</div>
+                            <div class="text-xs text-[#c4c7c5]/75 leading-relaxed">Resolve contas na hora, sem precisar de internet</div>
+                        </button>
+
+                        <button type="button" data-action="suggestion" data-prompt="Quem foi Santos Dumont?" class="suggestion-card card-purple group">
+                            <div class="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-400/25 flex items-center justify-center mb-4 text-purple-400 group-hover:scale-105 transition-transform">
+                                <i data-lucide="search" class="w-5 h-5"></i>
+                            </div>
+                            <div class="text-sm font-semibold text-white mb-1">Pesquisar um assunto</div>
+                            <div class="text-xs text-[#c4c7c5]/75 leading-relaxed">Busca em fontes da web e mostra de onde veio</div>
+                        </button>
+
+                        <button type="button" data-action="suggestion" data-prompt="Como funciona um ventilador?" class="suggestion-card card-cyan group">
+                            <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center mb-4 text-sky-400 group-hover:scale-105 transition-transform">
+                                <i data-lucide="lightbulb" class="w-5 h-5"></i>
+                            </div>
+                            <div class="text-sm font-semibold text-white mb-1">Entender como funciona</div>
+                            <div class="text-xs text-[#c4c7c5]/75 leading-relaxed">Explicações curtas, tiradas das fontes que ele leu</div>
+                        </button>
+
+                        <button type="button" data-action="open-voice" class="suggestion-card card-amber group">
+                            <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/25 flex items-center justify-center mb-4 text-amber-400 group-hover:scale-105 transition-transform">
+                                <i data-lucide="mic" class="w-5 h-5"></i>
+                            </div>
+                            <div class="text-sm font-semibold text-white mb-1">Conversar por voz</div>
+                            <div class="text-xs text-[#c4c7c5]/75 leading-relaxed">Fale com o Isaac e ouça a resposta</div>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="messages-list" class="hidden flex-col gap-7 pt-6 pb-8 max-w-3xl mx-auto w-full" role="log" aria-live="polite"></div>
+            </div>
+        </div>
+
+        <!-- Barra de entrada -->
+        <div class="shrink-0 px-3 sm:px-6 pt-2 bg-gradient-to-t from-[#131314] via-[#131314] to-transparent" style="padding-bottom:max(1.25rem,env(safe-area-inset-bottom))">
+            <div class="max-w-3xl mx-auto">
+                <div class="input-bar-container relative flex items-center gap-2 mx-auto">
+
+                    <button type="button" id="clear-input-btn" data-action="clear-input" class="p-2.5 rounded-full text-[#c4c7c5] hover:bg-[#282a2c] hover:text-white transition-colors shrink-0 hidden" title="Limpar texto" aria-label="Limpar texto">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+
+                    <textarea
+                        id="user-input"
+                        rows="1"
+                        enterkeyhint="send"
+                        autocomplete="off"
+                        autocapitalize="sentences"
+                        placeholder="Pergunte ao Isaac..."
+                        aria-label="Mensagem para o Isaac"
+                        class="flex-1 bg-transparent text-[#e3e3e3] placeholder-[#c4c7c5]/60 text-[15px] leading-6 py-2 px-2 resize-none focus:outline-none max-h-44 overflow-y-auto"
+                    ></textarea>
+
+                    <!-- Conversa por voz (abre a esfera e já começa a ouvir) -->
+                    <button type="button" id="mic-btn" data-action="open-voice" class="p-2.5 rounded-full text-[#c4c7c5] hover:bg-[#282a2c] hover:text-white transition-colors shrink-0" title="Conversar por voz" aria-label="Conversar por voz">
+                        <i data-lucide="mic" class="w-5 h-5"></i>
+                    </button>
+
+                    <button type="button" id="send-btn" data-action="send" disabled class="p-2.5 rounded-full bg-[#282a2c] text-[#c4c7c5]/40 transition-all shrink-0 disabled:cursor-not-allowed" aria-label="Enviar mensagem">
+                        <i data-lucide="send-horizontal" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <p class="text-[11px] text-center text-[#c4c7c5]/50 mt-2.5 px-2">
+                    A IA pode cometer erros. Verifique informações importantes.
+                </p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Configurações -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Configurações">
+        <div class="w-full max-w-md bg-[#1e1f20] border border-[#333537] rounded-3xl p-6 shadow-2xl max-h-[92dvh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg font-semibold text-white flex items-center gap-2">
+                    <i data-lucide="sliders-horizontal" class="w-5 h-5 text-blue-400"></i>
+                    Configurações
+                </h2>
+                <button type="button" data-action="close-settings" class="p-1.5 rounded-full hover:bg-[#282a2c] text-[#c4c7c5]" aria-label="Fechar">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label for="setting-name" class="block text-xs font-medium text-[#c4c7c5] mb-1.5">Nome do assistente</label>
+                    <input id="setting-name" type="text" maxlength="24" placeholder="Ex: Isaac" class="w-full bg-[#131314] border border-[#333537] rounded-xl px-3.5 py-2.5 text-sm text-[#e3e3e3] focus:outline-none focus:border-blue-500">
+                </div>
+
+                <div>
+                    <label for="setting-apikey" class="block text-xs font-medium text-[#c4c7c5] mb-1.5">Chave da API do Isaac (opcional)</label>
+                    <input id="setting-apikey" type="password" autocomplete="off" placeholder="Deixe vazio se o servidor não pede chave" class="w-full bg-[#131314] border border-[#333537] rounded-xl px-3.5 py-2.5 text-sm text-[#e3e3e3] focus:outline-none focus:border-blue-500">
+                    <p class="text-[11px] text-[#c4c7c5]/60 mt-1">Só é preciso se o servidor foi configurado com ISAAC_API_KEY. Fica guardada apenas neste aparelho.</p>
+                </div>
+
+                <button type="button" data-action="open-monitor" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-[#131314] border border-[#333537] hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors text-left">
+                    <i data-lucide="scroll-text" class="w-4 h-4 text-blue-400"></i>
+                    <div class="flex-1">
+                        <div class="font-medium">Monitor e logs</div>
+                        <div class="text-[11px] text-[#c4c7c5]/60">Perguntas, fontes, erros, voz e backup dos dados</div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-[#c4c7c5]"></i>
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between mt-6 pt-4 border-t border-[#333537]">
+                <button type="button" data-action="clear-all" class="text-xs text-red-400 hover:text-red-300 font-medium px-2 py-1 rounded-lg hover:bg-red-500/10 transition-colors">
+                    Limpar todo o histórico
+                </button>
+                <div class="flex gap-2">
+                    <button type="button" data-action="close-settings" class="px-4 py-2 rounded-full text-sm text-[#c4c7c5] hover:bg-[#282a2c] transition-colors">Cancelar</button>
+                    <button type="button" data-action="save-settings" class="px-5 py-2 rounded-full text-sm font-medium bg-blue-500 hover:bg-blue-400 text-white transition-colors">Salvar</button>
+                </div>
             </div>
         </div>
     </div>
-    <button id="isaacHiddenKeyboardButton" aria-label="Abrir teclado para escrever"></button>
-    <input id="isaacTextComposer" type="text" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" placeholder="Escreva para o Isaac...">
-    <button id="isaacTextSend" aria-label="Enviar mensagem">➤</button>
 
+    <!-- Aviso rápido -->
+    <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-[70] bg-[#282a2c] border border-[#333537] text-[#e3e3e3] text-sm px-4 py-2 rounded-full shadow-xl opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2" role="status">
+        <i data-lucide="circle-check" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toast-msg">Copiado!</span>
+    </div>
+
+    <!-- Conversa por voz: esfera, estado, legenda e câmera -->
+    <div id="voiceOverlay" aria-hidden="true" role="dialog" aria-label="Conversa por voz">
+        <canvas id="energyCanvas"></canvas>
+        <button type="button" id="voiceClose" data-action="close-voice" aria-label="Fechar conversa por voz">
+            <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+        <div id="isaacCameraRecording" aria-live="polite">● CÂMERA GRAVANDO</div>
+        <button id="isaacCameraCallButton" type="button" aria-label="Iniciar chamada automática da câmera">Iniciar</button>
+        <div id="isaacActivity" role="status" aria-live="polite">PRONTO</div>
+        <div id="voiceCaption" aria-live="polite">
+            <div id="voiceCaptionUser"></div>
+            <div id="voiceCaptionIsaac"></div>
+        </div>
+        <div id="voiceHint">Toque na esfera para falar</div>
+        <div id="isaacCameraQuestion" aria-hidden="true">
+            <div id="isaacCameraQuestionCard" role="dialog" aria-modal="true" aria-labelledby="isaacCameraQuestionTitle">
+                <div id="isaacCameraQuestionTitle">Enviar Perguntas?</div>
+                <div id="isaacCameraQuestionActions">
+                    <button id="isaacCameraQuestionYes" type="button">SIM</button>
+                    <button id="isaacCameraQuestionNo" type="button">NÃO</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Monitor técnico (logs, fontes, voz, backup) -->
+    <button id="isaacHiddenMonitorButton" type="button" hidden aria-label="Abrir monitor">LOGS</button>
+    <div id="isaacMonitorPanel">
+        <div id="isaacMonitorHead"><div id="isaacMonitorTitle">ISAAC // MONITOR</div><div><button id="isaacVoiceIsaacButton" type="button" style="border:1px solid rgba(80,220,255,.5);background:rgba(30,170,255,.12);color:#dffbff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">🎤 ISAAC</button><button id="isaacVoiceCloudButton" type="button" style="border:1px solid rgba(180,120,255,.5);background:rgba(130,70,255,.12);color:#eee0ff;border-radius:10px;padding:8px 10px;margin-right:5px;font:700 10px Arial,sans-serif;">☁️ CLOUDFARE</button><button id="isaacGroqToggle" class="isaac-groq-toggle" type="button">GROQ: ...</button><button id="isaacMonitorExport">BAIXAR DADOS</button><button id="isaacMonitorCopy">COPIAR</button><button id="isaacMonitorBottom">↓ FIM</button><button id="isaacMonitorClose">FECHAR</button><button id="isaacMonitorClear">LIMPAR</button></div></div>
+        <div id="isaacMonitorSummary">Monitor de atividade. Exibe ações, estados, pesquisas, fontes, respostas e erros registrados. O raciocínio interno privado da IA não é exibido.</div><div id="isaacMonitorFilters">
+            <button type="button" data-filter="TODOS" class="active">TODOS</button>
+            <button type="button" data-filter="PERGUNTA">PERGUNTAS</button>
+            <button type="button" data-filter="RESPOSTA">RESPOSTAS</button>
+            <button type="button" data-filter="PESQUISA">CONSULTAS</button>
+            <button type="button" data-filter="FONTES">FONTES</button>
+            <button type="button" data-filter="VOZ">VOZ</button>
+            <button type="button" data-filter="ERRO">ERROS</button>
+        </div>
+        <div id="isaacMonitorSection">TODOS OS REGISTROS</div>
+        <div id="isaacMonitorLog"></div>
+    </div>
+
+    <script src="/assets/js/icons.js"></script>
     <script src="/assets/js/util.js"></script>
-<script src="/assets/js/esfera-voz.js"></script>
-<script src="/assets/js/monitor.js"></script>
-<script src="/assets/js/teclado.js"></script><script src="/assets/js/chat-escrita.js"></script>
-<script src="/assets/js/camera.js"></script>
-<script src="/assets/js/proativo.js"></script></body>
+    <script src="/assets/js/esfera-voz.js"></script>
+    <script src="/assets/js/monitor.js"></script>
+    <script src="/assets/js/camera.js"></script>
+    <script src="/assets/js/proativo.js"></script>
+    <script src="/assets/js/app.js"></script>
+</body>
 </html>

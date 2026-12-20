@@ -1139,7 +1139,7 @@
                     try{
                         voiceAbortController=new AbortController();
                         const voiceTimeout=setTimeout(()=>{try{voiceAbortController?.abort()}catch(_){}},180000);
-                        const data=await requestIsaacJson(question,voiceAbortController.signal,voiceSessionId,status=>{const a=document.getElementById('isaacActivity');if(a)a.textContent=Isaac.activityLabel(status)});
+                        const data=await requestIsaacJson(question,voiceAbortController.signal,currentVoiceSession(),status=>{const a=document.getElementById('isaacActivity');if(a)a.textContent=Isaac.activityLabel(status)});
                         if(window.isaacMonitorAdd){
                             window.isaacMonitorAdd('RESPOSTA',data.answer||'');
                             if(data.queries?.length)window.isaacMonitorAdd('PESQUISA','Consultas: '+data.queries.join(' | '));
@@ -1151,7 +1151,7 @@
                         // CLOUDFARE: Isaac só processa em segundo plano. A resposta
                         // que chega ao usuário é exclusivamente da Cloudflare.
                         if(voiceConversationMode==='isaac'){
-                            appendVoiceChatMessage('assistant',data.answer||'Não consegui gerar uma resposta.');
+                            appendVoiceChatMessage('assistant',data.answer||'Não consegui gerar uma resposta.',{sources:Isaac.cleanSources(data.sources)});
                             speakVoice(data.answer||'Não consegui gerar uma resposta.');
                         }else if(window.isaacMonitorAdd){
                             window.isaacMonitorAdd('ISAAC','Isaac processou em segundo plano; resposta ao usuário exclusiva com CLOUDFARE.');
@@ -1198,72 +1198,27 @@
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err?.message||'Não foi possível iniciar o reconhecimento.');
                 }
             }
-            function appendVoiceChatMessage(role,text){
-                const conversation=document.getElementById('isaacWritingConversation');
-                if(!conversation)return;
-                const el=document.createElement('div');
-                el.className='isaac-writing-msg '+(role==='user'?'isaac-writing-user':'isaac-writing-isaac');
-                el.textContent=String(text||'');
-                conversation.appendChild(el);
-                conversation.scrollTop=conversation.scrollHeight;
+            function appendVoiceChatMessage(role,text,meta){
+                const clean=String(text||'').trim();
+                if(!clean)return;
+                // Legenda na tela de voz (útil se o áudio falhar ou o som estiver baixo).
+                const cap=document.getElementById(role==='user'?'voiceCaptionUser':'voiceCaptionIsaac');
+                if(cap){
+                    cap.textContent=(role==='user'?'Você: ':'')+clean.slice(0,700);
+                    if(role==='user'){const other=document.getElementById('voiceCaptionIsaac');if(other)other.textContent=''}
+                }
+                // E a conversa fica salva no histórico do chat.
+                if(window.IsaacApp&&window.IsaacApp.voiceMessage)window.IsaacApp.voiceMessage(role,clean,meta||{});
+            }
+            // Cada conversa do chat tem a própria sessão no servidor; a voz usa a conversa aberta.
+            function currentVoiceSession(){
+                return (window.IsaacApp&&window.IsaacApp.sessionId&&window.IsaacApp.sessionId())||voiceSessionId;
             }
             async function requestIsaacJson(question, signal, sessionId, onStatus){
-                // Tenta primeiro o stream (com as etapas reais); se não estiver disponível, usa o chat normal.
-                const streamed=await Isaac.streamChat({question,signal,sessionId,onStatus});
-                if(streamed)return streamed;
-                const response=await fetch('/api/chat',{
-                    method:'POST',
-                    headers:{'Content-Type':'application/json'},
-                    credentials:'same-origin',
-                    signal,
-                    body:JSON.stringify({question,candidates:[question],sessionId:sessionId||'default'})
-                });
-                let data=null;
-                try{data=await response.json()}catch(_){}
-                if(!response.ok)throw Error(data?.error||('Falha ao conectar com o núcleo de IA (HTTP '+response.status+').'));
-                if(!data)throw Error('O servidor não retornou uma resposta válida.');
-                return data;
+                return Isaac.request(question,{signal,sessionId,onStatus});
             }
-            // Disponibiliza o cliente de chat para módulos separados da página, como o modo escrita.
             window.requestIsaacJson = requestIsaacJson;
 
-            async function sendTextToIsaac(question){
-                const text=cleanVoiceText(question);
-                if(!text)return;
-                const activity=document.getElementById('isaacActivity');
-                const input=document.getElementById('isaacTextComposer');
-                if(activity)activity.textContent='PENSANDO';
-                if(input)input.value='';
-                if(window.isaacMonitorAdd)window.isaacMonitorAdd('PERGUNTA',text);
-                try{
-                    const controller=new AbortController();
-                    const textTimeout=setTimeout(()=>controller.abort(),180000);
-                    const data=await requestIsaacJson(text,controller.signal,voiceSessionId,status=>{if(activity)activity.textContent=Isaac.activityLabel(status)});
-                    if(window.isaacMonitorAdd){
-                        window.isaacMonitorAdd('RESPOSTA',data.answer||'');
-                        if(data.queries?.length)window.isaacMonitorAdd('PESQUISA','Consultas: '+data.queries.join(' | '));
-                        if(data.sources?.length)window.isaacMonitorAdd('FONTES','Fontes encontradas:',data.sources);
-                    }
-                    clearTimeout(textTimeout);
-                    if(activity)activity.textContent='PRONTO';
-                    if(input)input.classList.remove('open');
-                    speakVoice(data.speechText||data.answer||'Não consegui gerar uma resposta.');
-                }catch(err){
-                    try{clearTimeout(textTimeout)}catch(_){}
-                    if(activity)activity.textContent='ERRO';
-                    if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err.message||'Não consegui processar sua solicitação.');
-                    if(input)input.classList.add('open');
-                    if(input)input.focus();
-                }
-            }
-            window.sendTextToIsaac = sendTextToIsaac;
-            function openTextComposer(){
-                const input=document.getElementById('isaacTextComposer');
-                if(!input)return;
-                input.classList.add('open');
-                input.focus();
-                if(window.isaacMonitorAdd)window.isaacMonitorAdd('TECLADO','Entrada de texto aberta.');
-            }
             function isCenterVoiceTap(x,y){return Math.hypot(x-centerX,y-centerY)<=baseRadius*1.18}
             function drawVoiceState(){if(!voiceListening&&!voiceBusy)return;ctx.save();ctx.globalCompositeOperation='lighter';const rr=baseRadius*(voiceListening?1.13:1.06);const alpha=voiceListening?0.55+Math.sin(time*7)*0.16:0.28+Math.sin(time*5)*0.08;ctx.beginPath();ctx.arc(centerX,centerY,rr,0,Math.PI*2);ctx.strokeStyle=voiceListening?'rgba(80,220,255,'+alpha+')':'rgba(175,90,255,'+alpha+')';ctx.lineWidth=voiceListening?2.8:2;ctx.stroke();ctx.restore()}
 
@@ -1288,17 +1243,19 @@
             }
 
             window.addEventListener('mousemove', (e) => {
+                if (!overlayOpen) return;
                 handlePointerMove(e.clientX, e.clientY);
             }, { passive: true });
 
             window.addEventListener('mousedown', (e) => {
+                if (!overlayOpen) return;
                 handlePointerMove(e.clientX, e.clientY);
                 triggerSurge();
                 if (isCenterVoiceTap(e.clientX, e.clientY)) startVoice();
             }, { passive: true });
 
             window.addEventListener('touchstart', (e) => {
-                if (e.touches.length > 0) {
+                if (overlayOpen && e.touches.length > 0) {
                     const x=e.touches[0].clientX, y=e.touches[0].clientY;
                     handlePointerMove(x,y);
                     triggerSurge();
@@ -1310,7 +1267,7 @@
             }, { passive: false });
 
             window.addEventListener('touchmove', (e) => {
-                if (e.touches.length > 0) {
+                if (overlayOpen && e.touches.length > 0) {
                     handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
                 }
             }, { passive: true });
@@ -1337,15 +1294,59 @@
                 drawSphereAndEye(time);
                 drawVoiceState();
 
-                requestAnimationFrame(render);
+                rafId = requestAnimationFrame(render);
             }
 
-            window.addEventListener('resize', resize, { passive: true });
+            window.addEventListener('resize', () => { if (overlayOpen) resize(); }, { passive: true });
 
-            window.onload = function () {
-                createSprites();
-                resize();
-                initEntities();
-                requestAnimationFrame(render);
+            /* ===== Tela de conversa por voz (abre sobre o chat) =====
+               A esfera só anima enquanto a tela está aberta, para poupar bateria no celular. */
+            const voiceOverlay = document.getElementById('voiceOverlay');
+            let overlayOpen = false, rafId = 0, sphereReady = false;
+            window.isaacWritingModeActive = true; // tela de voz fechada: o Isaac não fala em voz alta
+
+            function startSphere() {
+                if (!sphereReady) { createSprites(); resize(); initEntities(); sphereReady = true; }
+                else resize();
+                lastTimestamp = 0;
+                if (!rafId) rafId = requestAnimationFrame(render);
+            }
+            function stopSphere() {
+                if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+            }
+            function openVoice(opts) {
+                if (!voiceOverlay || overlayOpen) return;
+                overlayOpen = true;
+                window.isaacWritingModeActive = false;
+                voiceOverlay.classList.add('open');
+                voiceOverlay.setAttribute('aria-hidden', 'false');
+                if (window.lucide) lucide.createIcons(voiceOverlay);
+                startSphere();
+                const hint = document.getElementById('voiceHint');
+                const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if (hint) hint.textContent = SR ? 'Toque na esfera para falar' : 'Este navegador não tem reconhecimento de voz';
+                // Abrir pelo botão já começa a ouvir (o toque no botão conta como gesto do usuário).
+                if (opts && opts.listen && SR) startVoice();
+            }
+            function closeVoice() {
+                if (!overlayOpen) return;
+                stopVoice();
+                overlayOpen = false;
+                window.isaacWritingModeActive = true;
+                stopSphere();
+                voiceOverlay.classList.remove('open');
+                voiceOverlay.setAttribute('aria-hidden', 'true');
+                if (window.IsaacApp && window.IsaacApp.refresh) window.IsaacApp.refresh();
+            }
+            window.IsaacVoice = {
+                open: openVoice,
+                close: closeVoice,
+                isOpen: () => overlayOpen,
+                supported: () => !!(window.SpeechRecognition || window.webkitSpeechRecognition)
             };
+            document.addEventListener('visibilitychange', () => {
+                if (!overlayOpen) return;
+                if (document.hidden) stopSphere(); else startSphere();
+            });
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && overlayOpen) closeVoice(); });
         })();

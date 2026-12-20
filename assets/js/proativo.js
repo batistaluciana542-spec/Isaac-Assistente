@@ -22,6 +22,7 @@
   if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE','Aviso proativo exibido sem iniciar voz automaticamente.');
  }
  async function poll(){
+  if(document.hidden)return; // aba escondida: não gasta bateria nem dados
   try{
    const r=await fetch('/api/proactive',{cache:'no-store',credentials:'same-origin'});
    if(!r.ok)return;

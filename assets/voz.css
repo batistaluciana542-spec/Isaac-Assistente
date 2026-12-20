@@ -1,0 +1,318 @@
+/* Estilos da esfera de voz, da câmera e do monitor (derivado do antigo styles.css). */
+/* ===== base ===== */
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            overflow: hidden;
+            display: block;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+/* ===== base (continuação) ===== */
+#isaacMonitorPanel button{pointer-events:auto}
+#isaacCameraQuestion{position:fixed;inset:0;z-index:100001;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.42);backdrop-filter:blur(3px);pointer-events:auto}
+#isaacCameraQuestion.open{display:flex}
+#isaacCameraQuestionCard{width:min(88vw,380px);padding:26px 22px 22px;border:1px solid rgba(95,220,255,.36);border-radius:22px;background:rgba(3,9,18,.96);box-shadow:0 0 35px rgba(40,180,255,.2),inset 0 1px rgba(255,255,255,.05);text-align:center;color:#eafcff;font-family:Arial,sans-serif}
+#isaacCameraQuestionTitle{font-size:20px;font-weight:700;letter-spacing:.3px;margin-bottom:20px}
+#isaacCameraQuestionActions{display:flex;justify-content:center;gap:12px}
+#isaacCameraQuestionActions button{min-width:105px;height:44px;border-radius:13px;border:1px solid rgba(100,220,255,.35);background:rgba(50,180,255,.12);color:#dffaff;font:700 12px Arial,sans-serif;letter-spacing:1px;cursor:pointer}
+#isaacCameraQuestionActions button:active{transform:scale(.96)}
+#isaacCameraQuestionNo{background:rgba(255,255,255,.05)!important;border-color:rgba(180,210,220,.22)!important}
+#isaacCameraRecording{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99997;display:none;padding:7px 12px;border:1px solid rgba(255,90,90,.35);border-radius:999px;background:rgba(30,5,8,.82);color:#ffd9dc;font:700 10px Arial,sans-serif;letter-spacing:1.4px;pointer-events:none}
+#isaacCameraRecording.open{display:block}
+#isaacCameraCallButton{position:fixed;top:56px;right:10px;z-index:99997;height:38px;padding:0 13px;border:1px solid rgba(95,220,255,.42);border-radius:11px;background:rgba(4,12,22,.9);color:#bff5ff;font:700 10px Arial,sans-serif;letter-spacing:1px;box-shadow:0 0 16px rgba(40,180,255,.14);cursor:pointer;pointer-events:auto;touch-action:manipulation}
+#isaacCameraCallButton:active{transform:scale(.96)}
+#isaacCameraCallButton.recording{border-color:rgba(255,90,90,.5);color:#ffd9dc;background:rgba(30,5,8,.9)}
+#isaacCameraRecording:before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:#ff5b63;box-shadow:0 0 9px rgba(255,91,99,.9);animation:isaacCameraPulse 1s infinite}
+@keyframes isaacCameraPulse{0%,100%{opacity:1}50%{opacity:.35}}
+#isaacMonitorPanel{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.97);color:#d9f7ff;font-family:Arial,sans-serif;display:none;overflow:auto}
+#isaacMonitorPanel.open{display:block}
+#isaacMonitorHead{position:sticky;top:0;background:#05070b;border-bottom:1px solid rgba(100,220,255,.22);padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
+#isaacMonitorTitle{font-size:15px;letter-spacing:2px;color:#9beaff}
+#isaacMonitorClose{border:1px solid rgba(150,220,255,.3);background:#080c12;color:#fff;border-radius:8px;padding:7px 11px}
+.isaac-groq-toggle{border:1px solid rgba(255,190,90,.45);background:rgba(255,150,30,.08);color:#ffe1ad;border-radius:12px;padding:9px 12px;margin-right:6px;font:700 10px Arial,sans-serif;letter-spacing:1px;cursor:pointer;transition:.2s ease}.isaac-groq-toggle.off{border-color:rgba(100,230,170,.45);background:rgba(60,220,150,.08);color:#baffdf}.isaac-groq-toggle:active{transform:scale(.97)}
+/* Isaac Chat UI: visual-only enhancement. Behavior and voice controls remain unchanged. */
+/* Refinamento visual do chat e do monitor. A esfera/olho não é alterada. */
+#isaacMonitorPanel{
+ background:
+  radial-gradient(circle at 50% -8%,rgba(45,190,255,.09),transparent 34%),
+  radial-gradient(circle at 100% 70%,rgba(105,65,255,.07),transparent 32%),
+  linear-gradient(180deg,#02060b 0%,#04080e 55%,#020409 100%);
+ backdrop-filter:blur(18px);
+}
+#isaacMonitorHead{
+ padding:14px 14px 12px;
+ background:rgba(4,9,16,.92);
+ border-bottom:1px solid rgba(105,220,255,.13);
+ box-shadow:0 8px 28px rgba(0,0,0,.28);
+}
+#isaacMonitorTitle{font-size:13px;letter-spacing:1.8px;font-weight:800;text-shadow:0 0 14px rgba(80,210,255,.22)}
+#isaacMonitorTitle:before{
+ content:"";
+ display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;
+ background:#67e8ff;box-shadow:0 0 9px #48dfff,0 0 16px rgba(72,223,255,.4);
+}
+#isaacMonitorHead button{transition:.18s ease}
+#isaacMonitorHead button:active{transform:scale(.95)}
+#isaacMonitorSummary{
+ padding:10px 14px;
+ color:#718894;
+ font-size:10px;
+ line-height:1.45;
+ background:rgba(255,255,255,.012);
+}
+#isaacMonitorFilters{
+ gap:7px;padding:10px 12px;
+ background:rgba(3,7,12,.94);
+ border-bottom:1px solid rgba(255,255,255,.05);
+ box-shadow:0 5px 18px rgba(0,0,0,.18);
+}
+#isaacMonitorFilters button{
+ min-height:30px;padding:6px 10px;
+ border-radius:999px;
+ background:rgba(255,255,255,.035);
+ border-color:rgba(130,190,210,.16);
+ color:#78909a;
+ font-size:9px;
+ letter-spacing:.65px;
+ transition:.18s ease;
+}
+#isaacMonitorFilters button.active{
+ background:linear-gradient(135deg,rgba(35,180,255,.18),rgba(105,70,255,.12));
+ border-color:rgba(95,220,255,.52);
+ color:#dffbff;
+ box-shadow:0 0 14px rgba(45,190,255,.08);
+}
+#isaacMonitorSection{
+ padding:12px 14px 7px;
+ color:#63818d;
+ font-size:9px;
+ letter-spacing:1.2px;
+}
+#isaacMonitorLog{padding:4px 10px 32px}
+.isaac-log{
+ margin:6px 2px;
+ padding:11px 12px;
+ border:1px solid rgba(130,190,210,.08);
+ border-radius:13px;
+ background:linear-gradient(135deg,rgba(255,255,255,.035),rgba(70,110,150,.018));
+ box-shadow:0 5px 18px rgba(0,0,0,.13);
+ line-height:1.5;
+}
+.isaac-log .time{color:#58717d;font-size:10px}
+.isaac-log .tag{
+ display:inline-block;
+ padding:3px 7px;
+ border-radius:999px;
+ background:rgba(75,190,225,.07);
+ color:#8fd8e9;
+ font-size:9px;
+ font-weight:800;
+ letter-spacing:.55px;
+}
+.isaac-log .body{margin-top:7px;color:#c9d8de;font-size:11px;line-height:1.55}
+.isaac-source{
+ display:block;margin-top:7px;padding:7px 9px;
+ border-radius:9px;
+ background:rgba(55,175,220,.045);
+ border:1px solid rgba(100,190,220,.08);
+ color:#86cde0!important;
+ font-size:10px;
+ text-decoration:none;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.isaac-source:active{background:rgba(55,175,220,.1)}
+
+
+#isaacMonitorExport{border:1px solid rgba(95,220,255,.32);background:linear-gradient(135deg,rgba(35,170,255,.16),rgba(120,65,255,.12));color:#dffbff;border-radius:8px;padding:7px 11px;margin-left:6px;font-weight:700;letter-spacing:.4px}#isaacMonitorBottom{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}#isaacMonitorCopy{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}#isaacMonitorClear{border:1px solid rgba(150,220,255,.18);background:#080c12;color:#bdefff;border-radius:8px;padding:7px 11px;margin-left:6px}
+#isaacMonitorSummary{padding:12px 16px;font-size:12px;color:#9daeb8;border-bottom:1px solid rgba(255,255,255,.06)}
+#isaacMonitorLog{padding:10px 14px 30px}\n#isaacMonitorFilters{display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.06);background:#05070b;position:sticky;top:56px;z-index:2}
+#isaacMonitorFilters button{border:1px solid rgba(120,180,200,.25);background:rgba(80,100,110,.08);color:#9fb3bd;border-radius:7px;padding:6px 9px;font-size:10px;font-weight:700;letter-spacing:.4px}
+#isaacMonitorFilters button.active{border-color:rgba(80,220,255,.7);background:rgba(30,170,255,.16);color:#dffbff}
+#isaacMonitorSection{padding:8px 14px 0;font-size:11px;color:#7f969f;letter-spacing:1px;text-transform:uppercase}
+.isaac-log{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:12px;line-height:1.5}
+.isaac-log .time{color:#6f8792;margin-right:7px}.isaac-log .tag{color:#9beaff}.isaac-log .body{color:#d7e0e5;white-space:pre-wrap;word-break:break-word;margin-top:4px}
+.isaac-source{display:block;color:#8ddcff;text-decoration:none;margin-top:4px}
+
+/* ===== avisos proativos ===== */
+
+/* ===== visual moderno ===== */
+/* UI NOVA DO CHAT E DO MONITOR. A tela inicial/canvas do olho permanece intocada. */
+#isaacMonitorPanel{
+ background:
+  radial-gradient(900px 420px at 50% -15%,rgba(46,211,255,.14),transparent 60%),
+  radial-gradient(700px 500px at 100% 100%,rgba(104,71,255,.10),transparent 58%),
+  #05080e;
+ color:#e9f7fb;
+ font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+}
+#isaacMonitorHead{
+ min-height:68px;
+ padding:14px 16px;
+ background:rgba(7,12,20,.88);
+ border-bottom:1px solid rgba(145,220,255,.12);
+ box-shadow:0 8px 35px rgba(0,0,0,.28);
+ backdrop-filter:blur(22px);
+}
+#isaacMonitorTitle{
+ font-size:12px;
+ font-weight:800;
+ letter-spacing:2px;
+ color:#eafcff;
+ text-shadow:0 0 18px rgba(65,213,255,.25);
+}
+#isaacMonitorTitle:before{
+ content:"";
+ display:inline-block;
+ width:9px;height:9px;
+ margin-right:9px;
+ border-radius:50%;
+ background:#62e7ff;
+ box-shadow:0 0 8px #62e7ff,0 0 20px rgba(98,231,255,.45);
+ vertical-align:1px;
+}
+#isaacMonitorHead>div:last-child{
+ display:flex;
+ align-items:center;
+ gap:6px;
+ flex-wrap:wrap;
+ justify-content:flex-end;
+}
+#isaacMonitorHead button{
+ border:1px solid rgba(142,210,235,.18)!important;
+ background:rgba(255,255,255,.045)!important;
+ color:#ccebf2!important;
+ border-radius:11px!important;
+ padding:8px 10px!important;
+ font:700 9px/1 system-ui,sans-serif!important;
+ letter-spacing:.7px!important;
+ box-shadow:inset 0 1px rgba(255,255,255,.04);
+ transition:.18s ease;
+}
+#isaacMonitorHead button:hover{
+ border-color:rgba(91,220,255,.42)!important;
+ background:rgba(55,190,255,.10)!important;
+}
+#isaacMonitorHead button:active{transform:scale(.95)}
+#isaacMonitorSummary{
+ margin:12px 14px 4px;
+ padding:12px 14px;
+ border:1px solid rgba(130,200,220,.09);
+ border-radius:14px;
+ background:rgba(255,255,255,.025);
+ color:#78929d;
+ font-size:10px;
+ line-height:1.5;
+}
+#isaacMonitorFilters{
+ position:sticky;
+ top:68px;
+ z-index:4;
+ display:flex;
+ gap:7px;
+ flex-wrap:wrap;
+ padding:11px 14px;
+ background:rgba(5,9,15,.88);
+ border-bottom:1px solid rgba(130,200,220,.08);
+ backdrop-filter:blur(18px);
+}
+#isaacMonitorFilters button{
+ border:1px solid rgba(130,190,210,.15);
+ border-radius:999px;
+ padding:7px 11px;
+ background:rgba(255,255,255,.035);
+ color:#718995;
+ font:800 9px/1 system-ui,sans-serif;
+ letter-spacing:.7px;
+ transition:.18s ease;
+}
+#isaacMonitorFilters button.active{
+ color:#e7fbff;
+ border-color:rgba(91,220,255,.48);
+ background:linear-gradient(135deg,rgba(50,194,255,.17),rgba(111,78,255,.13));
+ box-shadow:0 0 16px rgba(48,194,255,.08);
+}
+#isaacMonitorSection{
+ padding:13px 15px 5px;
+ color:#5e7b86;
+ font:800 9px/1 system-ui,sans-serif;
+ letter-spacing:1.4px;
+ text-transform:uppercase;
+}
+#isaacMonitorLog{padding:4px 11px 38px}
+.isaac-log{
+ position:relative;
+ margin:7px 3px;
+ padding:12px 13px;
+ border:1px solid rgba(130,190,210,.09);
+ border-radius:15px;
+ background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(65,100,140,.018));
+ box-shadow:0 8px 24px rgba(0,0,0,.16);
+ overflow:hidden;
+}
+.isaac-log:before{
+ content:"";
+ position:absolute;
+ left:0;top:0;bottom:0;width:2px;
+ background:linear-gradient(#53ddff,#7868ff);
+ opacity:.55;
+}
+.isaac-log .time{color:#58727d;font-size:9px}
+.isaac-log .tag{
+ margin-left:5px;
+ padding:4px 7px;
+ border:1px solid rgba(100,215,240,.12);
+ border-radius:999px;
+ background:rgba(60,190,220,.07);
+ color:#8ed9e8;
+ font-size:8px;
+ font-weight:800;
+ letter-spacing:.7px;
+}
+.isaac-log .body{
+ margin-top:8px;
+ color:#c9d9df;
+ font-size:11px;
+ line-height:1.58;
+ white-space:pre-wrap;
+ word-break:break-word;
+}
+.isaac-source{
+ margin-top:8px;
+ padding:7px 9px;
+ border:1px solid rgba(95,205,230,.09);
+ border-radius:9px;
+ background:rgba(45,170,215,.045);
+ color:#81cfe1!important;
+ font-size:9px;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ white-space:nowrap;
+}
+/* CHAT */
+@media(max-width:520px){
+ #isaacMonitorHead{min-height:62px;padding:11px 12px}
+ #isaacMonitorHead>div:last-child{gap:4px}
+ #isaacMonitorHead button{padding:7px 8px!important;font-size:8px!important}
+ #isaacMonitorSummary{margin:9px 10px 3px}
+ #isaacMonitorFilters{top:62px;padding:9px 10px}
+ #isaacMonitorLog{padding-left:8px;padding-right:8px}
+}
+
+/* ===== Conversa por voz (esfera sobre o chat) ===== */
+#isaacHiddenMonitorButton{display:none!important}
+#voiceOverlay{position:fixed;inset:0;z-index:9000;display:none;background:#000;color:#8feaff;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#voiceOverlay.open{display:block}
+#energyCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;background:#000}
+#voiceClose{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(95,220,255,.35);background:rgba(10,20,30,.55);color:#dffbff;display:flex;align-items:center;justify-content:center;z-index:3;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#voiceClose:active{background:rgba(30,60,80,.8)}
+#isaacActivity{position:absolute;left:50%;top:calc(50% + 150px);transform:translateX(-50%);width:min(88vw,520px);text-align:center;color:#8feaff;font:600 13px Arial,sans-serif;letter-spacing:1.8px;text-shadow:0 0 10px rgba(70,210,255,.65);pointer-events:none;opacity:.92;z-index:2}
+#voiceCaption{position:absolute;left:50%;top:calc(50% + 182px);transform:translateX(-50%);width:min(90vw,560px);max-height:calc(50% - 250px);overflow-y:auto;text-align:center;font:400 14px/1.5 Inter,Arial,sans-serif;color:#d9ecf2;z-index:2;-webkit-user-select:text;user-select:text}
+#voiceCaptionUser{color:#8fa9b3;font-size:12.5px;margin-bottom:6px}
+#voiceCaptionUser:empty,#voiceCaptionIsaac:empty{display:none}
+#voiceHint{position:absolute;left:0;right:0;bottom:calc(22px + env(safe-area-inset-bottom));text-align:center;font:500 12px Arial,sans-serif;letter-spacing:.6px;color:#6f8f9a;pointer-events:none;z-index:2}
+#isaacCameraCallButton{top:calc(10px + env(safe-area-inset-top))!important;left:12px!important;right:auto!important}

@@ -133,9 +133,12 @@
   updateVoiceModeButtons();
   if(window.isaacMonitorAdd)window.isaacMonitorAdd('VOZ','Modo selecionado: '+(mode==='cloudflare'?'CLOUDFARE 1':'ISAAC 1'));
   if(window.isaacStopVoice)window.isaacStopVoice();
-  stopVoiceCompanion();
   panel.classList.remove('open');
-  setTimeout(()=>{if(window.isaacStartVoice)window.isaacStartVoice();},80);
+  // Abre a tela de voz (se ainda não estiver aberta) e começa a ouvir no modo escolhido.
+  setTimeout(()=>{
+   if(window.IsaacVoice&&!window.IsaacVoice.isOpen())window.IsaacVoice.open({listen:true});
+   else if(window.isaacStartVoice)window.isaacStartVoice();
+  },80);
  }
  updateVoiceModeButtons();
  if(isaacVoiceButton)isaacVoiceButton.addEventListener('click',()=>startSelectedVoice('isaac'));

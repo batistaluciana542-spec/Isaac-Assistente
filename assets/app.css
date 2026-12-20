@@ -1,0 +1,100 @@
+/* Estilos próprios da interface (o resto vem de assets/tailwind.css). */
+*{-webkit-tap-highlight-color:transparent}
+body{background-color:#131314;color:#e3e3e3;font-family:'Inter',system-ui,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%}
+
+/* Barra de conversa */
+#user-input{min-height:38px}
+#user-input::placeholder{color:#9aa0a6!important;opacity:1}
+#user-input:focus{color:#fff}
+.input-bar-container{max-width:720px;min-height:54px;padding:6px 10px!important;background:rgba(21,23,26,.85)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(155,114,203,.35)!important;border-radius:22px!important;box-shadow:0 8px 32px rgba(0,0,0,.45),0 0 20px rgba(66,133,244,.08);transition:all .25s ease}
+.input-bar-container:focus-within{border-color:rgba(138,180,248,.75)!important;background:rgba(24,26,29,.95)!important;box-shadow:0 0 0 2px rgba(138,180,248,.18),0 10px 30px rgba(0,0,0,.5),0 0 25px rgba(155,114,203,.18)}
+#clear-input-btn,#mic-btn,#send-btn{padding:8px!important}
+#clear-input-btn svg,#mic-btn svg,#send-btn svg{width:18px!important;height:18px!important}
+
+/* Rolagem discreta */
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#3c4043;border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:#5f6368}
+
+/* Tela inicial */
+.isaac-gradient-text{background:linear-gradient(74deg,#60a5fa 0%,#a882dd 40%,#e06c75 80%,#f0936f 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.welcome-glow{position:relative}
+.welcome-glow::before{content:'';position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);width:560px;max-width:100%;height:300px;background:radial-gradient(ellipse at center,rgba(66,133,244,.16) 0%,rgba(155,114,203,.11) 45%,rgba(217,101,112,.05) 70%,transparent 100%);filter:blur(55px);pointer-events:none;z-index:0}
+.suggestion-card{position:relative;background:linear-gradient(145deg,rgba(30,31,32,.85),rgba(22,23,26,.9));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:1.15rem;text-align:left;transition:all .28s cubic-bezier(.22,1,.36,1);overflow:hidden}
+.suggestion-card::before{content:'';position:absolute;inset:0;border-radius:18px;opacity:0;transition:opacity .28s ease;pointer-events:none}
+.suggestion-card:hover{transform:translateY(-4px);border-color:rgba(255,255,255,.2);background:linear-gradient(145deg,rgba(38,40,44,.95),rgba(26,28,32,.98))}
+.suggestion-card:hover::before{opacity:1}
+.card-blue:hover{box-shadow:0 10px 28px rgba(66,133,244,.18),0 0 0 1px rgba(66,133,244,.35)}
+.card-blue::before{background:radial-gradient(circle at top left,rgba(66,133,244,.16),transparent 65%)}
+.card-purple:hover{box-shadow:0 10px 28px rgba(155,114,203,.18),0 0 0 1px rgba(155,114,203,.35)}
+.card-purple::before{background:radial-gradient(circle at top left,rgba(155,114,203,.16),transparent 65%)}
+.card-cyan:hover{box-shadow:0 10px 28px rgba(56,189,248,.16),0 0 0 1px rgba(56,189,248,.35)}
+.card-cyan::before{background:radial-gradient(circle at top left,rgba(56,189,248,.14),transparent 65%)}
+.card-amber:hover{box-shadow:0 10px 28px rgba(245,158,11,.15),0 0 0 1px rgba(245,158,11,.35)}
+.card-amber::before{background:radial-gradient(circle at top left,rgba(245,158,11,.14),transparent 65%)}
+
+/* Estrela do Isaac */
+@keyframes pulse-rotate{0%{transform:scale(1) rotate(0);filter:drop-shadow(0 0 2px rgba(66,133,244,.4))}50%{transform:scale(1.12) rotate(180deg);filter:drop-shadow(0 0 8px rgba(155,114,203,.8))}100%{transform:scale(1) rotate(360deg);filter:drop-shadow(0 0 2px rgba(66,133,244,.4))}}
+.sparkle-thinking{animation:pulse-rotate 2s ease-in-out infinite}
+
+/* Texto da resposta (markdown) */
+.markdown-body{line-height:1.65;font-size:.975rem;color:#e3e3e3;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.markdown-body p{margin-bottom:.85rem}
+.markdown-body p:last-child{margin-bottom:0}
+.markdown-body h2,.markdown-body h3{font-weight:600;color:#fff;margin-top:1.1rem;margin-bottom:.5rem}
+.markdown-body h2{font-size:1.2rem}
+.markdown-body h3{font-size:1.05rem}
+.markdown-body ul{list-style:disc;padding-left:1.5rem;margin-bottom:.85rem}
+.markdown-body ol{list-style:decimal;padding-left:1.5rem;margin-bottom:.85rem}
+.markdown-body li{margin-bottom:.35rem}
+.markdown-body strong{color:#fff;font-weight:600}
+.markdown-body a{color:#8ab4f8;text-decoration:underline}
+.markdown-body blockquote{border-left:3px solid #4285f4;padding-left:1rem;color:#c4c7c5;margin:.85rem 0;font-style:italic}
+.markdown-body code{background:#282a2c;color:#e8eaed;padding:.15rem .4rem;border-radius:.375rem;font-family:'JetBrains Mono',monospace;font-size:.875em}
+.code-block{background:#1e1f20;border:1px solid #333537;border-radius:.75rem;margin:1rem 0;overflow:hidden}
+.code-header{display:flex;justify-content:space-between;align-items:center;background:#282a2c;padding:.35rem .9rem;font-size:.78rem;color:#c4c7c5;border-bottom:1px solid #333537;text-transform:uppercase;letter-spacing:.05em}
+.code-header button{text-transform:none;letter-spacing:0;padding:.15rem .5rem;border-radius:.375rem}
+.code-header button:hover{background:#333537;color:#fff}
+.code-block pre{margin:0;overflow-x:auto}
+.code-block code{display:block;background:none;padding:1rem;font-size:.85rem;line-height:1.5;color:#e3e3e3;white-space:pre}
+
+/* Cartão de etapas (o que o Isaac está fazendo de verdade) */
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes stepIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@keyframes dotPulse{0%{box-shadow:0 0 0 0 rgba(138,180,248,.55)}70%{box-shadow:0 0 0 6px rgba(138,180,248,0)}100%{box-shadow:0 0 0 0 rgba(138,180,248,0)}}
+.steps{border:1px solid #333537;background:rgba(30,31,32,.7);border-radius:14px;margin-bottom:.75rem;max-width:34rem;overflow:hidden}
+.steps>summary{list-style:none;display:flex;align-items:center;gap:.6rem;padding:.55rem .8rem;cursor:pointer;font-size:.8rem;color:#c4c7c5;-webkit-user-select:none;user-select:none}
+.steps>summary::-webkit-details-marker{display:none}
+.steps>summary::after{content:'';flex:0 0 auto;width:7px;height:7px;border-right:2px solid #9aa0a6;border-bottom:2px solid #9aa0a6;transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+.steps[open]>summary::after{transform:rotate(-135deg) translateY(-2px)}
+.steps-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.steps-total{font-variant-numeric:tabular-nums;color:#9aa0a6;font-size:.72rem}
+.steps-spin{flex:0 0 auto;width:14px;height:14px;border-radius:50%;border:2px solid #3c4043;border-top-color:#8ab4f8;animation:spin .8s linear infinite}
+.steps.finished .steps-spin{animation:none;border-color:#81c995;background:#81c995;-webkit-mask:radial-gradient(circle,#000 40%,transparent 42%);mask:radial-gradient(circle,#000 40%,transparent 42%)}
+.steps.failed .steps-spin{animation:none;border-color:#f28b82}
+.steps.finished .steps-title{color:#9aa0a6}
+.steps-list{list-style:none;margin:0;padding:.55rem .8rem .75rem;display:flex;flex-direction:column;gap:.5rem;border-top:1px solid #333537}
+.step{font-size:.78rem;line-height:1.4;color:#bdc1c6;animation:stepIn .2s ease both}
+.step-line{display:flex;gap:.55rem;align-items:flex-start}
+.step-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;margin-top:.35rem;background:#5f6368}
+.step.active .step-dot{background:#8ab4f8;animation:dotPulse 1.2s infinite}
+.step.done .step-dot{background:#81c995}
+.step-text{flex:1;min-width:0}
+.step-time{flex:0 0 auto;color:#7d8186;font-size:.7rem;font-variant-numeric:tabular-nums;margin-top:.1rem}
+.step-detail{display:flex;flex-wrap:wrap;gap:.35rem;margin:.4rem 0 0 1.05rem}
+.step-chip{background:#282a2c;border:1px solid #333537;border-radius:999px;padding:.1rem .55rem;font-size:.72rem;color:#c4c7c5;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.step-detail.sources{flex-direction:column;gap:.3rem}
+.step-source{display:flex;flex-direction:column;padding:.3rem .55rem;border-radius:.5rem;background:#1e1f20;border:1px solid #333537;text-decoration:none;color:#c4c7c5;min-width:0}
+.step-source b{font-weight:500;color:#e3e3e3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.step-source span{font-size:.68rem;color:#7d8186}
+a.step-source:hover{border-color:#4a4d52}
+
+/* Fontes embaixo da resposta */
+.sources-row{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin-top:.75rem}
+.sources-label{font-size:.7rem;color:#9aa0a6;text-transform:uppercase;letter-spacing:.06em}
+.source-pill{display:inline-flex;max-width:100%;align-items:center;gap:.35rem;padding:.2rem .6rem;border-radius:999px;background:#1e1f20;border:1px solid #333537;color:#c4c7c5;font-size:.75rem;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.source-pill:hover{border-color:#5f6368;color:#fff}
+
+/* Erro na resposta */
+.answer-error{color:#f28b82}
