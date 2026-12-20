@@ -842,6 +842,9 @@ async function research(question,_conversationContext,progress=()=>{}){
  progress("planejando","Planejei "+plural(executedQueries.length,"consulta","consultas")+" de pesquisa",{queries:executedQueries});
  progress("buscando","Buscando na web");
 
+ // A Wikipédia é consultada ao mesmo tempo que a busca: no Render o Google/DDG costuma vir vazio
+ // e esperar a busca terminar antes gastava o tempo todo da pesquisa.
+ const wikiPromise=fallbackKnowledge(normalizedResearchQuestion).catch(()=>[]);
  const batches=await Promise.allSettled(executedQueries.map(q=>searchWeb(q)));
  const all=batches.flatMap(x=>x.status==="fulfilled"?x.value:[]);
  const unique=[],seen=new Set();
@@ -858,7 +861,7 @@ async function research(question,_conversationContext,progress=()=>{}){
 
  if(!unique.length){
   progress("alternativa","A busca não trouxe resultados; consultando a Wikipédia");
-  const wiki=await fallbackKnowledge(normalizedResearchQuestion);
+  const wiki=await wikiPromise;
   for(const x of wiki)addUnique(x);
   if(wiki.length)log("RESEARCH","Fallback estruturado recuperou fontes após busca vazia",{
    question:String(question||"").slice(0,1000),
@@ -1614,7 +1617,7 @@ async function handleChat(b, progress=()=>{}){
 if(!answer && semanticQuestion && !memoryIntent && !explicitResearch && decision.kind!=="research"){
   webResearchTried=true;
   try{
-   const budget=6500;
+   const budget=14000;
    progress("pesquisando","A resposta local não bastou; pesquisando na web como alternativa");
    const rp2=gatedProgress(progress);
    const rr=await Promise.race([
@@ -1634,7 +1637,7 @@ if(!answer && semanticQuestion && !memoryIntent && !webResearchTried){
   // Falha do conhecimento local não é resposta final. O cérebro do Isaac tenta
   // recuperar a informação pela pesquisa factual antes de admitir limitação.
   try{
-   const budget=7000;
+   const budget=14000;
    log("WEB_FALLBACK","Conhecimento local insuficiente; Isaac acionando recuperação factual",{sessionId,question:String(contextualQuestion||"").slice(0,1000)});
    progress("pesquisando","Conhecimento local insuficiente; recuperando a informação pela pesquisa");
    const rp3=gatedProgress(progress);
@@ -1653,9 +1656,9 @@ if(!answer && semanticQuestion && !memoryIntent && !webResearchTried){
    log("WEB_FALLBACK","Recuperação factual não conseguiu responder",{sessionId,question:String(contextualQuestion||"").slice(0,1000),error:String(e?.message||e).slice(0,300)});
   }
 }
-if(!answer)answer="Ainda não tenho conhecimento local suficiente para responder isso.";
+if(!answer)answer="Não consegui encontrar uma resposta confiável para isso agora. A pesquisa na web pode ter falhado ou demorado demais. Tente de novo ou reformule a pergunta com o assunto principal (por exemplo: “Quem foi Santos Dumont?”).";
 
- const genericFailure=/^(ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|não consegui confirmar essa informação agora\. tente novamente quando o modelo local estiver disponível\.?|não consegui consultar fontes agora, mas também não vou deixar você sem resposta\. minha base local não conseguiu confirmar essa informação\.?|não consegui concluir a resposta agora, mas o isaac continua disponível\.?|não consegui processar sua mensagem no momento\.?|entendi\. tô acompanhando você\. continua de onde parou\.?|entendi\. estou acompanhando você\. continue de onde parou\.?)$/i.test(String(answer||"").trim());
+ const genericFailure=/^(não consegui encontrar uma resposta confiável para isso agora\..*|ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|não consegui confirmar essa informação agora\. tente novamente quando o modelo local estiver disponível\.?|não consegui consultar fontes agora, mas também não vou deixar você sem resposta\. minha base local não conseguiu confirmar essa informação\.?|não consegui concluir a resposta agora, mas o isaac continua disponível\.?|não consegui processar sua mensagem no momento\.?|entendi\. tô acompanhando você\. continua de onde parou\.?|entendi\. estou acompanhando você\. continue de onde parou\.?)$/i.test(String(answer||"").trim());
  if(researchMode&&genericFailure){
   const deterministicKnowledge=localKnowledgeFallback(contextualQuestion);
   if(deterministicKnowledge){
