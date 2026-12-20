@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { isFailureAnswer } from "./qa.js";
 let COMMAND_MAP=null;
 try{COMMAND_MAP=JSON.parse(readFileSync(new URL("./isaac-command-map.json",import.meta.url),"utf8"));}catch{}
 function commandMapExamples(){const rows=[];for(const [intent,data] of Object.entries(COMMAND_MAP?.intents||{})){for(const input of (Array.isArray(data?.examples)?data.examples:[]))rows.push({input:String(input),intent,action:String(data?.action||"")});}return rows;}
@@ -45,6 +46,7 @@ export function decide(question,memory,conversation=[]){
  let best=null,bestScore=0;
  for(const item of memory?.examples||[]){
   if(!item||!item.input)continue;
+  if(isFailureAnswer(item.answer))continue; // exemplos de falha já gravados são ignorados
   const value=exampleScore(item,question);
   if(value>bestScore){bestScore=value;best=item;}
  }
@@ -71,6 +73,8 @@ export function extractCorrection(q){
 }
 export function learnFromExchange(memory,input,answer,score=1,meta={}){
  if(!memory||!input||!answer)return false;
+ // Resposta de falha ("não consegui...") nunca vira exemplo aprendido: senão o Isaac a repete para sempre.
+ if(isFailureAnswer(answer))return memory;
  memory.examples=Array.isArray(memory.examples)?memory.examples:[];
  memory.stats=memory.stats||{seen:0,positive:0,negative:0,learned:0,reinforced:0};
  const text=String(input).trim(),normalizedInput=normalize(text);

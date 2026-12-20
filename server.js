@@ -23,6 +23,7 @@ import { askGrokForIsaac, reviewGrokAnswer, reviewIsaacSecondAnswer, grokFinalCo
 import { validateLearning as validateLearningCore, validateFact as validateFactCore, scoreAnswer } from "./confidence.js";
 import { persistConversation, persistLearning, persistenceInfo, exportPersistenceData } from "./learning-store.js";
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
+import { analyzeQuery, composeAnswer, extractMainText, stripCitationMarkers, isFailureAnswer } from "./qa.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -362,8 +363,13 @@ function isRawResearchLeak(text){
  const s=String(text||"").replace(/\s+/g," ").trim();
  if(!s)return true;
  if(s.length>1800)return true;
- return /(?:ir para o conteúdo|criar conta|iniciar sessão|ferramentas pessoais|doar|editar hiperligações|origem: wikipedia|wikip[eé]dia, a enciclop[eé]dia livre|ver artigo principal|nota:|\[\s*\d+\s*\])/i.test(s)
-  || (/(?:fonte consultada|conte[uú]do:|\[fonte\s+\d+\])/i.test(s) && s.length>900);
+ // Sinais fortes de menu/rodapé de página copiado.
+ if(/(?:ir para o conteúdo|criar conta|iniciar sessão|ferramentas pessoais|editar hiperligações|origem: wikipedia|wikip[eé]dia, a enciclop[eé]dia livre|ver artigo principal)/i.test(s))return true;
+ // Notas de rodapé [1], [2]... indicam texto de página sem limpar.
+ if(/\[\s*\d+\s*\]/.test(s))return true;
+ // Sinais fracos só contam em conjunto (uma palavra como "doar" sozinha é texto normal).
+ if((s.match(/\bdoar\b|\bnota:/gi)||[]).length>=2)return true;
+ return /(?:fonte consultada|conte[uú]do:|\[fonte\s+\d+\])/i.test(s)&&s.length>900;
 }
 function isNonAnswerResponse(text){
  const s=String(text||"").replace(/\s+/g," ").trim().toLowerCase();
@@ -628,7 +634,9 @@ async function fetchPages(results){
     const type=r.headers.get("content-type")||"";
     if(!r.ok)throw httpError(r.status,"Página HTTP "+r.status);
     if(!type.includes("text/html")&&!type.includes("text/plain"))return null;
-    const content=clean(await r.text()).slice(0,10000);
+    const html=await r.text();
+    // Só os parágrafos do artigo (sem menu nem notas [1]); se a página não tiver parágrafos, usa o texto corrido.
+    const content=(extractMainText(html)||clean(html)).slice(0,10000);
     if(content.length<160)return null;
     return {...item,content};
    },{retries:0,timeout:3500,baseDelay:0});
@@ -666,16 +674,28 @@ async function fallbackOfficialSources(question){
 async function fallbackKnowledge(question){
  const out=[];
  const raw=String(question||"").trim();
+ // A pergunta inteira em linguagem natural acha pouco na Wikipédia; as palavras-chave e o tema acham mais.
+ const understood=analyzeQuery(raw);
+ const searches=[...new Set([raw,...understood.queries])].slice(0,4);
+ const focusNorm=understood.focus.map(t=>t.norm);
  try{
-  const u="https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent(raw)+"&gsrnamespace=0&gsrlimit=8&prop=extracts&exintro=1&explaintext=1&format=json&origin=*";
-  const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/3.0 (knowledge fallback)"},signal:AbortSignal.timeout(3500)});
-  if(r.ok){
+  const settled=await Promise.allSettled(searches.map(async q=>{
+   const u="https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent(q)+"&gsrnamespace=0&gsrlimit=6&prop=extracts&exintro=1&explaintext=1&format=json&origin=*";
+   const r=await fetch(u,{headers:{"User-Agent":"IsaacResearch/3.0 (knowledge fallback)"},signal:AbortSignal.timeout(3500)});
+   if(!r.ok)return [];
    const d=await r.json();
-   for(const p of Object.values(d.query?.pages||{})){
-    if(!p.extract)continue;
-    const score=relevanceScore((p.title||"")+" "+p.extract,raw);
-    if(score>=1)out.push({title:p.title,url:"https://pt.wikipedia.org/wiki/"+encodeURIComponent(p.title.replace(/ /g,"_")),content:p.extract,snippet:p.extract.slice(0,700),_score:score});
-   }
+   return Object.values(d.query?.pages||{});
+  }));
+  const byTitle=new Map();
+  for(const item of settled){
+   if(item.status!=="fulfilled")continue;
+   for(const p of item.value)if(p?.extract&&p.title&&!byTitle.has(p.title))byTitle.set(p.title,p);
+  }
+  for(const p of byTitle.values()){
+   const titleNorm=normalize(p.title);
+   const titleBonus=focusNorm.length&&focusNorm.every(f=>titleNorm.includes(f))?3:0;
+   const score=relevanceScore((p.title||"")+" "+p.extract,raw)+titleBonus;
+   if(score>=1)out.push({title:p.title,url:"https://pt.wikipedia.org/wiki/"+encodeURIComponent(p.title.replace(/ /g,"_")),content:p.extract,snippet:p.extract.slice(0,700),_score:score});
   }
  }catch{}
  // O endpoint de busca do Google/DDG pode ficar sem resultados no Render.
@@ -777,6 +797,8 @@ async function research(question,_conversationContext,progress=()=>{}){
  const executedQueries=[...new Set(queries)];
  const hostCount=(items)=>new Set(items.map(x=>{try{return new URL(x.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean)).size;
  const plural=(n,one,many)=>n+" "+(n===1?one:many);
+ const understood=analyzeQuery(question);
+ if(understood.terms.length)progress("entendimento","Entendi a pergunta como "+understood.intentLabel+(understood.focus.length?"; tema: “"+understood.focus.map(t=>t.raw).join(" ")+"”":""),{terms:understood.terms.map(t=>t.raw)});
  progress("planejando","Planejei "+plural(executedQueries.length,"consulta","consultas")+" de pesquisa",{queries:executedQueries});
  progress("buscando","Buscando na web");
 
@@ -827,7 +849,7 @@ async function research(question,_conversationContext,progress=()=>{}){
  const firstSelection=selectDiverse(ranked,Math.max(6,Math.min(10,Number(process.env.ISAAC_RESEARCH_FIRST_SOURCES)||8)));
  const brief=(items)=>items.map(s=>({title:String(s.title||"").slice(0,120),url:s.url}));
  if(firstSelection.length){
-  progress("ranqueando","Escolhi "+plural(firstSelection.length,"fonte","fontes")+" mais relevantes",{sources:brief(firstSelection)});
+  progress("ranqueando","Escolhi "+plural(firstSelection.length,"fonte relevante","fontes relevantes"),{sources:brief(firstSelection)});
   progress("lendo","Lendo "+plural(firstSelection.length,"página","páginas"));
  }
  let pages=await fetchPages(firstSelection);
@@ -934,39 +956,12 @@ function researchDeterministicFallback(question,sources){
   return answer;
  }
 
- const stop=new Set(["onde","qual","quais","quem","como","quando","porque","por","para","sobre","isso","essa","esse","esta","este","uma","um","dos","das","que","com","em","na","no","da","do","e","ou","capitulo","capítulo","versiculo","versículo"]);
- const terms=[...new Set((normalizedQuestion.match(/[a-z0-9]{4,}/g)||[]).filter(w=>!stop.has(w)))].slice(0,12);
- const candidates=[];
-
- for(const source of usable){
-  const title=String(source?.title||"Fonte consultada").replace(/\s+/g," ").trim();
-  const raw=String(source?.content||source?.snippet||"").replace(/\s+/g," ").trim();
-  const sentences=raw.split(/(?<=[.!?])\s+/).map(x=>x.trim()).filter(x=>x.length>=35&&x.length<=700);
-  for(const sentence of sentences){
-   const normalized=sentence.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-   const score=terms.reduce((sum,term)=>sum+(normalized.includes(term)?1:0),0);
-   if(score>0)candidates.push({sentence,score,title});
-  }
- }
-
- candidates.sort((a,b)=>b.score-a.score||a.sentence.length-b.sentence.length);
+ // Escolhe as frases que realmente respondem à pergunta (tema, palavras-chave e tipo de pergunta),
+ // já sem notas de rodapé nem pedaços de menu. Se nenhuma fonte responde diretamente, não inventa.
  const chosen=[];
- const seen=new Set();
- for(const item of candidates){
-  const key=item.sentence.toLowerCase();
-  if(seen.has(key))continue;
-  seen.add(key);
-  chosen.push(item.sentence);
-  if(chosen.join(" ").length>=650)break;
- }
-
- if(!chosen.length){
-  const raw=String(usable[0]?.content||usable[0]?.snippet||"").replace(/\s+/g," ").trim();
-  const first=raw.split(/(?<=[.!?])\s+/).find(x=>x.length>=35);
-  if(first)chosen.push(first.slice(0,500));
- }
+ const composed=composeAnswer(q,usable);
+ if(composed)chosen.push(composed);
  if(!chosen.length)return "";
-
  const body=chosen.join(" ").slice(0,900).trim();
  log("LOCAL_MODEL","Qwen indisponível; fallback factual do Isaac usado",{question:q.slice(0,300),sourcesUsed:usable.length,chars:body.length});
  return body;
@@ -1045,7 +1040,7 @@ async function synthesizeResearch(question,r,tool){
  const researchedFallback=researchDeterministicFallback(question,usable);
  if(researchedFallback)return researchedFallback;
  return usable.length
-  ?"Encontrei informações sobre isso, mas não consegui montar uma resposta confiável agora."
+  ?"Consultei "+usable.slice(0,2).map(x=>"“"+String(x.title||"uma fonte").replace(/\s+/g," ").trim().slice(0,80)+"”").join(" e ")+", mas não achei "+(usable.length>1?"neles":"nele")+" uma resposta direta para a sua pergunta. Tente reformular ou me diga qual parte quer entender melhor."
   :"Não consegui consultar fontes agora, mas também não vou deixar você sem resposta. Minha base local não conseguiu confirmar essa informação.";
 }
 
@@ -1104,7 +1099,9 @@ function inputQuality(text){
  const letters=(n.match(/[a-z]/g)||[]).length;
  const digits=(n.match(/\d/g)||[]).length;
  const repeatedChars=/(.)\1{5,}/.test(n);
- const gibberish=/^(.){1,3}$/.test(n)||/^[^a-z0-9]+$/i.test(n);
+ // Saudações e respostas curtas comuns ("oi", "olá", "sim") são válidas; só o resto de 1 a 3 letras é ruído.
+ const shortKnown=/^(oi+e?|ola|opa|hey|eai|e ai|sim|nao|ok|tchau|obg|vlw|valeu)[!.?\s]*$/.test(n);
+ const gibberish=(/^(.){1,3}$/.test(n)&&!shortKnown)||/^[^a-z0-9]+$/i.test(n);
  let score=0.5;
  if(words.length>=2)score+=0.2;
  if(words.length>=4)score+=0.15;
@@ -1569,7 +1566,9 @@ async function handleChat(b, progress=()=>{}){
   else answer=await modelKnowledgeFallback(contextualQuestion);
  }
  if(isInsufficientKnowledgeAnswer(answer))answer="";
- if(!answer && semanticQuestion && !memoryIntent && !explicitResearch && decision.kind!=="research"){
+ let webResearchTried=false;
+if(!answer && semanticQuestion && !memoryIntent && !explicitResearch && decision.kind!=="research"){
+  webResearchTried=true;
   try{
    const budget=6500;
    progress("pesquisando","A resposta local não bastou; pesquisando na web como alternativa");
@@ -1582,7 +1581,7 @@ async function handleChat(b, progress=()=>{}){
    if(webAnswer&&!/^(não consegui|nao consegui|ainda não tenho|ainda nao tenho)\b/i.test(webAnswer))answer=webAnswer;
   }catch(e){log("FALLBACK","Fallback web não conseguiu recuperar resposta",{question:contextualQuestion.slice(0,500),error:String(e?.message||e).slice(0,250)});}
 }
-if(!answer && semanticQuestion && !memoryIntent){
+if(!answer && semanticQuestion && !memoryIntent && !webResearchTried){
   // Falha do conhecimento local não é resposta final. O cérebro do Isaac tenta
   // recuperar a informação pela pesquisa factual antes de admitir limitação.
   try{
@@ -1865,6 +1864,7 @@ if(!answer)answer="Ainda não tenho conhecimento local suficiente para responder
     think:false
    })||"").trim();
    if(gemmaFinal&&gemmaFinal.length>=10&&!isInsufficientKnowledgeAnswer(gemmaFinal)&&!isRawResearchLeak(gemmaFinal))answer=gemmaFinal;
+   if(isRawResearchLeak(answer)){const cleaned=stripCitationMarkers(answer);if(cleaned&&cleaned!==answer&&!isRawResearchLeak(cleaned))answer=cleaned;}
    if(isRawResearchLeak(answer)&&localModelConfigured()){
     try{
      const cleanResearch=String(await askLocalModel({

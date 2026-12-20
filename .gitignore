@@ -9,3 +9,5 @@ isaac-primoris-data.json.tmp
 isaac-conversations.json
 isaac-learning-store.json
 isaac-memory.json
+
+isaac-*.json.tmp

@@ -1,0 +1,107 @@
+// Testes unitários do entendimento de perguntas e da montagem de respostas (sem rede, sem chaves).
+// Rodar: npm test
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  analyzeQuery, stripCitationMarkers, extractMainText, splitSentences,
+  composeAnswer, composeAnswerDetailed, isFailureAnswer
+} from "../qa.js";
+import { learnFromExchange, decide } from "../brain.js";
+
+// Textos de exemplo escritos para os testes (imitam a estrutura de uma página: menu, notas [1], rodapé).
+const MOTOR_P1 = "Um motor elétrico transforma energia elétrica em energia mecânica por meio de campos magnéticos.[1] É usado em eletrodomésticos, veículos e máquinas industriais de todos os tamanhos.";
+const MOTOR_P2 = "O motor é formado por eletroímãs ou imãs permanentes.[2] A parte fixa se chama estator e a parte que gira se chama rotor. Quando a bobina recebe corrente, surge um campo magnético em volta do rotor. O rotor gira porque a força magnética cria um torque sobre o eixo.";
+const MOTOR_P3 = "Existem motores de corrente contínua e de corrente alternada, e cada tipo atende a aplicações diferentes na indústria, no comércio e dentro de casa.";
+const MOTOR_HTML = `<html><body>
+<a href="#c">Ir para o conteúdo</a><nav>Menu principal Navegação Página principal Criar conta Iniciar sessão</nav>
+<h1>Motor elétrico</h1>
+<p>${MOTOR_P1.replace("mecânica", "mecânica<sup>[3]</sup>")}</p><p>${MOTOR_P2}</p><p>${MOTOR_P3}</p>
+<footer>Texto disponível sob licença. Política de privacidade.</footer></body></html>`;
+const VENT_INTRO = "Ventilador é um aparelho que move o ar usando pás presas a um eixo que gira, aumentando a pressão do ar que passa por ele.";
+
+test("analyzeQuery: entende o tema, os termos e o tipo da pergunta", () => {
+  const q = analyzeQuery("Como um ventilador gira? É com imãs?");
+  assert.equal(q.intent, "como");
+  assert.deepEqual(q.focus.map(t => t.raw), ["ventilador"]);
+  const raws = q.terms.map(t => t.raw);
+  for (const w of ["ventilador", "gira", "imãs"]) assert.ok(raws.includes(w), "faltou o termo " + w);
+  assert.ok(!raws.includes("como") && !raws.includes("com"), "palavras vazias não são termos");
+  assert.ok(q.queries.includes("ventilador gira imãs"));
+});
+
+test("analyzeQuery: nomes próprios em sequência viram o tema", () => {
+  const q = analyzeQuery("Quem foi Santos Dumont?");
+  assert.equal(q.intent, "quem");
+  assert.equal(q.focus.map(t => t.raw).join(" "), "santos dumont");
+  assert.equal(q.queries[0], "santos dumont");
+});
+
+test("analyzeQuery: pergunta vazia ou só com palavras vazias não quebra", () => {
+  assert.deepEqual(analyzeQuery("").terms, []);
+  assert.deepEqual(analyzeQuery("como o que?").queries, []);
+});
+
+test("stripCitationMarkers: remove notas [1] e [a] sem estragar o texto", () => {
+  assert.equal(stripCitationMarkers("O motor gira.[1] Depois para [12] .").includes("["), false);
+  assert.equal(stripCitationMarkers("O motor gira [3] bem."), "O motor gira bem.");
+  assert.equal(stripCitationMarkers("Veja a lista [a, b] no texto."), "Veja a lista [a, b] no texto.");
+});
+
+test("extractMainText: só os parágrafos do artigo, sem menu, rodapé nem notas", () => {
+  const text = extractMainText(MOTOR_HTML);
+  assert.ok(text.includes("eletroímãs ou imãs permanentes"));
+  assert.ok(!/Ir para o conte|Criar conta|Menu principal|privacidade/i.test(text));
+  assert.ok(!/\[\d+\]/.test(text));
+  assert.equal(extractMainText("<html><body><p>Curto demais.</p></body></html>"), "");
+});
+
+test("splitSentences: não corta em abreviações", () => {
+  assert.equal(splitSentences("O Dr. Silva chegou cedo ao laboratório. Depois ele foi embora.").length, 2);
+});
+
+test("composeAnswer: responde a pergunta do ventilador com as frases certas", () => {
+  const sources = [
+    { title: "Ventilador", content: VENT_INTRO },
+    { title: "Motor elétrico", content: extractMainText(MOTOR_HTML) }
+  ];
+  const answer = composeAnswer("Como um ventilador gira? É com imãs?", sources);
+  assert.ok(/imãs/.test(answer), "deve falar dos imãs");
+  assert.ok(/gira/.test(answer), "deve explicar o giro");
+  assert.ok(!/\[\d+\]/.test(answer) && !/Ir para o conte/i.test(answer));
+  assert.ok(answer.length <= 950);
+});
+
+test("composeAnswer: avisa quando a fonte não trata do tema da pergunta", () => {
+  const answer = composeAnswer("Como um ventilador gira? É com imãs?", [{ title: "Motor elétrico", content: extractMainText(MOTOR_HTML) }]);
+  assert.match(answer, /Não achei uma fonte que trate especificamente de “ventilador”/);
+  assert.match(answer, /Motor elétrico/);
+});
+
+test("composeAnswer: sem resposta direta nas fontes, devolve vazio (não inventa)", () => {
+  const carros = [{ title: "Automóvel", content: "O automóvel é um veículo de rodas movido por um motor de combustão interna. Os primeiros modelos surgiram no final do século dezenove e se espalharam pelo mundo." }];
+  assert.equal(composeAnswer("Como funciona a fotossíntese nos cactos?", carros), "");
+  assert.equal(composeAnswerDetailed("", carros).text, "");
+  assert.equal(composeAnswer("Como um ventilador gira?", []), "");
+});
+
+test("isFailureAnswer: reconhece respostas de falha e deixa as boas passarem", () => {
+  assert.ok(isFailureAnswer("Encontrei informações sobre isso, mas não consegui montar uma resposta confiável agora."));
+  assert.ok(isFailureAnswer("Ainda não tenho conhecimento local suficiente para responder isso."));
+  assert.ok(isFailureAnswer("Consultei “Motor elétrico”, mas não achei nele uma resposta direta para a sua pergunta."));
+  assert.ok(!isFailureAnswer("O rotor gira porque a força magnética cria um torque sobre o eixo."));
+  assert.ok(!isFailureAnswer(""));
+});
+
+test("brain: uma resposta de falha nunca é memorizada", () => {
+  const memory = { examples: [], stats: {} };
+  learnFromExchange(memory, "Como um ventilador gira?", "Encontrei informações sobre isso, mas não consegui montar uma resposta confiável agora.", 0);
+  assert.equal(memory.examples.length, 0);
+  learnFromExchange(memory, "Como um ventilador gira?", "As pás presas ao eixo do motor giram e empurram o ar.", 0);
+  assert.equal(memory.examples.length, 1);
+});
+
+test("brain: exemplos de falha já gravados são ignorados ao decidir", () => {
+  const failure = "Encontrei informações sobre isso, mas não consegui montar uma resposta confiável agora.";
+  const memory = { examples: [{ input: "Como um ventilador gira? É com imãs?", answer: failure, kind: "pergunta", score: 0, uses: 3 }], stats: {} };
+  assert.equal(decide("Como um ventilador gira? É com imãs?", memory).bestExample, null);
+});
