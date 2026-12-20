@@ -255,32 +255,72 @@ function isInsufficientKnowledgeAnswer(text){
   || /\bnao\s+consigo\s+responder\s+(?:isso|essa|a\s+pergunta)\b/i.test(s);
 }
 async function modelKnowledgeFallback(question){
- if(!localModelConfigured())return "";
  const q=String(question||"").trim();
  if(!q)return "";
- try{
-  const prompts=[
-   "Você é o núcleo de conhecimento do Isaac. Responda diretamente à pergunta em português do Brasil usando seu conhecimento interno. Não faça pesquisas, não invente fontes e não fale sobre configurações ou processo interno. Não recuse perguntas comuns sobre pessoas, lugares, ciência, tecnologia ou história só por falta de certeza absoluta. Entregue a melhor resposta factual que você conseguir.",
-   "Responda esta pergunta de conhecimento geral em português do Brasil. Seja direto e útil. Não diga que não tem conhecimento suficiente apenas como resposta padrão. Se houver incerteza real, explique brevemente qual parte é incerta."
-  ];
-  for(const system of prompts){
-   try{
-    const answer=String(await askLocalModel({
-     messages:[{role:"system",content:system},{role:"user",content:q}],
-     temperature:0.1,maxTokens:450,
-     timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||12000,12000),
-     think:false
-    })||"").trim();
-    if(answer&&!isInsufficientKnowledgeAnswer(answer))return answer;
-   }catch(e){
-    log("FALLBACK","Tentativa do núcleo de conhecimento falhou",{question:q.slice(0,500),error:String(e?.message||e).slice(0,300)});
+
+ // Primeiro tenta o modelo local, quando configurado.
+ const localAttempts=localModelConfigured();
+ if(localAttempts){
+  try{
+   const prompts=[
+    "Você é o núcleo de conhecimento do Isaac. Responda diretamente à pergunta em português do Brasil usando seu conhecimento interno. Não faça pesquisas, não invente fontes e não fale sobre configurações ou processo interno. Não recuse perguntas comuns sobre pessoas, lugares, ciência, tecnologia ou história só por falta de certeza absoluta. Entregue a melhor resposta factual que você conseguir.",
+    "Responda esta pergunta de conhecimento geral em português do Brasil. Seja direto e útil. Não diga que não tem conhecimento suficiente apenas como resposta padrão. Se houver incerteza real, explique brevemente qual parte é incerta."
+   ];
+   for(const system of prompts){
+    try{
+     const answer=String(await askLocalModel({
+      messages:[{role:"system",content:system},{role:"user",content:q}],
+      temperature:0.1,maxTokens:450,
+      timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||12000,12000),
+      think:false
+     })||"").trim();
+     if(answer&&!isInsufficientKnowledgeAnswer(answer))return answer;
+    }catch(e){
+     log("FALLBACK","Tentativa do núcleo local falhou",{question:q.slice(0,500),error:String(e?.message||e).slice(0,300)});
+    }
    }
+  }catch(e){
+   log("FALLBACK","Núcleo local falhou antes de produzir resposta",{question:q.slice(0,500),error:String(e?.message||e).slice(0,300)});
   }
-  return "";
- }catch(e){
-  log("FALLBACK","Núcleo de conhecimento local tentou responder após fallback vazio",{question:q.slice(0,500),error:String(e?.message||e).slice(0,300)});
-  return "";
  }
+
+ // O Isaac não pode ficar sem resposta só porque o endpoint local não está configurado.
+ // O Groq é uma camada de recuperação do mesmo cérebro, não uma resposta de erro.
+ if(isGroqEnabled()&&process.env.GROQ_API_KEY){
+  try{
+   const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+    method:"POST",
+    headers:{
+     "Authorization":"Bearer "+process.env.GROQ_API_KEY,
+     "Content-Type":"application/json"
+    },
+    signal:AbortSignal.timeout(10000),
+    body:JSON.stringify({
+     model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+     temperature:0.15,
+     max_tokens:500,
+     messages:[
+      {role:"system",content:"Você é uma camada de conhecimento do Isaac. Responda diretamente em português do Brasil. Use conhecimento geral para perguntas comuns sobre ciência, tecnologia, história, pessoas e assuntos cotidianos. Não fale sobre modelos, APIs, configuração, pesquisa ou processo interno. Não diga que falta conhecimento local apenas porque a pergunta é geral. Não invente fontes. Se houver incerteza real, deixe-a clara de forma breve."},
+      {role:"user",content:q}
+     ]
+    })
+   });
+   if(r.ok){
+    const j=await r.json();
+    const answer=String(j?.choices?.[0]?.message?.content||"").trim();
+    if(answer&&!isInsufficientKnowledgeAnswer(answer)){
+     log("FALLBACK","Resposta recuperada pela camada Groq do Isaac",{question:q.slice(0,500),model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile"});
+     return answer;
+    }
+   }else{
+    log("FALLBACK","Groq não conseguiu recuperar conhecimento",{question:q.slice(0,500),status:r.status});
+   }
+  }catch(e){
+   log("FALLBACK","Falha na recuperação de conhecimento pelo Groq",{question:q.slice(0,500),error:String(e?.message||e).slice(0,300)});
+  }
+ }
+
+ return "";
 }
 function localKnowledgeFallback(question){
  // Fallback local com declaração única de q para evitar colisões de escopo no deploy.
