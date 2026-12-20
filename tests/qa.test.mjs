@@ -105,3 +105,11 @@ test("brain: exemplos de falha já gravados são ignorados ao decidir", () => {
   const memory = { examples: [{ input: "Como um ventilador gira? É com imãs?", answer: failure, kind: "pergunta", score: 0, uses: 3 }], stats: {} };
   assert.equal(decide("Como um ventilador gira? É com imãs?", memory).bestExample, null);
 });
+
+test("verbos de comando e 'funciona' não viram o assunto da pergunta", () => {
+  const a = analyzeQuery("Pesquise o preço do dólar hoje");
+  assert.ok(!a.terms.some(t => t.norm === "pesquise"));
+  assert.equal(a.focus[0].norm, "preco");
+  const b = analyzeQuery("Como funciona um ventilador?");
+  assert.equal(b.focus[0].norm, "ventilador");
+});

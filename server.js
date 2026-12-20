@@ -642,7 +642,55 @@ function decodeSearchUrl(raw){
  return url;
 }
 function anchorText(raw){return clean(raw).replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();}
+const searchApiCache=new Map();
+function searchApiProvider(){
+ if(String(process.env.ISAAC_SEARCH_API||"").toLowerCase()==="off")return "";
+ if(process.env.TAVILY_API_KEY)return "tavily";
+ if(process.env.BRAVE_API_KEY)return "brave";
+ return "";
+}
+// Busca por API (estável no Render, ao contrário de raspar Google/DuckDuckGo).
+// Devolve [] sem erro quando não há chave ou a API falha, e o chamador cai na raspagem.
+async function searchApi(query){
+ const provider=searchApiProvider();
+ if(!provider)return [];
+ const key=provider+"|"+String(query||"").toLowerCase().trim();
+ const hit=searchApiCache.get(key);
+ if(hit&&Date.now()-hit.at<10*60*1000)return hit.items;
+ try{
+  let items=[];
+  if(provider==="tavily"){
+   const r=await fetch("https://api.tavily.com/search",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+process.env.TAVILY_API_KEY},
+    body:JSON.stringify({query:String(query).slice(0,400),max_results:8,search_depth:"basic",country:"brazil",include_answer:false}),
+    signal:AbortSignal.timeout(6000)
+   });
+   if(!r.ok)throw httpError(r.status,"Tavily HTTP "+r.status);
+   const d=await r.json();
+   items=(d.results||[]).map(x=>({title:String(x.title||"").slice(0,180),url:String(x.url||""),snippet:String(x.content||"").slice(0,1500),fromApi:true}));
+  }else{
+   const r=await fetch("https://api.search.brave.com/res/v1/web/search?q="+encodeURIComponent(String(query).slice(0,400))+"&count=8&country=BR&search_lang=pt",{
+    headers:{"Accept":"application/json","X-Subscription-Token":process.env.BRAVE_API_KEY},
+    signal:AbortSignal.timeout(6000)
+   });
+   if(!r.ok)throw httpError(r.status,"Brave HTTP "+r.status);
+   const d=await r.json();
+   items=(d.web?.results||[]).map(x=>({title:String(x.title||"").replace(/<[^>]+>/g,"").slice(0,180),url:String(x.url||""),snippet:[x.description,...(x.extra_snippets||[])].filter(Boolean).join(" ").replace(/<[^>]+>/g,"").slice(0,1500),fromApi:true}));
+  }
+  items=items.filter(x=>/^https?:\/\//i.test(x.url)&&x.title.length>=2);
+  if(searchApiCache.size>200)searchApiCache.clear();
+  searchApiCache.set(key,{at:Date.now(),items});
+  return items;
+ }catch(e){
+  // Nunca registra a chave: só o provedor e o erro.
+  log("SEARCH_API","Busca por API falhou; usando raspagem como reserva",{provider,error:String(e?.message||e).slice(0,160)});
+  return [];
+ }
+}
 async function searchWeb(query){
+ const apiItems=await searchApi(query);
+ if(apiItems.length)return apiItems;
  const q=encodeURIComponent(query),targets=[
   "https://html.duckduckgo.com/html/?q="+q,
   "https://www.google.com/search?q="+q+"&hl=pt-BR"
@@ -677,12 +725,17 @@ async function fetchPages(results){
     const html=await r.text();
     // Só os parágrafos do artigo (sem menu nem notas [1]); se a página não tiver parágrafos, usa o texto corrido.
     const content=(extractMainText(html)||clean(html)).slice(0,10000);
-    if(content.length<160)return null;
+    if(content.length<160)return fromSnippet(item);
     return {...item,content};
    },{retries:0,timeout:3500,baseDelay:0});
-  }catch{return null;}
+  }catch{return fromSnippet(item);}
  }));
  return settled.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
+}
+// Página bloqueada ou vazia: se a busca por API já trouxe um trecho útil, usa o trecho como conteúdo.
+function fromSnippet(item){
+ const t=String(item?.snippet||"").replace(/\s+/g," ").trim();
+ return item&&item.fromApi&&t.length>=120?{...item,content:t}:null;
 }
 function relevantWords(question){
  return [...new Set(String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().match(/[a-z0-9]{4,}/g)||[])]
@@ -834,7 +887,8 @@ async function research(question,_conversationContext,progress=()=>{}){
  const profile=researchProfile(normalizedResearchQuestion);
  const plan=buildResearchPlan(normalizedResearchQuestion);
  const queries=plan.map(x=>x.query);
- const executedQueries=[...new Set(queries)];
+ // Com busca por API cada consulta gasta um crédito: usa só as duas melhores.
+ const executedQueries=[...new Set(queries)].slice(0,searchApiProvider()?2:undefined);
  const hostCount=(items)=>new Set(items.map(x=>{try{return new URL(x.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean)).size;
  const plural=(n,one,many)=>n+" "+(n===1?one:many);
  const understood=analyzeQuery(question);
@@ -2148,7 +2202,7 @@ http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS")return json(res,204,{});
  try{
   const u=new URL(req.url,"http://localhost");
-  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,providers:[],localModel:localModelInfo(),grok:groqStatus(),persistence:persistenceInfo(),webResearch:true,localLearning:true,logging:true});
+  if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,searchApi:searchApiProvider()||false,providers:[],localModel:localModelInfo(),grok:groqStatus(),persistence:persistenceInfo(),webResearch:true,localLearning:true,logging:true});
   if(u.pathname==="/api/local-model/status"&&req.method==="GET")return json(res,200,{ok:true,...await localModelStatus()});
   if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/health"){
    if(!protectApi(req,res))return;

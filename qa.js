@@ -10,7 +10,8 @@ const STOP=new Set(("a o as os um uma uns umas de do da dos das em no na nos nas
  "aquele aquela meu minha seu sua nosso nossa voce vc eu ele ela eles elas me te lhe mais menos muito muita pouco tambem so mesmo cada " +
  "qual quais quem como quando onde porque quanto quantos quanta quantas oi ola pode podem posso deve devo faz fazem fazer feito existe existem " +
  "algum alguma alguns algumas coisa coisas tudo todo toda todos todas outro outra depois antes agora hoje sempre nunca ainda ai la aqui ali " +
- "vai vao ir vem vir quero queria gostaria favor explique explica diga fale fala conte sabe saber isaac").split(/\s+/));
+ "vai vao ir vem vir quero queria gostaria favor explique explica diga fale fala conte sabe saber isaac " +
+ "pesquise pesquisar procure procurar busque buscar descubra descobrir mostre funciona funcionam significa").split(/\s+/));
 const QUESTION_WORDS=new Set(["como","qual","quais","quem","quando","onde","porque","quanto","quantos","quanta","quantas","que","por"]);
 // Palavra que costuma vir antes de um substantivo ("com imãs", "um ventilador").
 const NOUN_PRECEDERS=new Set(["um","uma","o","a","os","as","de","do","da","dos","das","com","sem","em","no","na","nos","nas","por","para","pelo","pela","seu","sua","meu","minha"]);
@@ -211,7 +212,9 @@ export function composeAnswerDetailed(question,sources,opts={}){
  const uncovered=nonFocus.filter(t=>!covered.has(t.norm)&&t.norm.length>=4&&NOUN_PRECEDERS.has(t.prev)).map(t=>t.raw);
 
  let text=[...(lead?[lead.text]:[]),...chosen.map(c=>c.text)].join(" ");
- if(!focusInChosen&&!lead&&understood.focus.length){
+ // O tema também conta como coberto quando é o assunto do título da fonte usada.
+ const focusInTitle=understood.focus.length>0&&chosen.some(c=>understood.focus.every(t=>norm(c.title||"").includes(t.norm)));
+ if(!focusInChosen&&!focusInTitle&&!lead&&understood.focus.length){
   const title=chosen[0].title;
   text="Não achei uma fonte que trate especificamente de “"+understood.focus.map(t=>t.raw).join(" ")+"”, mas encontrei isto em “"+title+"”: "+text;
  }
