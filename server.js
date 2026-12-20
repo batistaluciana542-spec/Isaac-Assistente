@@ -2567,6 +2567,13 @@ http.createServer(async(req,res)=>{
     return res.end(data);
    }catch{return json(res,404,{error:"Arquivo não encontrado."});}
   }
+  if(req.method==="GET"&&u.pathname==="/manifest.webmanifest"){
+   try{
+    const data=await readFile(path.join(ROOT,"manifest.webmanifest"));
+    res.writeHead(200,{"Content-Type":"application/manifest+json; charset=utf-8","Cache-Control":"no-cache","X-Content-Type-Options":"nosniff"});
+    return res.end(data);
+   }catch{return json(res,404,{error:"Arquivo não encontrado."});}
+  }
   if(u.pathname==="/"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");if(!hasValidBrowserSession(req))issueBrowserSession(res);res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Permissions-Policy":"camera=(self)"});return res.end(html);}
   if(u.pathname==="/index.html"){const html=await readFile(path.join(ROOT,"index.html"),"utf8");if(!hasValidBrowserSession(req))issueBrowserSession(res);res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Permissions-Policy":"camera=(self)"});return res.end(html);}
   return json(res,404,{error:"Rota não encontrada."});
