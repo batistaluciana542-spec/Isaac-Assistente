@@ -23,7 +23,8 @@ import { askGrokForIsaac, reviewGrokAnswer, reviewIsaacSecondAnswer, grokFinalCo
 import { validateLearning as validateLearningCore, validateFact as validateFactCore, scoreAnswer } from "./confidence.js";
 import { persistConversation, persistLearning, persistenceInfo, exportPersistenceData } from "./learning-store.js";
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
-import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer } from "./qa.js";
+import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
+import { localSkill } from "./local-skills.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -219,9 +220,20 @@ function extractPersonalFact(text){
  if(m)return{key:m[1].trim().toLowerCase(),value:m[2].trim()};
  return null;
 }
+function personalFactSentence(key,value){
+ const k=String(key||"").trim(),v=String(value||"").trim();
+ if(k==="onde eu moro")return "Você mora "+v+".";
+ if(k==="onde ou como eu trabalho")return "Você trabalha "+v+".";
+ const first=k.split(/\s+/)[0]||"";
+ return (/a$/i.test(first)&&!/^(dia|mapa)$/i.test(first)?"Sua ":"Seu ")+k+" é "+v+".";
+}
 function findPersonalFact(question,memory,conversation){
  const q=String(question||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  const facts=memory?.facts||{};
+ if(/\bonde\s+(?:eu\s+)?(?:moro|vivo|resido)\b|\bem\s+que\s+(?:cidade|lugar)\s+(?:eu\s+)?(?:moro|vivo)\b/.test(q)&&facts["onde eu moro"])
+  return{key:"onde eu moro",value:String(facts["onde eu moro"]),direct:true};
+ if(/\b(?:onde|como|em\s+que)\s+(?:eu\s+)?trabalho\b/.test(q)&&facts["onde ou como eu trabalho"])
+  return{key:"onde ou como eu trabalho",value:String(facts["onde ou como eu trabalho"]),direct:true};
  for(const key of Object.keys(facts)){
   const nk=String(key).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
   if(q.includes(nk)&&(/\bqual\b|\bquem\b|\bnome\b|\blembra\b/i.test(q)))return{key,value:String(facts[key])};
@@ -245,6 +257,19 @@ function deterministicIsaacFallback(question){
  if(/\bonde\s+diz\s+na\s+biblia\b/.test(normalized) && /\bnao\s+far[aá]s\s+mal\s+ao\s+teu\s+proximo\b|\bnao\s+fazer\s+mal\s+ao\s+proximo\b/.test(normalized))
   return "A ideia de que o amor não faz mal ao próximo aparece em Romanos 13:10. O mandamento de amar o próximo como a si mesmo está em Levítico 19:18.";
  return "";
+}
+// Perguntas cuja resposta muda ao longo do dia: sem fonte ao vivo, melhor avisar do que dar uma definição.
+// Teclado aleatório ("asdfgh jkl"): não é pergunta, então não vale dizer que a pesquisa falhou.
+function looksLikeNoise(text){
+ const words=(String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().match(/[a-z]+/g)||[]).filter(w=>w.length>=3);
+ if(!words.length)return false;
+ const kb=/(asdf|sdfg|dfgh|fghj|ghjk|hjkl|qwer|wert|erty|rtyu|tyui|yuio|uiop|zxcv|xcvb|cvbn|vbnm)/;
+ const noisy=w=>kb.test(w)||!/[aeiou]/.test(w)||(w.match(/[aeiou]/g)||[]).length/w.length<0.15;
+ return words.filter(noisy).length/words.length>=0.6;
+}
+function needsLiveData(text){
+ const n=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ return /\b(cotacao|preco|quanto (esta|ta|vale|custa|sai)|valor)\b[^?.!]{0,60}\b(hoje|agora|atual|atualmente|neste momento)\b|\b(hoje|agora)\b[^?.!]{0,40}\b(cotacao|preco|dolar|euro|bitcoin|clima|temperatura|placar|resultado)\b|\b(previsao do tempo|clima (hoje|agora)|temperatura (hoje|agora)|placar d[eo]|resultado d[eo] jogo)\b|\b(qual|quanto) (e|esta|ta) (a |o )?(cotacao|preco)\b[^?.!]{0,30}\b(dolar|euro|bitcoin|ouro)\b/.test(n);
 }
 function isInsufficientKnowledgeAnswer(text){
  const s=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
@@ -561,6 +586,15 @@ function localConversationFallback(question){
  if(/[?]$/.test(raw))return "";
  return "Entendi. Tô acompanhando você. Continua de onde parou.";
 }
+// Assunto da pergunta anterior, com a grafia original ("Quem foi Albert Einstein?" -> "Albert Einstein").
+function previousSubject(prev){
+ const SKIP=new Set(["quem","qual","quais","quando","onde","como","porque","por","que","o","a","os","as","um","uma","e","me","isaac","pesquise","pesquisa","explique","fale","conte"]);
+ const found=[...String(prev||"").matchAll(/[A-ZÁÉÍÓÚÂÊÔÃÕÇ][\p{L}'’-]+(?:\s+(?:d[aeo]s?\s+)?[A-ZÁÉÍÓÚÂÊÔÃÕÇ][\p{L}'’-]+)*/gu)]
+  .map(m=>m[0].split(/\s+/).filter((w,i)=>!(i===0&&SKIP.has(w.toLowerCase()))).join(" ")).filter(x=>x&&!SKIP.has(x.toLowerCase()));
+ if(found.length)return found.sort((a,b)=>b.length-a.length)[0];
+ const focus=analyzeQuery(prev).focus.map(t=>t.norm);
+ return focus.length?focus.join(" "):"";
+}
 function resolveContextualQuestion(question,messages){
  const current=String(question||"").trim();
  if(!current||!Array.isArray(messages)||!messages.length)return {question:current,used:false,source:""};
@@ -569,7 +603,9 @@ function resolveContextualQuestion(question,messages){
  // Perguntas curtas como "em qual capítulo?" dependem explicitamente
  // da pergunta anterior e não devem virar uma pesquisa independente.
  const vague=/^(?:e|entao|então|mas|ai|aí|isso|aquilo|qual|quais|quando|onde|como|por que|porque|o que|oque|qual e|qual é|quando foi|onde fica|em qual|em que|qual capítulo|qual capitulo|em qual capítulo|em qual capitulo|qual versículo|qual versiculo|em qual versículo|em qual versiculo|o que se usa|o que usa|o que precisa|quais coisas|quais materiais|qual material|quanto custa|quanto sai|como faz|como fazer|como funciona|serve para que|serve pra que|pra que serve|e depois|e agora|e esse|e essa|e aquele|e aquela|isso usa|isso precisa|isso custa|tem como)\s*[?!.]*$/i.test(n);
- if(!vague)return {question:current,used:false,source:""};
+ // "E quando ele nasceu?", "Onde ela mora?": pergunta curta que depende de quem foi citado antes.
+ const pronounFollow=n.split(/\s+/).length<=9&&/^(?:(?:e|mas|entao)\s+)?(?:quando|onde|como|quanto|quantos|quantas|qual|quem|por\s*que|porque)\b.*\b(?:ele|ela|dele|dela|nele|nela)\b/.test(n);
+ if(!vague&&!pronounFollow)return {question:current,used:false,source:""};
 
  const previous=[...messages].reverse().find(m=>m?.role==="user"&&String(m.content||"").trim()&&String(m.content||"").trim()!==current);
  if(!previous)return {question:current,used:false,source:""};
@@ -589,6 +625,11 @@ function resolveContextualQuestion(question,messages){
   resolved="Para "+prev+"? Quais materiais, peças ou coisas são usados para isso?";
  }else if(/quanto custa|quanto sai/i.test(n)){
   resolved="Sobre "+prev+": quanto custa ou qual é o preço aproximado?";
+ }else if(/\b(?:ele|ela|dele|dela|nele|nela)\b/.test(n)&&n.split(/\s+/).length<=9&&previousSubject(prev)){
+  const subj=previousSubject(prev);
+  resolved=current.replace(/^\s*(?:e|mas|ent[aã]o)\s+/i,"")
+   .replace(/\bnele\b|\bnela\b/gi,"em "+subj).replace(/\bdele\b|\bdela\b/gi,"de "+subj).replace(/\b(?:ele|ela)\b/gi,subj);
+  resolved=resolved.charAt(0).toUpperCase()+resolved.slice(1);
  }else{
   resolved="Sobre "+prev+": "+current;
  }
@@ -788,6 +829,9 @@ async function fallbackKnowledge(question){
    const titleNorm=normalize(p.title);
    const titleBonus=focusNorm.length&&focusNorm.every(f=>titleNorm.includes(f))?3:0;
    const score=relevanceScore((p.title||"")+" "+p.extract,raw)+titleBonus;
+   // O tema da pergunta precisa aparecer no título ou no resumo; só palavras genéricas em comum não bastam.
+   const extractNorm=normalize(p.extract);
+   if(focusNorm.length&&!focusNorm.some(f=>titleNorm.includes(f)||extractNorm.includes(f)))continue;
    if(score>=1)out.push({title:p.title,url:"https://pt.wikipedia.org/wiki/"+encodeURIComponent(p.title.replace(/ /g,"_")),content:p.extract,snippet:p.extract.slice(0,700),_score:score});
   }
  }catch{}
@@ -1041,6 +1085,8 @@ async function research(question,_conversationContext,progress=()=>{}){
 }
 function researchDeterministicFallback(question,sources){
  const list=Array.isArray(sources)?sources:[];
+ const life=lifeAnswer(question,list,new Date());
+ if(life)return life;
  const usable=list.filter(s=>String(s?.content||s?.snippet||"").trim().length>40).slice(0,4);
  if(!usable.length)return "";
 
@@ -1066,6 +1112,8 @@ function researchDeterministicFallback(question,sources){
 async function synthesizeResearch(question,r,tool){
  if(tool)return formatToolResult(tool);
  const sources=Array.isArray(r?.sources)?r.sources:[];
+ const life=lifeAnswer(question,sources,new Date());
+ if(life)return life;
  const usable=sources.filter(s=>String(s?.content||s?.snippet||"").trim().length>40).slice(0,4);
  if(usable.length){
   const evidence=usable.map((s,i)=>{
@@ -1358,6 +1406,15 @@ async function handleChat(b, progress=()=>{}){
   log("MATH","Cálculo de idade resolvido localmente",{question:rawQuestion,answer:age.answer});
   return {answer:age.answer,provider:"local-age-math",engine:"Isaac Core",searched:false,sessionId,intent:"CALCULO_IDADE",questionType:"idade",queries:[],sources:[],analysis:{totalSources:0}};
  }
+ const skill=solveSimpleMath(rawQuestion)?null:localSkill(rawQuestion);
+ if(skill){
+  const sessionId=String(b.sessionId||"default");
+  progress("calculando",skill.kind==="conta"||skill.kind==="porcentagem"||skill.kind==="raiz"||skill.kind==="potencia"||skill.kind==="conversao"?"Calculando":"Respondendo");
+  await addMessage({sessionId,role:"user",content:rawQuestion});
+  await addMessage({sessionId,role:"assistant",content:skill.answer,meta:{intent:"HABILIDADE_LOCAL",kind:skill.kind,searched:false}});
+  log("SKILL","Resolvido por habilidade local",{kind:skill.kind,question:rawQuestion,answer:skill.answer.slice(0,300)});
+  return {answer:skill.answer,speechText:buildSpeechText(skill.answer),provider:"local-skill",engine:"Isaac Core",searched:false,sessionId,intent:"HABILIDADE_LOCAL",questionType:skill.kind,queries:[],sources:[],analysis:{totalSources:0}};
+ }
  const math=solveSimpleMath(rawQuestion);
  if(math){
   const sessionId=String(b.sessionId||"default");
@@ -1526,7 +1583,7 @@ async function handleChat(b, progress=()=>{}){
   await saveMemory(memory);
   await persistLearning({sessionId,type:"fact",content:explicitFact.key+" = "+explicitFact.value,source:"isaac",confidence:1,metadata:{kind:"explicit-fact"}});
   log("MEMORY","Fato explícito salvo automaticamente",{key:explicitFact.key,value:explicitFact.value});
-  const answer="Entendi. Aprendi que "+explicitFact.key+" é "+explicitFact.value+".";
+  const answer=explicitFact.personal?"Entendi. "+personalFactSentence(explicitFact.key,explicitFact.value):"Entendi. Aprendi que "+explicitFact.key+" é "+explicitFact.value+".";
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,learning:"explicit-fact"}});
   return {answer,speechText:buildSpeechText(answer),provider:"local-memory",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"learning",questionType:"learning",subject:explicitFact.key,entities:[],tool:null,learning:{fact:true},queries:[],sources:[],analysis:{totalSources:0}};
  }
@@ -1565,10 +1622,19 @@ async function handleChat(b, progress=()=>{}){
  }
  if(contextual.used)log("CONTEXT","Assunto anterior reaproveitado para interpretar continuação",{original:q,resolved:contextualQuestion,source:contextual.source.slice(0,500)});
  const rememberedFact=findPersonalFact(contextualQuestion,memory,conversationContext);
- if(rememberedFact&&(/\bqual\b|\bquem\b|\bnome\b|\blembra\b/i.test(contextualQuestion))){
-  const answer="O nome é "+rememberedFact.value+".";
+ if(rememberedFact&&(rememberedFact.direct||/\bqual\b|\bquem\b|\bnome\b|\blembra\b/i.test(contextualQuestion))){
+  const answer=personalFactSentence(rememberedFact.key,rememberedFact.value);
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,memory:true,fact:rememberedFact.key}});
   return {answer,speechText:buildSpeechText(answer),provider:"local-memory",engine:"Isaac Core",searched:false,sessionId,conversation:{recalled:conversationContext.length,historySearch:asksHistory},intent:"MEMORIA",questionType:"memoria",subject:rememberedFact.key,entities:[],tool:null,learning:{facts:Object.keys(memory.facts||{}).length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
+ if(!rememberedFact){
+  const nq=String(contextualQuestion||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  const missing=/\bonde\s+(?:eu\s+)?(?:moro|vivo|resido)\b/.test(nq)?"Você ainda não me contou onde mora. Pode me dizer?"
+   :/\b(?:qual\s+(?:e\s+)?(?:o\s+)?meu\s+nome|como\s+eu\s+me\s+chamo|voce\s+sabe\s+(?:o\s+)?meu\s+nome)\b/.test(nq)?"Ainda não sei seu nome. Como você se chama?":"";
+  if(missing){
+   await addMessage({sessionId,role:"assistant",content:missing,meta:{searched:false,memory:true}});
+   return {answer:missing,speechText:buildSpeechText(missing),provider:"local-memory",engine:"Isaac Core",searched:false,sessionId,intent:"MEMORIA",questionType:"memoria",queries:[],sources:[],analysis:{totalSources:0}};
+  }
  }
  const persistentLearning=await searchPersistentLearning(contextualQuestion,{limit:8,minScore:0.2});
  const persistentLearningContext=formatLearningContext(persistentLearning,6000);
@@ -1605,7 +1671,8 @@ async function handleChat(b, progress=()=>{}){
  // um problema concreto em um equipamento/serviço entram na pesquisa para que Isaac
  // possa descobrir o assunto antes de responder, sem exigir que o usuário formule uma pergunta perfeita.
  const deterministicKnowledgeFallback=localKnowledgeFallback(contextualQuestion);
- const stableKnowledge=!explicitResearch&&!/\b(atual|atualmente|hoje|agora|presidente atual|últim[oa]|recentemente|not[ií]cia|not[ií]cias|recente)\b/i.test(contextualQuestion)
+ // Idade, nascimento e morte pedem a data exata da fonte, não o resumo genérico do conhecimento local.
+ const stableKnowledge=!explicitResearch&&!lifeKind(contextualQuestion)&&!/\b(atual|atualmente|hoje|agora|presidente atual|últim[oa]|recentemente|not[ií]cia|not[ií]cias|recente)\b/i.test(contextualQuestion)
   ?deterministicKnowledgeFallback:null;
  // Testes e comandos de resposta curta não são pesquisas. Isso é especialmente
  // importante no streaming: "Responda apenas: teste de streaming." deve terminar
@@ -1651,7 +1718,8 @@ async function handleChat(b, progress=()=>{}){
      new Promise(resolve=>setTimeout(()=>resolve([]),3000))
     ]);
     const good=(items||[]).filter(x=>Number(x._score||0)>=2).slice(0,3);
-    const check=good.length?composeAnswerDetailed(researchQuestion,good):null;
+    const lifeOk=good.length?lifeAnswer(researchQuestion,good,new Date()):"";
+    const check=good.length?(lifeOk?{text:lifeOk,uncovered:[]}:composeAnswerDetailed(researchQuestion,good)):null;
     // Só vale se a fonte trata mesmo do assunto (sem o aviso "não achei uma fonte que trate...").
     if(check&&check.text&&!/^não achei uma fonte/i.test(check.text)&&!check.uncovered.length){
      r={queries:[researchQuestion],searchQuery:researchQuestion,sources:good,analysis:{totalSources:good.length},conflicts:[],followups:[]};
@@ -1737,7 +1805,11 @@ if(!answer && semanticQuestion && !memoryIntent && !webResearchTried){
    log("WEB_FALLBACK","Recuperação factual não conseguiu responder",{sessionId,question:String(contextualQuestion||"").slice(0,1000),error:String(e?.message||e).slice(0,300)});
   }
 }
-if(!answer)answer="Não consegui encontrar uma resposta confiável para isso agora. A pesquisa na web pode ter falhado ou demorado demais. Tente de novo ou reformule a pergunta com o assunto principal (por exemplo: “Quem foi Santos Dumont?”).";
+if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&(r.sources||[]).every(x=>/(^|\.)wikipedia\.org\//i.test(String(x.url||"").replace(/^https?:\/\//,""))))
+  answer="Não consegui buscar um dado atualizado para isso agora. A pergunta pede um valor de hoje (como cotação, preço, clima ou resultado), e só encontrei material de enciclopédia, que não traz números do dia. Tente de novo em instantes ou consulte uma fonte em tempo real.";
+ if(!answer&&looksLikeNoise(rawQuestion))answer="Não entendi o que você quis dizer. Pode escrever de outro jeito ou me contar o que você precisa?";
+ if(!answer&&!(researchMode||webResearchTried))answer="Ainda não sei responder isso sozinho. Se for uma pergunta sobre fatos, use o modo Pro (ele sempre pesquisa na web) ou peça assim: “pesquise sobre …”. Se for outra coisa, me conte um pouco mais.";
+ if(!answer)answer="Não consegui encontrar uma resposta confiável para isso agora. A pesquisa na web pode ter falhado ou demorado demais. Tente de novo ou reformule a pergunta com o assunto principal (por exemplo: “Quem foi Santos Dumont?”).";
 
  const genericFailure=/^(não consegui encontrar uma resposta confiável para isso agora\..*|ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|não consegui confirmar essa informação agora\. tente novamente quando o modelo local estiver disponível\.?|não consegui consultar fontes agora, mas também não vou deixar você sem resposta\. minha base local não conseguiu confirmar essa informação\.?|não consegui concluir a resposta agora, mas o isaac continua disponível\.?|não consegui processar sua mensagem no momento\.?|entendi\. tô acompanhando você\. continua de onde parou\.?|entendi\. estou acompanhando você\. continue de onde parou\.?)$/i.test(String(answer||"").trim());
  if(researchMode&&genericFailure){

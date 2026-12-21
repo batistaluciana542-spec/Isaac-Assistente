@@ -113,3 +113,24 @@ test("verbos de comando e 'funciona' não viram o assunto da pergunta", () => {
   const b = analyzeQuery("Como funciona um ventilador?");
   assert.equal(b.focus[0].norm, "ventilador");
 });
+
+import { lifeAnswer, parseLifeDates } from "../qa.js";
+const CR7 = { title: "Cristiano Ronaldo", content: "Cristiano Ronaldo dos Santos Aveiro (Funchal, 5 de fevereiro de 1985) é um futebolista português que atua como atacante." };
+const EIN = { title: "Albert Einstein", content: "Albert Einstein (Ulm, 14 de março de 1879 — Princeton, 18 de abril de 1955) foi um físico teórico alemão." };
+test("datas de vida são lidas do parêntese da Wikipédia", () => {
+  assert.equal(parseLifeDates(CR7.content).born.y, 1985);
+  const e = parseLifeDates(EIN.content);
+  assert.equal(e.born.m, 2); assert.equal(e.died.y, 1955);
+});
+test("idade, nascimento e morte são calculados, não copiados", () => {
+  const hoje = new Date(2026, 11, 20);
+  assert.equal(lifeAnswer("Quantos anos tem o Cristiano Ronaldo?", [CR7], hoje), "Cristiano Ronaldo tem 41 anos (nasceu em 5 de fevereiro de 1985, em Funchal).");
+  assert.equal(lifeAnswer("Quantos anos tem o Cristiano Ronaldo?", [CR7], new Date(2026, 0, 10)), "Cristiano Ronaldo tem 40 anos (nasceu em 5 de fevereiro de 1985, em Funchal).");
+  assert.match(lifeAnswer("Quando Albert Einstein nasceu?", [EIN]), /nasceu em 14 de março de 1879, em Ulm e morreu em 18 de abril de 1955/);
+  assert.match(lifeAnswer("Quando o Albert Einstein morreu?", [EIN]), /aos 76 anos/);
+  assert.match(lifeAnswer("Quantos anos tem Albert Einstein?", [EIN]), /morreu em 18 de abril de 1955, aos 76 anos/);
+});
+test("não responde idade com fonte de outra pessoa nem fora do assunto", () => {
+  assert.equal(lifeAnswer("Quantos anos tem o Neymar?", [CR7]), "");
+  assert.equal(lifeAnswer("O que é inflação?", [CR7]), "");
+});

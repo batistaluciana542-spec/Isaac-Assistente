@@ -11,7 +11,7 @@ const STOP=new Set(("a o as os um uma uns umas de do da dos das em no na nos nas
  "qual quais quem como quando onde porque quanto quantos quanta quantas oi ola pode podem posso deve devo faz fazem fazer feito existe existem " +
  "algum alguma alguns algumas coisa coisas tudo todo toda todos todas outro outra depois antes agora hoje sempre nunca ainda ai la aqui ali " +
  "vai vao ir vem vir quero queria gostaria favor explique explica diga fale fala conte sabe saber isaac " +
- "pesquise pesquisar procure procurar busque buscar descubra descobrir mostre funciona funcionam significa").split(/\s+/));
+ "pesquise pesquisar procure procurar busque buscar descubra descobrir mostre funciona funcionam significa vezes").split(/\s+/));
 const QUESTION_WORDS=new Set(["como","qual","quais","quem","quando","onde","porque","quanto","quantos","quanta","quantas","que","por"]);
 // Palavra que costuma vir antes de um substantivo ("com imãs", "um ventilador").
 const NOUN_PRECEDERS=new Set(["um","uma","o","a","os","as","de","do","da","dos","das","com","sem","em","no","na","nos","nas","por","para","pelo","pela","seu","sua","meu","minha"]);
@@ -129,10 +129,10 @@ const CUES={
  como:/\b(funcion|processo|atrav[eé]s|por meio|gerad|gera\b|produz|convert|transform|movimento|for[cç]a|energia|resulta|permite|consiste|ocorre|acontece|giro|gira)/i,
  porque:/\b(porque|devido|causa|motivo|raz[aã]o|por isso|pois|resulta)/i,
  oque:/\b([eé] (um|uma|o|a)|s[aã]o|consiste|define-se|refere-se|chamad[oa]|conhecid[oa])\b/i,
- quem:/\b(nasceu|foi um|foi uma|[eé] um|[eé] uma|conhecid[oa]|nascid[oa])\b/i,
+ quem:/\b(nasceu|foi um|foi uma|[eé] um|[eé] uma|conhecid[oa]|nascid[oa]|criad[oa]|criou|fundad[oa]|desenvolvid[oa]|inventad[oa]|projetad[oa]|escrit[oa] por|descobert[oa]|descobriu)\b/i,
  quando:/\b(\d{4}|s[eé]culo|ano|em \d{1,2} de)\b/i,
  quanto:/\d/,
- onde:/\b(localiza|fica|situad|cidade|pa[ií]s|regi[aã]o)/i
+ onde:/\b(localiza|fica|situad|encontra-se|cidade|pa[ií]s|regi[aã]o|capital d[eoa]|no (norte|sul|leste|oeste|centro)|na (costa|regi[aã]o|cordilheira)|[àa] margem|continente)/i
 };
 
 /* Escolhe, entre as frases das fontes, as que realmente respondem à pergunta, e monta um texto curto.
@@ -170,14 +170,15 @@ export function composeAnswerDetailed(question,sources,opts={}){
   if(cue&&cue.test(c.text))score+=0.5;
   if(c.pi<3)score+=0.25;
   if(c.text.length>300)score-=0.2;
-  if(nonFocus.length&&!hit.some(t=>!focusSet.has(t.norm)))score*=0.45;
+  if(nonFocus.length&&!hit.some(t=>!focusSet.has(t.norm))&&!(cue&&cue.test(c.text)&&hit.some(t=>focusSet.has(t.norm))))score*=0.45;
   c.score=score;
  }
  // 3) frases coladas a uma boa resposta costumam completar a explicação
  for(let i=0;i<all.length;i++){
   const c=all[i];
   if(!c.ok||c.score>=1.0)continue;
-  const near=[all[i-1],all[i+1]].filter(n=>n&&n.si===c.si&&n.pi===c.pi&&n.score>=2.2);
+  const thr=(cue&&cue.test(c.text))?1.0:2.2; // frase que traz o "como/onde/por que" da pergunta pede menos da vizinha
+  const near=[all[i-1],all[i+1]].filter(n=>n&&n.si===c.si&&n.pi===c.pi&&n.score>=thr);
   if(near.length)c.score+=0.6+(cue&&cue.test(c.text)?0.5:0);
  }
  const wantNonFocus=nonFocus.length>0;
@@ -192,7 +193,7 @@ export function composeAnswerDetailed(question,sources,opts={}){
   chosen.push(c);chars+=c.text.length+1;
  }
  // Sem nenhuma frase que traga as palavras específicas da pergunta, não há resposta direta.
- if(wantNonFocus&&!chosen.some(c=>c.hit&&c.hit.some(t=>!focusSet.has(t.norm))))return empty;
+ if(wantNonFocus&&!chosen.some(c=>c.hit&&c.hit.some(t=>!focusSet.has(t.norm)))&&!(cue&&chosen.some(c=>cue.test(c.text)&&c.hit&&c.hit.some(t=>focusSet.has(t.norm)))))return empty;
  if(!chosen.length)return empty;
  chosen.sort((a,b)=>a.si-b.si||a.pos-b.pos);
 
@@ -235,4 +236,48 @@ const FAILURE=[
 export function isFailureAnswer(text){
  const n=norm(text).replace(/\s+/g," ").trim();
  return n.length>0&&FAILURE.some(r=>r.test(n));
+}
+
+/* ---------- Datas de vida (idade, nascimento, morte) ---------- */
+const MESES={janeiro:0,fevereiro:1,marco:2,abril:3,maio:4,junho:5,julho:6,agosto:7,setembro:8,outubro:9,novembro:10,dezembro:11};
+const fmtData=d=>`${d.d} de ${["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"][d.m]} de ${d.y}`;
+const DATA_RE="(\\d{1,2})(?:\\.?[ºo°])?\\s+de\\s+([a-zç]+)\\s+de\\s+(\\d{3,4})";
+function lerData(day,mes,year){const m=MESES[norm(mes)];if(m===undefined)return null;const d=Number(day),y=Number(year);return d>=1&&d<=31&&y>=100?{d,m,y}:null;}
+// "(Funchal, 5 de fevereiro de 1985)" ou "(Ulm, 14 de março de 1879 — Princeton, 18 de abril de 1955)"
+export function parseLifeDates(text){
+ const t=String(text||"").replace(/\s+/g," ");
+ const two=t.match(new RegExp("\\(([^()]{0,80}?)"+DATA_RE+"\\s*[—–-]\\s*([^()]{0,80}?)"+DATA_RE+"\\)","i"));
+ if(two){const b=lerData(two[2],two[3],two[4]),d=lerData(two[6],two[7],two[8]);if(b)return{born:b,bornPlace:two[1].replace(/[,\s]+$/,"").trim(),died:d};}
+ const one=t.match(new RegExp("\\(([^()]{0,80}?)"+DATA_RE+"\\)","i"))||t.match(new RegExp("nasce(?:u)? em "+DATA_RE,"i"));
+ if(one){const g=one.length===5?[one[2],one[3],one[4]]:[one[1],one[2],one[3]];const b=lerData(...g);if(b)return{born:b,bornPlace:one.length===5?one[1].replace(/[,\s]+$/,"").trim():"",died:null};}
+ return null;
+}
+// "idade", "nascimento", "morte" ou "" quando a pergunta não é sobre datas de vida de alguém.
+export function lifeKind(question){
+ const q=norm(question);
+ return /\bquantos anos (tem|tinha|completa|completou|fez|faz)\b|\bqual (e )?a idade\b|\bque idade\b/.test(q)?"idade"
+  :/\bquando\b.*\b(nasceu|nasceram|nascimento)\b|\bdata de nascimento\b|\bem que ano\b.*\bnasceu\b/.test(q)?"nascimento"
+  :/\bquando\b.*\b(morreu|faleceu|morte)\b|\bem que ano\b.*\b(morreu|faleceu)\b/.test(q)?"morte":"";
+}
+export function lifeAnswer(question,sources,now=new Date()){
+ const q=norm(question);
+ const kind=lifeKind(question);
+ if(!kind)return "";
+ const subject=analyzeQuery(question).focus.map(t=>t.norm);
+ if(!subject.length)return "";
+ for(const src of (Array.isArray(sources)?sources:[])){
+  const title=norm(String(src?.title||"").replace(/\s*[–-]\s*wikip[eé]dia.*$/i,""));
+  if(!subject.every(w=>title.includes(w)))continue; // só vale se a fonte é sobre a pessoa perguntada
+  const info=parseLifeDates(String(src.content||src.snippet||""));
+  if(!info)continue;
+  const nome=String(src.title||"").replace(/\s*[–-]\s*Wikip[eé]dia.*$/i,"").trim();
+  const bornTxt=fmtData(info.born)+(info.bornPlace?`, em ${info.bornPlace}`:"");
+  const age=(a,b)=>{let n=b.y-a.y;if(b.m<a.m||(b.m===a.m&&b.d<a.d))n--;return n;};
+  const hoje={y:now.getFullYear(),m:now.getMonth(),d:now.getDate()};
+  if(kind==="morte"){if(info.died)return `${nome} morreu em ${fmtData(info.died)}, aos ${age(info.born,info.died)} anos.`;continue;}
+  if(kind==="nascimento")return info.died?`${nome} nasceu em ${bornTxt} e morreu em ${fmtData(info.died)}.`:`${nome} nasceu em ${bornTxt}.`;
+  if(info.died)return `${nome} nasceu em ${fmtData(info.born)} e morreu em ${fmtData(info.died)}, aos ${age(info.born,info.died)} anos.`;
+  return `${nome} tem ${age(info.born,hoje)} anos (nasceu em ${bornTxt}).`;
+ }
+ return "";
 }
