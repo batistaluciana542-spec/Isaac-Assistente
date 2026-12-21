@@ -115,6 +115,7 @@ const NAV_LIKE=/(ir para o conte[uú]do|criar conta|iniciar sess[aã]o|ferrament
 function sentenceOk(s){
  if(s.length<40||s.length>420)return false;
  if(NAV_LIKE.test(s)||/https?:\/\/|www\./i.test(s))return false;
+ if(/[{}]|"\s*:\s*["{\[]|data-mw|\{\{|\}\}/.test(s))return false; // restos de JSON/modelos de página
  const letters=(s.match(/\p{L}/gu)||[]).length;
  if(letters/s.length<0.6)return false;            // tabelas, listas de números
  return true;

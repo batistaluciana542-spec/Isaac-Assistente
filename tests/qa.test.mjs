@@ -134,3 +134,17 @@ test("não responde idade com fonte de outra pessoa nem fora do assunto", () => 
   assert.equal(lifeAnswer("Quantos anos tem o Neymar?", [CR7]), "");
   assert.equal(lifeAnswer("O que é inflação?", [CR7]), "");
 });
+
+test("sanitizeWebText remove tags com atributos que contêm > e JSON", async () => {
+  const { sanitizeWebText } = await import("../researcher.js");
+  const html = `<span data-mw='{"parts":[{"template":{"target":{"wt":"Info/Álbum"},"i":0}}],"x":"a>b"}'>Um Amor Tão Grande Assim</span> é um álbum de 2005.`;
+  const out = sanitizeWebText(html);
+  assert.equal(out, "Um Amor Tão Grande Assim é um álbum de 2005.");
+  assert.doesNotMatch(out, /[{}]|wt|data-mw/);
+});
+
+test("composeAnswerDetailed ignora frases com restos de JSON", () => {
+  const src = [{ title: "Álbum", url: "u", content: `Lançamento 2005 {"wt":"x"},"i":0}}]}' Um Amor Tão Grande Assim é um álbum do Gerson Cardozo, lançado em 2005 pela Line Records.\n\nUm Amor Tão Grande Assim é um álbum gospel lançado em 2005 pela gravadora Line Records no Brasil.` }];
+  const r = composeAnswerDetailed("O que é Um Amor Tão Grande Assim?", src);
+  assert.doesNotMatch(r.text, /[{}]|"wt"/);
+});

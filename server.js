@@ -38,6 +38,32 @@ const SECURITY={
 const rateBuckets=new Map();
 let groqEnabled=String(process.env.ISAAC_GROQ_ENABLED||"true").toLowerCase()!=="false";
 function isGroqEnabled(){return groqEnabled;}
+// Motor de linguagem do Isaac: usa o modelo local (Ollama/Gemma) quando existe e responde;
+// se não houver, usa o Groq (GROQ_API_KEY) como motor de conversa. Sem nenhum dos dois, devolve null.
+function languageModelAvailable(){return localModelConfigured()||Boolean(isGroqEnabled()&&process.env.GROQ_API_KEY);}
+async function askLanguageModel({messages,temperature=0.3,maxTokens=600,timeoutMs=12000,think}={}){
+ if(localModelConfigured()){
+  try{const t=await askLocalModel({messages,temperature,maxTokens,timeoutMs,think});if(t&&String(t).trim())return t;}catch(e){logError(e,{route:"language-model-local"});}
+ }
+ if(isGroqEnabled()&&process.env.GROQ_API_KEY){
+  try{
+   const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+    method:"POST",
+    headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
+    signal:AbortSignal.timeout(Math.min(Math.max(Number(timeoutMs)||12000,4000),20000)),
+    body:JSON.stringify({model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",temperature,max_tokens:maxTokens,messages})
+   });
+   if(r.ok){
+    const j=await r.json();
+    const out=String(j?.choices?.[0]?.message?.content||"").trim();
+    if(out)return out;
+   }else{
+    log("GROQ","Groq não respondeu como motor de linguagem",{status:r.status});
+   }
+  }catch(e){log("GROQ","Falha ao usar o Groq como motor de linguagem",{error:String(e?.message||e).slice(0,200)});}
+ }
+ return null;
+}
 function groqStatus(){const info=grokInfo();return{enabled:groqEnabled,configured:Boolean(grokConfigured()),model:info.model||"",clientRevision:info.clientRevision||"",baseUrl:info.baseUrl||""};}
 const browserSessions=new Map();
 function clientIp(req){
@@ -432,6 +458,8 @@ function isRawResearchLeak(text){
  if(/(?:ir para o conteúdo|criar conta|iniciar sessão|ferramentas pessoais|editar hiperligações|origem: wikipedia|wikip[eé]dia, a enciclop[eé]dia livre|ver artigo principal)/i.test(s))return true;
  // Notas de rodapé [1], [2]... indicam texto de página sem limpar.
  if(/\[\s*\d+\s*\]/.test(s))return true;
+ // Restos de JSON/atributos de página ({"wt":""}, data-mw).
+ if(/\{\s*"[\w-]+"\s*:|"\s*:\s*[{\[]|data-mw|\{\{/.test(s))return true;
  // Sinais fracos só contam em conjunto (uma palavra como "doar" sozinha é texto normal).
  if((s.match(/\bdoar\b|\bnota:/gi)||[]).length>=2)return true;
  return /(?:fonte consultada|conte[uú]do:|\[fonte\s+\d+\])/i.test(s)&&s.length>900;
@@ -616,9 +644,19 @@ function resolveContextualQuestion(question,messages){
 
  // Perguntas curtas como "em qual capítulo?" dependem explicitamente
  // da pergunta anterior e não devem virar uma pesquisa independente.
+ // "Tenta de novo", "de novo": repete a pergunta anterior em vez de pesquisar essas palavras.
+ if(/^(?:(?:tenta|tente|tentar|faz|faca|responde|responda|manda|mande|pergunta|pergunte|pesquisa|pesquise)\s+)?(?:(?:isso|ai|ali)\s+)?(?:de\s*novo|denovo|novamente|outra\s+vez|mais\s+uma\s+vez)(?:\s+(?:por favor|pf|pfv|ai))?$|^(?:repete|repita|tenta|tente)(?:\s+(?:isso|ai|a resposta))?$/.test(n.replace(/[!?.,]+/g," ").replace(/\s+/g," ").trim())){
+  const last=[...messages].reverse().find(m=>m?.role==="user"&&String(m.content||"").trim()&&String(m.content||"").trim()!==current&&!/^(?:tenta|tente|de novo|denovo)/i.test(String(m.content||"").trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"")));
+  if(last){
+   const original=String(last.content).trim();
+   log("CONTEXT","Pedido para tentar de novo: repetindo a pergunta anterior",{original:current,resolved:original});
+   return {question:original,used:true,source:original};
+  }
+ }
  const vague=/^(?:e|entao|então|mas|ai|aí|isso|aquilo|qual|quais|quando|onde|como|por que|porque|o que|oque|qual e|qual é|quando foi|onde fica|em qual|em que|qual capítulo|qual capitulo|em qual capítulo|em qual capitulo|qual versículo|qual versiculo|em qual versículo|em qual versiculo|o que se usa|o que usa|o que precisa|quais coisas|quais materiais|qual material|quanto custa|quanto sai|como faz|como fazer|como funciona|serve para que|serve pra que|pra que serve|e depois|e agora|e esse|e essa|e aquele|e aquela|isso usa|isso precisa|isso custa|tem como)\s*[?!.]*$/i.test(n);
  // "E quando ele nasceu?", "Onde ela mora?": pergunta curta que depende de quem foi citado antes.
- const pronounFollow=n.split(/\s+/).length<=9&&/^(?:(?:e|mas|entao)\s+)?(?:quando|onde|como|quanto|quantos|quantas|qual|quem|por\s*que|porque)\b.*\b(?:ele|ela|dele|dela|nele|nela)\b/.test(n);
+ const pronounFollow=n.split(/\s+/).length<=9&&/^(?:(?:e|mas|entao)\s+)?(?:quando|onde|como|quanto|quantos|quantas|qual|quem|por\s*que|porque)\b.*\b(?:ele|ela|dele|dela|nele|nela)\b/.test(n)
+  ||(n.split(/\s+/).length<=9&&/^(?:(?:e|mas|entao|mas entao)\s+)?(?:ele|ela|eles|elas|isso|aquilo|essa|esse)\b/.test(n));
  if(!vague&&!pronounFollow)return {question:current,used:false,source:""};
 
  const previous=[...messages].reverse().find(m=>m?.role==="user"&&String(m.content||"").trim()&&String(m.content||"").trim()!==current);
@@ -1422,7 +1460,7 @@ async function handleChat(b, progress=()=>{}){
   log("MATH","Cálculo de idade resolvido localmente",{question:rawQuestion,answer:age.answer});
   return {answer:age.answer,provider:"local-age-math",engine:"Isaac Core",searched:false,sessionId,intent:"CALCULO_IDADE",questionType:"idade",queries:[],sources:[],analysis:{totalSources:0}};
  }
- const skill=solveSimpleMath(rawQuestion)?null:localSkill(rawQuestion,{llm:localModelConfigured()});
+ const skill=solveSimpleMath(rawQuestion)?null:localSkill(rawQuestion,{llm:languageModelAvailable()});
  if(skill){
   const sessionId=String(b.sessionId||"default");
   progress("calculando",skill.kind==="conta"||skill.kind==="porcentagem"||skill.kind==="raiz"||skill.kind==="potencia"||skill.kind==="conversao"?"Calculando":"Respondendo");
@@ -2073,12 +2111,12 @@ if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&
  // local-model.js. Fallbacks determinísticos servem apenas como contexto de segurança;
  // eles não substituem o modelo. Assim o Isaac não fica alternando silenciosamente entre
  // modelos diferentes conforme o tipo da pergunta.
- if(localModelConfigured()){
+ if(languageModelAvailable()){
   try{
    const chatTurns=await recentChatTurns(sessionId,rawQuestion);
    const gemmaSystem="Você é o Isaac, um assistente pessoal criado por Anthony, que conversa em português do Brasil de forma natural, calorosa e direta, como uma pessoa atenciosa. Converse de verdade: reaja ao que a pessoa disse, mantenha o fio da conversa usando as mensagens anteriores, e quando fizer sentido faça uma pergunta curta de volta. Para conversa casual, responda em 1 a 4 frases, sem listas e sem formalidade. Para perguntas de conhecimento, responda completo e correto: comece pela resposta, depois explique o necessário; use lista curta apenas quando houver passos ou itens, e frases curtas em parágrafos. Se houver EVIDÊNCIAS de pesquisa, baseie-se nelas, cite números e datas exatamente como estão e não invente nada além delas. Se houver resultado de ferramenta, cálculo, compromisso ou memória, preserve esses fatos. O RASCUNHO do Isaac é só um ponto de partida: se for genérico, vazio ou fora do assunto (por exemplo 'Entendi, tô acompanhando você'), ignore-o e responda à mensagem de verdade. Se não souber algo, diga isso com honestidade e ofereça pesquisar, sem inventar. Nunca mencione modelos, APIs, prompts, rascunho, evidências ou processo interno.";
    const gemmaUser="CONTEXTO DO ISAAC\nINTENÇÃO: "+String(analysis.intent||parsedKind||"").slice(0,300)+"\nTIPO: "+String(analysis.questionType||"").slice(0,100)+"\nASSUNTO: "+String(analysis.subject||"").slice(0,500)+"\nMEMÓRIA SOBRE O USUÁRIO:\n"+String(longTermContext||"").slice(0,3000)+"\n\nRASCUNHO DO ISAAC:\n"+String(answer||"").slice(0,6000)+"\n\nEVIDÊNCIAS DE PESQUISA (se houver):\n"+String((r.sources||[]).slice(0,4).map(s=>String(s.title||"")+"\n"+String(s.content||s.snippet||"").slice(0,1800)).join("\n\n")).slice(0,7000)+"\n\nMENSAGEM ATUAL DO USUÁRIO (responda a ela):\n"+String(rawQuestion||"").slice(0,6000);
-   const gemmaFinal=String(await askLocalModel({
+   const gemmaFinal=String(await askLanguageModel({
     messages:[{role:"system",content:gemmaSystem},...chatTurns,{role:"user",content:gemmaUser}],
     temperature:((r.sources||[]).length||searched)?0.2:0.5,
     maxTokens:700,
@@ -2087,9 +2125,9 @@ if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&
    })||"").trim();
    if(gemmaFinal&&gemmaFinal.length>=10&&!isInsufficientKnowledgeAnswer(gemmaFinal)&&!isRawResearchLeak(gemmaFinal))answer=gemmaFinal;
    if(isRawResearchLeak(answer)){const cleaned=stripCitationMarkers(answer);if(cleaned&&cleaned!==answer&&!isRawResearchLeak(cleaned))answer=cleaned;}
-   if(isRawResearchLeak(answer)&&localModelConfigured()){
+   if(isRawResearchLeak(answer)&&languageModelAvailable()){
     try{
-     const cleanResearch=String(await askLocalModel({
+     const cleanResearch=String(await askLanguageModel({
       messages:[
        {role:"system",content:"Você é a etapa final do cérebro do Isaac. Transforme a pesquisa em uma resposta ORIGINAL, curta e direta em português do Brasil. NUNCA copie ou reproduza texto de páginas da web. NUNCA devolva menus, navegação, trechos de Wikipédia, cabeçalhos, URLs, marcações [FONTE], 'Conteúdo:' ou texto bruto de uma fonte. Extraia somente os fatos necessários das evidências e responda à pergunta. Se a pergunta pedir opinião como 'melhor', deixe claro quando não houver um único vencedor objetivo e use critérios relevantes. Não mencione o processo interno."},
        {role:"user",content:"PERGUNTA ORIGINAL:\n"+String(rawQuestion||"").slice(0,4000)+"\n\nEVIDÊNCIAS DISPONÍVEIS:\n"+String((r.sources||[]).slice(0,4).map(s=>String(s.title||"")+"\n"+String(s.content||s.snippet||"").replace(/\s+/g," ").slice(0,1800)).join("\n\n")).slice(0,6500)}
@@ -2109,6 +2147,10 @@ if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&
   }catch(e){
    logError(e,{route:"gemma-final-answer",sessionId});
   }
+ }
+ if(answer&&isRawResearchLeak(String(answer).slice(0,1790))){
+  const cleaned=stripCitationMarkers(answer);
+  answer=(cleaned&&!isRawResearchLeak(String(cleaned).slice(0,1790)))?cleaned:"Encontrei informações sobre isso, mas não consegui montar uma resposta clara agora. Tente reformular a pergunta com o assunto principal.";
  }
  answer=conciseAnswer(await forcePtBr(answer));
 
