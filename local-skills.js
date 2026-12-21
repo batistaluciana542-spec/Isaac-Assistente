@@ -199,6 +199,8 @@ export function smallTalk(text, opts = {}) {
     const i = Number.isInteger(opts.seed) ? opts.seed : Math.floor(Date.now() / 1000);
     return { answer: JOKES[i % JOKES.length], kind: "piada" };
   }
+  { const g = n.match(/^(bom dia|boa tarde|boa noite)(?: pra voce| para voce| a todos)?$/);
+    if (g && !opts.llm) { const w = g[1].charAt(0).toUpperCase() + g[1].slice(1); return { answer: `${w}! Como posso ajudar?`, kind: "conversa" }; } }
   // Conversa simples: só quando não há modelo de linguagem (ele responde melhor, com o histórico).
   if (!opts.llm) {
     let m = n.match(/^(?:eu )?(?:to|estou|ando|me sinto|fiquei) (?:muito |meio |um pouco |bem |bastante )?(triste|cansad[oa]|mal|chatead[oa]|ansios[oa]|estressad[oa]|com sono|entediad[oa]|sem nada pra fazer|feliz|animad[oa]|bem|otimo|otima)(?: hoje| agora)?$/);

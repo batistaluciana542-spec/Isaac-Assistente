@@ -111,3 +111,9 @@ test("pergunta sobre capacidade do Isaac", () => {
   assert.equal(smallTalk("Você pode me ajudar?"), null);
   assert.equal(smallTalk("Você sabe o que é inflação?"), null);
 });
+
+test("saudações por horário e divisão com vírgula", () => {
+  assert.equal(smallTalk("Boa tarde").answer, "Boa tarde! Como posso ajudar?");
+  assert.equal(smallTalk("Boa noite", { llm: true }), null);
+  assert.equal(localSkill("Quanto é 100 dividido por 8?").answer, "12,5");
+});

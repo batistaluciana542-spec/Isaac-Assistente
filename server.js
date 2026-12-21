@@ -1460,7 +1460,7 @@ async function handleChat(b, progress=()=>{}){
   log("MATH","Cálculo de idade resolvido localmente",{question:rawQuestion,answer:age.answer});
   return {answer:age.answer,provider:"local-age-math",engine:"Isaac Core",searched:false,sessionId,intent:"CALCULO_IDADE",questionType:"idade",queries:[],sources:[],analysis:{totalSources:0}};
  }
- const skill=solveSimpleMath(rawQuestion)?null:localSkill(rawQuestion,{llm:languageModelAvailable()});
+ const skill=localSkill(rawQuestion,{llm:languageModelAvailable()});
  if(skill){
   const sessionId=String(b.sessionId||"default");
   progress("calculando",skill.kind==="conta"||skill.kind==="porcentagem"||skill.kind==="raiz"||skill.kind==="potencia"||skill.kind==="conversao"?"Calculando":"Respondendo");
@@ -1726,7 +1726,9 @@ async function handleChat(b, progress=()=>{}){
  // possa descobrir o assunto antes de responder, sem exigir que o usuário formule uma pergunta perfeita.
  const deterministicKnowledgeFallback=localKnowledgeFallback(contextualQuestion);
  // Idade, nascimento e morte pedem a data exata da fonte, não o resumo genérico do conhecimento local.
- const stableKnowledge=!explicitResearch&&!lifeKind(contextualQuestion)&&!/\b(atual|atualmente|hoje|agora|presidente atual|últim[oa]|recentemente|not[ií]cia|not[ií]cias|recente)\b/i.test(contextualQuestion)
+ // Pergunta de continuação sobre um atributo ("Ele era brasileiro?") não é a pergunta genérica do tema: pesquisa em vez de repetir o resumo local.
+ const followUpAttribute=String(contextualQuestion||"")!==String(rawQuestion||"")&&/\b(?:ele|ela|dele|dela)\b/i.test(String(rawQuestion||""));
+ const stableKnowledge=!explicitResearch&&!followUpAttribute&&!lifeKind(contextualQuestion)&&!/\b(atual|atualmente|hoje|agora|presidente atual|últim[oa]|recentemente|not[ií]cia|not[ií]cias|recente)\b/i.test(contextualQuestion)
   ?deterministicKnowledgeFallback:null;
  // Testes e comandos de resposta curta não são pesquisas. Isso é especialmente
  // importante no streaming: "Responda apenas: teste de streaming." deve terminar
@@ -1864,6 +1866,7 @@ if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&
  if(!answer&&looksLikeNoise(rawQuestion))answer="Não entendi o que você quis dizer. Pode escrever de outro jeito ou me contar o que você precisa?";
  if(!answer&&!(researchMode||webResearchTried)&&!/\?\s*$/.test(rawQuestion)&&!/^(?:o que|oque|que|qual|quais|quem|quando|onde|como|por ?que|porque|quanto|quantos|quantas|me (?:diga|explique|fale|conte)|explique|fale|defina)\b/i.test(String(rawQuestion||"").trim()))answer="Entendi! Me conta mais, estou ouvindo. Se quiser que eu pesquise algo sobre isso, é só pedir.";
  if(!answer&&!(researchMode||webResearchTried))answer="Ainda não sei responder isso sozinho. Se for uma pergunta sobre fatos, use o modo Pro (ele sempre pesquisa na web) ou peça assim: “pesquise sobre …”. Se for outra coisa, me conte um pouco mais.";
+ if(!answer&&needsLiveData(contextualQuestion))answer="Não consegui buscar um dado atualizado para isso agora. A pergunta pede um valor de hoje (como cotação, preço, clima ou resultado), e isso só se encontra em fontes em tempo real. Tente de novo em instantes ou consulte um site específico.";
  if(!answer)answer="Não consegui encontrar uma resposta confiável para isso agora. A pesquisa na web pode ter falhado ou demorado demais. Tente de novo ou reformule a pergunta com o assunto principal (por exemplo: “Quem foi Santos Dumont?”).";
 
  const genericFailure=/^(não consegui encontrar uma resposta confiável para isso agora\..*|ainda não tenho conhecimento local suficiente para responder isso|ainda nao tenho conhecimento local suficiente para responder isso|não consegui confirmar essa informação agora\. tente novamente quando o modelo local estiver disponível\.?|não consegui consultar fontes agora, mas também não vou deixar você sem resposta\. minha base local não conseguiu confirmar essa informação\.?|não consegui concluir a resposta agora, mas o isaac continua disponível\.?|não consegui processar sua mensagem no momento\.?|entendi\. tô acompanhando você\. continua de onde parou\.?|entendi\. estou acompanhando você\. continue de onde parou\.?)$/i.test(String(answer||"").trim());

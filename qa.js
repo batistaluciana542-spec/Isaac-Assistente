@@ -14,7 +14,7 @@ const STOP=new Set(("a o as os um uma uns umas de do da dos das em no na nos nas
  "pesquise pesquisar procure procurar busque buscar descubra descobrir mostre funciona funcionam significa vezes").split(/\s+/));
 const QUESTION_WORDS=new Set(["como","qual","quais","quem","quando","onde","porque","quanto","quantos","quanta","quantas","que","por"]);
 // Palavra que costuma vir antes de um substantivo ("com imãs", "um ventilador").
-const NOUN_PRECEDERS=new Set(["um","uma","o","a","os","as","de","do","da","dos","das","com","sem","em","no","na","nos","nas","por","para","pelo","pela","seu","sua","meu","minha"]);
+const NOUN_PRECEDERS=new Set(["era","eram","foi","ser","seria","ficou","um","uma","o","a","os","as","de","do","da","dos","das","com","sem","em","no","na","nos","nas","por","para","pelo","pela","seu","sua","meu","minha"]);
 
 const INTENT_LABEL={
  como:"explicação (como funciona)",porque:"explicação (por quê)",oque:"definição (o que é)",quem:"pessoa ou entidade (quem é)",
@@ -133,7 +133,7 @@ const CUES={
  quem:/\b(nasceu|foi um|foi uma|[eé] um|[eé] uma|conhecid[oa]|nascid[oa]|criad[oa]|criou|fundad[oa]|desenvolvid[oa]|inventad[oa]|projetad[oa]|escrit[oa] por|descobert[oa]|descobriu)\b/i,
  quando:/\b(\d{4}|s[eé]culo|ano|em \d{1,2} de)\b/i,
  quanto:/\d/,
- onde:/\b(localiza|fica|situad|encontra-se|cidade|pa[ií]s|regi[aã]o|capital d[eoa]|no (norte|sul|leste|oeste|centro)|na (costa|regi[aã]o|cordilheira)|[àa] margem|continente)/i
+ onde:/\b(localiza|fica|situad|encontra-se|capital federal|distrito federal|planalto|sede d[eoa]|centro-oeste|nordeste|sudeste|sul do|norte do|estado d[eoa]|cidade|pa[ií]s|regi[aã]o|capital d[eoa]|no (norte|sul|leste|oeste|centro)|na (costa|regi[aã]o|cordilheira)|[àa] margem|continente)/i
 };
 
 /* Escolhe, entre as frases das fontes, as que realmente respondem à pergunta, e monta um texto curto.

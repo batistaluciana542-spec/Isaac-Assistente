@@ -148,3 +148,13 @@ test("composeAnswerDetailed ignora frases com restos de JSON", () => {
   const r = composeAnswerDetailed("O que é Um Amor Tão Grande Assim?", src);
   assert.doesNotMatch(r.text, /[{}]|"wt"/);
 });
+
+test("onde fica: capital federal e localização contam como resposta", () => {
+  const src = [{ title: "Brasília", url: "u", content: "Brasília é a capital federal do Brasil e sede do governo do Distrito Federal. Localiza-se no Planalto Central, na Região Centro-Oeste do país, a cerca de mil quilômetros do litoral." }];
+  assert.match(composeAnswerDetailed("Onde fica Brasília?", src).text, /Planalto Central/);
+});
+
+test("pergunta sobre atributo ausente avisa que não encontrou", () => {
+  const src = [{ title: "Albert Einstein", url: "u", content: "Albert Einstein foi um físico teórico nascido em 1879. Ele é conhecido principalmente pela teoria da relatividade e pela contribuição à física moderna. Recebeu o Prêmio Nobel de Física de 1921." }];
+  assert.match(composeAnswerDetailed("Albert Einstein era brasileiro?", src).text, /brasileiro/);
+});
