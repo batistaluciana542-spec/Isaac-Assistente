@@ -83,3 +83,31 @@ test("porcentagem dentro de uma conta maior não perde o resto da conta", () => 
   assert.equal(ans(solveMath, "Quanto é 15% de 200?"), "15% de 200 é 30.");
   assert.equal(ans(solveMath, "2 mais 15% de 200"), "32");
 });
+
+test("conversa simples sem modelo de linguagem", () => {
+  assert.match(smallTalk("Estou cansado", { llm: false }).answer, /dia foi puxado/);
+  assert.match(smallTalk("estou triste hoje").answer, /Sinto muito/);
+  assert.match(smallTalk("Você é um robô?").answer, /inteligência artificial/);
+  assert.match(smallTalk("Vamos conversar").answer, /Vamos/);
+  assert.match(smallTalk("To entediado").answer, /piada/);
+});
+
+test("com modelo de linguagem, a conversa fica com ele", () => {
+  assert.equal(smallTalk("Estou cansado", { llm: true }), null);
+  assert.equal(smallTalk("Você é um robô?", { llm: true }), null);
+  // identidade e agradecimento continuam determinísticos
+  assert.match(smallTalk("Quem criou você?", { llm: true }).answer, /Anthony/);
+  assert.match(smallTalk("Obrigado", { llm: true }).answer, /De nada/);
+});
+
+test("frases maiores não são sequestradas pela conversa simples", () => {
+  assert.equal(smallTalk("Estou cansado de esperar o resultado do exame de amanhã"), null);
+  assert.equal(smallTalk("Estou triste porque perdi o emprego"), null);
+});
+
+test("pergunta sobre capacidade do Isaac", () => {
+  assert.match(smallTalk("Isaac, você sabe cozinhar?").answer, /Posso tentar/);
+  assert.equal(smallTalk("Você sabe quem foi Santos Dumont?"), null);
+  assert.equal(smallTalk("Você pode me ajudar?"), null);
+  assert.equal(smallTalk("Você sabe o que é inflação?"), null);
+});

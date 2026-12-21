@@ -202,7 +202,7 @@ async function understandWithLocalQwen(input,context=""){
  if(!localModelConfigured())return null;
  const system="Você é a camada de entendimento do Isaac. Interprete português brasileiro natural, informal, abreviado e com erros de transcrição. Use o contexto para entender referências. Não responda ao usuário. Retorne SOMENTE JSON válido com intent e, quando houver, title, amount, date, time, query e timeScope. Intents: CRIAR_TAREFA, LISTAR_TAREFAS, CONCLUIR_TAREFA, EXCLUIR_TAREFA, CRIAR_EVENTO, LISTAR_EVENTOS, CANCELAR_EVENTO, CRIAR_LEMBRETE, LISTAR_LEMBRETES, CRIAR_ESTUDO, CRIAR_OPORTUNIDADE, CRIAR_NOTA, REGISTRAR_ENTRADA, REGISTRAR_GASTO, REGISTRAR_DIVIDA, CONSULTAR_SALDO, LISTAR_FINANCAS, PESQUISAR_WEB, CALCULO_IDADE, MATEMATICA, CONVERSA. Para PESQUISAR_WEB, query deve ser uma pergunta de pesquisa completa, preservando exatamente os nomes, entidades e assunto do usuário. timeScope deve ser CURRENT_FUTURE quando a pergunta pedir planos, intenção, próximos passos, situação atual, notícias ou o que uma entidade pretende fazer; HISTORICAL quando pedir passado/história; TIMELESS quando não depender de data. Nunca troque uma pergunta atual por um assunto histórico parecido. Não invente informações ausentes.";
  try{
-  const raw=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(context||"").slice(0,5000)+"\\n\\nMensagem atual: "+String(input||"")}],temperature:0.1,maxTokens:300,timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||8000,8000),
+  const raw=await askLocalModel({messages:[{role:"system",content:system},{role:"user",content:String(context||"").slice(0,5000)+"\n\nMensagem atual: "+String(input||"")}],temperature:0.1,maxTokens:300,timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||8000,8000),
       think:false});
   if(!raw)return null;
   const cleaned=String(raw).replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,"").trim();
@@ -439,13 +439,27 @@ function isRawResearchLeak(text){
 function isNonAnswerResponse(text){
  const s=String(text||"").replace(/\s+/g," ").trim().toLowerCase();
  if(!s)return true;
- return /^(?:entendi(?:[.!]?\s*(?:to|tô|estou) acompanhando você)?[.!]?|ok[.!]?|certo[.!]?|beleza[.!]?|tô acompanhando você[.!]?|estou acompanhando você[.!]?|continue de onde parou[.!]?|não consegui concluir(?: a resposta)?(?: agora)?[.!]?|nao consegui concluir(?: a resposta)?(?: agora)?[.!]?|não consegui processar sua mensagem(?: no momento)?[.!]?|nao consegui processar sua mensagem(?: no momento)?[.!]?|não posso responder[.!]?|nao posso responder[.!]?)$/i.test(s);
+ return /^(?:entendi(?:[.!]?\s*(?:to|tô|estou) acompanhando você)?[.!]?|ok[.!]?|certo[.!]?|beleza[.!]?|tô acompanhando você[.!]?|estou acompanhando você[.!]?|continue de onde parou[.!]?|entendi\. quer que eu pesquise algo sobre isso, ou prefere só conversar\? me conta mais[.!]?|não consegui concluir(?: a resposta)?(?: agora)?[.!]?|nao consegui concluir(?: a resposta)?(?: agora)?[.!]?|não consegui processar sua mensagem(?: no momento)?[.!]?|nao consegui processar sua mensagem(?: no momento)?[.!]?|não posso responder[.!]?|nao posso responder[.!]?)$/i.test(s);
 }
 
-function conciseAnswer(text){
- const s=String(text||"").replace(/\s+/g," ").trim();
+function conciseAnswer(text,{max=1800}={}){
+ // Mantém quebras de linha (parágrafos e listas) para o chat poder formatar a resposta.
+ const s=String(text||"").replace(/\r/g,"").replace(/[ \t]+/g," ").replace(/ ?\n ?/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
  if(!s)return "";
- return s.length>1200?s.slice(0,1200).replace(/\s+[^\s]*$/,"").trim()+"...":s;
+ if(s.length<=max)return s;
+ const cut=s.slice(0,max);
+ const end=Math.max(cut.lastIndexOf(". "),cut.lastIndexOf(".\n"),cut.lastIndexOf("\n\n"));
+ return (end>max*0.6?cut.slice(0,end+1):cut.replace(/\s+[^\s]*$/,"")).trim()+(end>max*0.6?"":"...");
+}
+// Últimas falas da própria sessão como mensagens de chat, para o modelo manter o fio da conversa.
+async function recentChatTurns(sessionId,current,{limit=8,maxChars=500}={}){
+ try{
+  const list=await recentConversation(sessionId,limit+3);
+  const cur=String(current||"").trim();
+  const turns=list.filter(m=>(m.role==="user"||m.role==="assistant")&&String(m.content||"").trim());
+  if(turns.length&&turns[turns.length-1].role==="user"&&String(turns[turns.length-1].content).trim()===cur)turns.pop();
+  return turns.slice(-limit).map(m=>({role:m.role,content:String(m.content).replace(/\s+/g," ").trim().slice(0,maxChars)}));
+ }catch{return [];}
 }
 function buildSpeechText(text){
  let s=String(text||"").replaceAll("\n"," ").replaceAll("\r"," ").replaceAll("[","").replaceAll("]","").replaceAll("*","").replaceAll("_","").replaceAll("#","").replaceAll("`","");
@@ -584,7 +598,7 @@ function localConversationFallback(question){
   return "Entendi. Estou acompanhando. Me conta mais um pouco do que aconteceu.";
 
  if(/[?]$/.test(raw))return "";
- return "Entendi. Tô acompanhando você. Continua de onde parou.";
+ return "Entendi. Quer que eu pesquise algo sobre isso, ou prefere só conversar? Me conta mais.";
 }
 // Assunto da pergunta anterior, com a grafia original ("Quem foi Albert Einstein?" -> "Albert Einstein").
 function previousSubject(prev){
@@ -810,7 +824,9 @@ async function fallbackKnowledge(question){
  const raw=String(question||"").trim();
  // A pergunta inteira em linguagem natural acha pouco na Wikipédia; as palavras-chave e o tema acham mais.
  const understood=analyzeQuery(raw);
- const searches=[...new Set([raw,...understood.queries])].slice(0,4);
+ // Também tenta só o assunto principal ("ventilador"), que a Wikipédia acha mesmo quando a frase inteira não casa.
+ const focusQueries=[understood.focus.map(t=>t.raw).join(" "),...understood.focus.slice(0,2).map(t=>t.raw)].filter(x=>x&&x.length>=3);
+ const searches=[...new Set([raw,...understood.queries,...focusQueries])].slice(0,6);
  const focusNorm=understood.focus.map(t=>t.norm);
  try{
   const settled=await Promise.allSettled(searches.map(async q=>{
@@ -1351,10 +1367,10 @@ async function consultGrokBeforeReply({sessionId,question,draft,intent="",contex
    "AVALIAÇÃO DO GROQ SOBRE A RESPOSTA DO ISAAC:",
    "Está correta: "+(correct?"SIM":"NÃO/INCOMPLETA"),
    assessment?"Avaliação: "+assessment:"",
-   errors.length?"Erros a corrigir:\\n- "+errors.join("\\n- "):"",
-   hints.length?"Pistas para o Isaac:\\n- "+hints.join("\\n- "):"",
+   errors.length?"Erros a corrigir:\n- "+errors.join("\n- "):"",
+   hints.length?"Pistas para o Isaac:\n- "+hints.join("\n- "):"",
    "REGRA: isto é uma cola de revisão, não uma resposta final. O Isaac deve entender a avaliação, corrigir o próprio erro e escrever a resposta com suas próprias palavras. Não copie uma resposta pronta do Groq."
-  ].filter(Boolean).join("\\n");
+  ].filter(Boolean).join("\n");
   // Expor no monitor o feedback útil do Groq, sem expor raciocínio interno privado.
   // Assim o usuário consegue ver exatamente o que foi apontado e ensinado.
   if(assessment)log("GROK","AVALIAÇÃO DO GROQ",{sessionId,assessment:assessment.slice(0,4000)});
@@ -1406,7 +1422,7 @@ async function handleChat(b, progress=()=>{}){
   log("MATH","Cálculo de idade resolvido localmente",{question:rawQuestion,answer:age.answer});
   return {answer:age.answer,provider:"local-age-math",engine:"Isaac Core",searched:false,sessionId,intent:"CALCULO_IDADE",questionType:"idade",queries:[],sources:[],analysis:{totalSources:0}};
  }
- const skill=solveSimpleMath(rawQuestion)?null:localSkill(rawQuestion);
+ const skill=solveSimpleMath(rawQuestion)?null:localSkill(rawQuestion,{llm:localModelConfigured()});
  if(skill){
   const sessionId=String(b.sessionId||"default");
   progress("calculando",skill.kind==="conta"||skill.kind==="porcentagem"||skill.kind==="raiz"||skill.kind==="potencia"||skill.kind==="conversao"?"Calculando":"Respondendo");
@@ -1470,7 +1486,7 @@ async function handleChat(b, progress=()=>{}){
  if(localModelConfigured()&&needsSemanticIntent&&!isSimpleGreeting){
   const recent=await buildConversationHistory(sessionId);
   const bounded=buildTokenBoundedHistory(recent,rawQuestion);
-  const ctx=historyPrompt(bounded.messages)+"\\n\\nREGRAS APRENDIDAS POR CORREÇÕES:\\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\\n");
+  const ctx=historyPrompt(bounded.messages)+"\n\nREGRAS APRENDIDAS POR CORREÇÕES:\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
   parsedIntent=await understandWithLocalQwen(rawQuestion,ctx);
   if(parsedIntent?.intent){
   const nq=normalizedIntentQuestion;
@@ -1808,6 +1824,7 @@ if(!answer && semanticQuestion && !memoryIntent && !webResearchTried){
 if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&(r.sources||[]).every(x=>/(^|\.)wikipedia\.org\//i.test(String(x.url||"").replace(/^https?:\/\//,""))))
   answer="Não consegui buscar um dado atualizado para isso agora. A pergunta pede um valor de hoje (como cotação, preço, clima ou resultado), e só encontrei material de enciclopédia, que não traz números do dia. Tente de novo em instantes ou consulte uma fonte em tempo real.";
  if(!answer&&looksLikeNoise(rawQuestion))answer="Não entendi o que você quis dizer. Pode escrever de outro jeito ou me contar o que você precisa?";
+ if(!answer&&!(researchMode||webResearchTried)&&!/\?\s*$/.test(rawQuestion)&&!/^(?:o que|oque|que|qual|quais|quem|quando|onde|como|por ?que|porque|quanto|quantos|quantas|me (?:diga|explique|fale|conte)|explique|fale|defina)\b/i.test(String(rawQuestion||"").trim()))answer="Entendi! Me conta mais, estou ouvindo. Se quiser que eu pesquise algo sobre isso, é só pedir.";
  if(!answer&&!(researchMode||webResearchTried))answer="Ainda não sei responder isso sozinho. Se for uma pergunta sobre fatos, use o modo Pro (ele sempre pesquisa na web) ou peça assim: “pesquise sobre …”. Se for outra coisa, me conte um pouco mais.";
  if(!answer)answer="Não consegui encontrar uma resposta confiável para isso agora. A pesquisa na web pode ter falhado ou demorado demais. Tente de novo ou reformule a pergunta com o assunto principal (por exemplo: “Quem foi Santos Dumont?”).";
 
@@ -1833,7 +1850,7 @@ if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&
   }
  }
 
- const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages)+"\\n\\nAPRENDIZADOS PERSISTENTES RELEVANTES:\\n"+persistentLearningContext;
+ const grokContext=historyPrompt(buildTokenBoundedHistory(conversationContext,rawQuestion).messages)+"\n\nAPRENDIZADOS PERSISTENTES RELEVANTES:\n"+persistentLearningContext;
  const originalIsaacAnswer=answer;
  const groqGateAll=String(process.env.ISAAC_GROQ_GATE_ALL||"false").toLowerCase()==="true";
  const groqMustApprove=isGroqEnabled()&&grokConfigured()&&groqGateAll;
@@ -1961,7 +1978,7 @@ if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&
       question:rawQuestion,
       firstAnswer:firstIsaacAnswer,
       secondAnswer:secondIsaacAnswer,
-      context:grokContext+"\\n\\n"+guidance,
+      context:grokContext+"\n\n"+guidance,
       intent:analysis.intent||parsedKind
      });
     }catch(e){
@@ -2058,14 +2075,14 @@ if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&
  // modelos diferentes conforme o tipo da pergunta.
  if(localModelConfigured()){
   try{
+   const chatTurns=await recentChatTurns(sessionId,rawQuestion);
+   const gemmaSystem="Você é o Isaac, um assistente pessoal criado por Anthony, que conversa em português do Brasil de forma natural, calorosa e direta, como uma pessoa atenciosa. Converse de verdade: reaja ao que a pessoa disse, mantenha o fio da conversa usando as mensagens anteriores, e quando fizer sentido faça uma pergunta curta de volta. Para conversa casual, responda em 1 a 4 frases, sem listas e sem formalidade. Para perguntas de conhecimento, responda completo e correto: comece pela resposta, depois explique o necessário; use lista curta apenas quando houver passos ou itens, e frases curtas em parágrafos. Se houver EVIDÊNCIAS de pesquisa, baseie-se nelas, cite números e datas exatamente como estão e não invente nada além delas. Se houver resultado de ferramenta, cálculo, compromisso ou memória, preserve esses fatos. O RASCUNHO do Isaac é só um ponto de partida: se for genérico, vazio ou fora do assunto (por exemplo 'Entendi, tô acompanhando você'), ignore-o e responda à mensagem de verdade. Se não souber algo, diga isso com honestidade e ofereça pesquisar, sem inventar. Nunca mencione modelos, APIs, prompts, rascunho, evidências ou processo interno.";
+   const gemmaUser="CONTEXTO DO ISAAC\nINTENÇÃO: "+String(analysis.intent||parsedKind||"").slice(0,300)+"\nTIPO: "+String(analysis.questionType||"").slice(0,100)+"\nASSUNTO: "+String(analysis.subject||"").slice(0,500)+"\nMEMÓRIA SOBRE O USUÁRIO:\n"+String(longTermContext||"").slice(0,3000)+"\n\nRASCUNHO DO ISAAC:\n"+String(answer||"").slice(0,6000)+"\n\nEVIDÊNCIAS DE PESQUISA (se houver):\n"+String((r.sources||[]).slice(0,4).map(s=>String(s.title||"")+"\n"+String(s.content||s.snippet||"").slice(0,1800)).join("\n\n")).slice(0,7000)+"\n\nMENSAGEM ATUAL DO USUÁRIO (responda a ela):\n"+String(rawQuestion||"").slice(0,6000);
    const gemmaFinal=String(await askLocalModel({
-    messages:[
-     {role:"system",content:"Você é o motor de linguagem e raciocínio do Isaac, não um assistente separado. O Isaac é o cérebro e orquestrador da conversa: ele já interpretou a intenção, aplicou memória, aprendizado, ferramentas e pesquisa quando necessário e preparou o contexto abaixo. Sua função é transformar esse contexto em uma única resposta final natural em português do Brasil. Não substitua as decisões do Isaac, não ignore fatos vindos da memória ou das ferramentas e não invente dados. Se houver resultado de ferramenta, compromisso, tarefa, cálculo, memória ou evidência de pesquisa, preserve os fatos fornecidos. Para perguntas de conhecimento geral, use seu conhecimento interno para completar o contexto quando o Isaac ainda não tiver uma resposta. Não mencione modelos, APIs, prompts ou processo interno. Não diga que não conseguiu responder se houver informação suficiente. Seja factual, natural e objetiva."},
-     {role:"user",content:"CÉREBRO DO ISAAC:\nINTENÇÃO: "+String(analysis.intent||parsedKind||"").slice(0,300)+"\nTIPO: "+String(analysis.questionType||"").slice(0,100)+"\nASSUNTO: "+String(analysis.subject||"").slice(0,500)+"\nMEMÓRIA RELEVANTE:\n"+String(longTermContext||"").slice(0,5000)+"\n\nRASCUNHO DO ISAAC:\n"+String(answer||"").slice(0,8000)+"\n\nPESQUISA/EVIDÊNCIAS (se houver):\n"+String((r.sources||[]).slice(0,4).map(s=>String(s.title||"")+"\n"+String(s.content||s.snippet||"").slice(0,1800)).join("\n\n")).slice(0,7000)+"\n\nPERGUNTA ORIGINAL:\n"+String(rawQuestion||"").slice(0,6000)}
-     ],
-     temperature:0.2,
-    maxTokens:500,
-    timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||9000,9000),
+    messages:[{role:"system",content:gemmaSystem},...chatTurns,{role:"user",content:gemmaUser}],
+    temperature:((r.sources||[]).length||searched)?0.2:0.5,
+    maxTokens:700,
+    timeoutMs:Math.min(Number(process.env.ISAAC_LOCAL_MODEL_TIMEOUT_MS)||14000,20000),
     think:false
    })||"").trim();
    if(gemmaFinal&&gemmaFinal.length>=10&&!isInsufficientKnowledgeAnswer(gemmaFinal)&&!isRawResearchLeak(gemmaFinal))answer=gemmaFinal;

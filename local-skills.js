@@ -199,6 +199,29 @@ export function smallTalk(text, opts = {}) {
     const i = Number.isInteger(opts.seed) ? opts.seed : Math.floor(Date.now() / 1000);
     return { answer: JOKES[i % JOKES.length], kind: "piada" };
   }
+  // Conversa simples: só quando não há modelo de linguagem (ele responde melhor, com o histórico).
+  if (!opts.llm) {
+    let m = n.match(/^(?:eu )?(?:to|estou|ando|me sinto|fiquei) (?:muito |meio |um pouco |bem |bastante )?(triste|cansad[oa]|mal|chatead[oa]|ansios[oa]|estressad[oa]|com sono|entediad[oa]|sem nada pra fazer|feliz|animad[oa]|bem|otimo|otima)(?: hoje| agora)?$/);
+    if (m) {
+      const w = m[1];
+      if (/^(feliz|animad|bem$|otimo|otima)/.test(w)) return { answer: "Que bom ouvir isso! Aconteceu alguma coisa boa hoje?", kind: "conversa" };
+      if (/^(entediad|sem nada)/.test(w)) return { answer: "Posso ajudar com isso: quer bater um papo, que eu conte uma piada ou prefere pesquisar algo que você tenha curiosidade?", kind: "conversa" };
+      if (/^(cansad|com sono)/.test(w)) return { answer: "Parece que o dia foi puxado. Quer me contar o que aconteceu ou prefere algo leve para distrair?", kind: "conversa" };
+      return { answer: "Sinto muito que esteja assim. Quer me contar o que aconteceu? Estou aqui para ouvir.", kind: "conversa" };
+    }
+    if (/^(voce )?(e|eh) (um )?(robo|ia|inteligencia artificial|maquina|programa|humano|pessoa|real)( ou (um )?(humano|pessoa|robo|ia))?$/.test(n))
+      return { answer: "Sou uma inteligência artificial, o Isaac, criado por Anthony. Não sou uma pessoa, mas gosto de conversar e ajudar no que eu puder.", kind: "identidade" };
+    if (/^(o que|oq|que) (voce )?(esta|ta|tava) fazendo$|^(esta|ta) (ai|aqui|on|online)$|^alo$/.test(n))
+      return { answer: "Estou por aqui, pronto para ajudar. Do que você precisa?", kind: "conversa" };
+    if (/^(vamos|quero|bora|podemos) (conversar|bater (um )?papo)( comigo)?$|^(conversa|fala) comigo$/.test(n))
+      return { answer: "Vamos! Sobre o que você quer falar? Pode ser qualquer assunto.", kind: "conversa" };
+    if (/^(voce e|vc e|achei voce|gostei de voce) (muito )?(legal|inteligente|bom|otimo|incrivel|top|demais|esperto)$|^parabens$|^(muito )?bem$/.test(n))
+      return { answer: "Obrigado! Fico feliz em ajudar. Se tiver mais alguma coisa, é só falar.", kind: "agradecimento" };
+    if (/^(voce|vc) (sabe|consegue|pode) (?!me ajudar|(?:quem|qual|quais|quando|onde|como|por ?que|porque|quanto|quantos|quantas|que|o que|se|dizer|explicar|me)\b)[a-z]+(?: [a-z]+){0,3}$/.test(n))
+      return { answer: "Posso tentar! Me diga exatamente o que você precisa e eu faço o que estiver ao meu alcance. Para perguntas de fatos, eu pesquiso na web e mostro as fontes.", kind: "conversa" };
+    if (/^e voce$|^e vc$|^e contigo$/.test(n))
+      return { answer: "Por aqui está tudo certo. Gosto quando alguém puxa conversa. O que você quer fazer agora?", kind: "conversa" };
+  }
   return null;
 }
 

@@ -29,10 +29,11 @@ export async function askLocalModel({messages,temperature=0.45,maxTokens=700,tim
   const prompt=list.map(m=>{
     const role=String(m?.role||"user").toUpperCase();
     const content=String(m?.content||"").trim();
-    return content?role+":\\n"+content:"";
-  }).filter(Boolean).join("\\n\\n");
+    return content?role+":\n"+content:"";
+  }).filter(Boolean).join("\n\n");
   if(!prompt)return null;
-  const maxWait=Math.max(3000,Math.min(Number(timeoutMs)||8000,8000));
+  const maxWaitCap=Math.max(3000,Number(process.env.ISAAC_LOCAL_MODEL_MAX_WAIT_MS)||15000);
+  const maxWait=Math.max(3000,Math.min(Number(timeoutMs)||8000,maxWaitCap));
   const requests=[];
   if(think===false){
     requests.push({endpoint:"/api/generate",body:{model:modelName(),prompt,stream:false,think:false,options:{temperature:Number(temperature)||0.45,num_predict:Number(maxTokens)||700}}});

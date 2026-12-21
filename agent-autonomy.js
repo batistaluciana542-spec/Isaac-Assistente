@@ -158,7 +158,7 @@ async function reflectOnAnswer({question,answer,observations}){
     "Não invente fatos e não revele cadeia de pensamento.",
     "Retorne somente JSON válido no formato: {approved:boolean,revised_answer:string,issues:string[]}",
     JSON.stringify({question,answer,observations:observations.slice(-8)})
-  ].join("\\n");
+  ].join("\n");
   try{
     const v=await withRetry(async(signal)=>{
       const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
