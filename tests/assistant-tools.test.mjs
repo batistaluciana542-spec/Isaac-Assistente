@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  parseTranslateRequest, translateText, guessLanguage, parseSummarizeRequest, summarizeText, summarizeExtractive,
+  assertPublicUrl, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught
+} from "../assistant-tools.js";
+
+test("reconhece pedidos de tradução em várias formas", () => {
+  assert.deepEqual(parseTranslateRequest("Traduz para inglês: bom dia, tudo bem?"), { text: "bom dia, tudo bem?", target: "en", source: null });
+  assert.deepEqual(parseTranslateRequest('Traduza "obrigado" para o espanhol'), { text: "obrigado", target: "es", source: null });
+  assert.equal(parseTranslateRequest("Como se diz obrigado em francês?").target, "fr");
+  assert.equal(parseTranslateRequest("Qual a tradução de casa para alemão?").target, "de");
+  const r = parseTranslateRequest("O que significa hello em inglês?");
+  assert.deepEqual([r.text, r.target, r.source], ["hello", "pt", "en"]);
+});
+
+test("não confunde conversa comum com tradução", () => {
+  assert.equal(parseTranslateRequest("Quem foi Isaac Newton?"), null);
+  assert.equal(parseTranslateRequest("Estou aprendendo inglês"), null);
+  assert.equal(parseTranslateRequest("Traduz para klingon: oi"), null);
+});
+
+test("guessLanguage identifica idiomas comuns", () => {
+  assert.equal(guessLanguage("Hello, how are you? Thank you"), "en");
+  assert.equal(guessLanguage("Hola, muchas gracias por todo"), "es");
+  assert.equal(guessLanguage("Bonjour, merci beaucoup"), "fr");
+});
+
+test("tradução offline de frases comuns, sem rede e sem modelo", async () => {
+  const fail = async () => { throw new Error("sem rede"); };
+  const r = await translateText({ text: "bom dia", target: "en" }, { fetchFn: fail });
+  assert.equal(r.ok, true);
+  assert.match(r.answer, /Good morning/);
+  const e = await translateText({ text: "uma frase longa que não está no dicionário", target: "en" }, { fetchFn: fail });
+  assert.equal(e.ok, false);
+  assert.match(e.answer, /Não consegui traduzir/);
+});
+
+test("tradução usa o serviço MyMemory com langpair certo", async () => {
+  let seen = "";
+  const fetchFn = async (url) => { seen = decodeURIComponent(String(url)); return { ok: true, json: async () => ({ responseStatus: 200, responseData: { translatedText: "I need to buy bread." } }) }; };
+  const r = await translateText({ text: "Eu preciso comprar pão.", target: "en" }, { fetchFn });
+  assert.equal(r.via, "mymemory");
+  assert.match(seen, /langpair=pt\|en/);
+  assert.match(r.answer, /I need to buy bread/);
+});
+
+test("tradução rejeita aviso de cota do serviço", async () => {
+  const fetchFn = async () => ({ ok: true, json: async () => ({ responseStatus: 200, responseData: { translatedText: "MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY" } }) });
+  const r = await translateText({ text: "Eu preciso comprar pão hoje", target: "en" }, { fetchFn });
+  assert.equal(r.ok, false);
+});
+
+test("tradução prefere o modelo de linguagem quando existe", async () => {
+  const ask = async ({ messages }) => { assert.match(messages[0].content, /italiano/); return "Buongiorno a tutti"; };
+  const r = await translateText({ text: "Bom dia a todos", target: "it" }, { ask, llmAvailable: true, fetchFn: async () => { throw new Error("não deveria chamar"); } });
+  assert.equal(r.via, "modelo");
+});
+
+const TEXTO = "A fotossíntese é o processo pelo qual plantas, algas e algumas bactérias usam a luz do sol para produzir energia. Ela ocorre principalmente nos cloroplastos, que contêm clorofila. A clorofila absorve a luz e inicia a conversão de água e dióxido de carbono em glicose. Como resultado, a fotossíntese libera oxigênio na atmosfera. O oxigênio liberado é essencial para a respiração dos seres vivos. Além disso, a glicose produzida alimenta toda a cadeia alimentar. Sem a fotossíntese, a vida na Terra como conhecemos não seria possível.";
+
+test("reconhece pedidos de resumo de texto e de link", () => {
+  assert.equal(parseSummarizeRequest("Resuma: " + TEXTO).type, "text");
+  assert.equal(parseSummarizeRequest(TEXTO + "\n\nresuma isso").type, "text");
+  assert.deepEqual(parseSummarizeRequest("Resume esse artigo https://exemplo.com/noticia."), { type: "url", url: "https://exemplo.com/noticia" });
+  assert.equal(parseSummarizeRequest("resuma").type, "empty");
+  assert.equal(parseSummarizeRequest("Quem foi Newton?"), null);
+});
+
+test("resumo extrativo escolhe frases do próprio texto e mantém a ordem", () => {
+  const picked = summarizeExtractive(TEXTO);
+  assert.ok(picked.length >= 3 && picked.length <= 4);
+  for (const s of picked) assert.ok(TEXTO.includes(s));
+  const positions = picked.map(s => TEXTO.indexOf(s));
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+});
+
+test("resumo de texto devolve tópicos e avisa quando é curto", async () => {
+  const r = await summarizeText(TEXTO);
+  assert.equal(r.ok, true);
+  assert.match(r.answer, /^\*\*Resumo\*\*\n\n- /);
+  assert.equal((await summarizeText("curto demais")).ok, false);
+});
+
+test("bloqueia links para a rede interna", async () => {
+  const lookup = async (h) => [{ address: h === "intranet.exemplo.com" ? "10.0.0.5" : "93.184.216.34" }];
+  await assert.rejects(() => assertPublicUrl("http://localhost:3000/api/export", lookup));
+  await assert.rejects(() => assertPublicUrl("http://127.0.0.1/", lookup));
+  await assert.rejects(() => assertPublicUrl("http://169.254.169.254/latest/meta-data", lookup));
+  await assert.rejects(() => assertPublicUrl("http://[::1]/", lookup));
+  await assert.rejects(() => assertPublicUrl("http://intranet.exemplo.com/", lookup));
+  await assert.rejects(() => assertPublicUrl("file:///etc/passwd", lookup));
+  await assert.doesNotReject(() => assertPublicUrl("https://exemplo.com/pagina", lookup));
+});
+
+test("resumo de link: lê a página, resume e devolve o título", async () => {
+  const html = "<html><head><title>Fotossíntese &amp; vida</title></head><body><p>" + TEXTO + "</p></body></html>";
+  const fetchFn = async () => ({ ok: true, status: 200, headers: new Headers({ "content-type": "text/html; charset=utf-8" }), text: async () => html });
+  const lookup = async () => [{ address: "93.184.216.34" }];
+  const r = await summarizeUrl("https://exemplo.com/foto", { fetchFn, lookup });
+  assert.equal(r.ok, true);
+  assert.match(r.answer, /Fotossíntese & vida/);
+  assert.match(r.answer, /exemplo\.com/);
+  const bad = await summarizeUrl("http://localhost/x", { fetchFn, lookup });
+  assert.equal(bad.ok, false);
+});
+
+test("resumo de link segue redirecionamentos mas revalida cada destino", async () => {
+  let n = 0;
+  const fetchFn = async () => { n++; return { ok: false, status: 302, headers: new Headers({ location: "http://10.0.0.1/segredo" }), text: async () => "" }; };
+  const lookup = async () => [{ address: "93.184.216.34" }];
+  const r = await summarizeUrl("https://exemplo.com/redireciona", { fetchFn, lookup });
+  assert.equal(r.ok, false);
+  assert.equal(n, 1);
+});
+
+test("reconhece correções do usuário", () => {
+  assert.equal(parseUserCorrection("Não, está errado, ele nasceu em Palmira").right, "ele nasceu em Palmira");
+  assert.equal(parseUserCorrection("Errado. O certo é 1873").right, "1873");
+  assert.equal(parseUserCorrection("o correto é Brasília").right, "Brasília");
+  assert.equal(parseUserCorrection("Na verdade, é Canberra").right, "Canberra");
+  assert.equal(parseUserCorrection("Quem foi Santos Dumont?"), null);
+  assert.equal(parseUserCorrection("Está certo, obrigado"), null);
+});
+
+test("correção ensinada é guardada e reaplicada só à mesma pergunta", () => {
+  const mem = {};
+  saveTaught(mem, makeTaughtEntry("Qual é a capital da Austrália?", "Sydney.", "Canberra"));
+  assert.equal(findTaught(mem, "qual a capital da Austrália").right, "Canberra");
+  assert.equal(findTaught(mem, "Qual é a capital do Brasil?"), null);
+  assert.equal(findTaught(mem, "Quem foi Newton?"), null);
+  saveTaught(mem, makeTaughtEntry("Qual é a capital da Austrália?", "Canberra", "Canberra, desde 1913"));
+  assert.equal(mem.taught.length, 1);
+  assert.equal(findTaught(mem, "capital Austrália").right, "Canberra, desde 1913");
+});

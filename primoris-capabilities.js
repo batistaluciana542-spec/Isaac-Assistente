@@ -36,6 +36,7 @@ const DEFAULT={
   opportunities:[],
   events:[],
   notes:[],
+  shopping:[],
   notifications:[]
 };
 
@@ -56,6 +57,7 @@ function normalizeDB(raw){
     opportunities:Array.isArray(raw.opportunities)?raw.opportunities:[],
     events:Array.isArray(raw.events)?raw.events:[],
     notes:Array.isArray(raw.notes)?raw.notes:[],
+    shopping:Array.isArray(raw.shopping)?raw.shopping:[],
     notifications:Array.isArray(raw.notifications)?raw.notifications:[]
   };
 }
@@ -116,24 +118,74 @@ function parseAmount(text){
   return m?Number(m[1].replace(",",".")):null;
 }
 
-function dateText(text){
+const TZ=process.env.ISAAC_TZ||"America/Fortaleza";
+export function localDateISO(d=new Date()){
+  return new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
+}
+function addDaysISO(iso,n){
+  const [y,m,d]=iso.split("-").map(Number);
+  return new Date(Date.UTC(y,m-1,d+n)).toISOString().slice(0,10);
+}
+function weekdayOf(iso){
+  const [y,m,d]=iso.split("-").map(Number);
+  return new Date(Date.UTC(y,m-1,d)).getUTCDay();
+}
+// Converte "data + hora do relógio do usuário" no instante real (o servidor roda em UTC).
+export function zonedToDate(date,time){
+  const [y,m,d]=String(date).slice(0,10).split("-").map(Number);
+  const [hh,mm]=String(time||"08:00").slice(0,5).split(":").map(Number);
+  const guess=Date.UTC(y,m-1,d,hh,mm||0);
+  const parts=new Intl.DateTimeFormat("en-US",{timeZone:TZ,hourCycle:"h23",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).formatToParts(new Date(guess));
+  const g=k=>Number(parts.find(p=>p.type===k).value);
+  const wall=Date.UTC(g("year"),g("month")-1,g("day"),g("hour"),g("minute"));
+  return new Date(guess-(wall-guess));
+}
+const WEEKDAYS={domingo:0,segunda:1,terca:2,quarta:3,quinta:4,sexta:5,sabado:6};
+export function dateText(text,now=new Date()){
   const n=normalize(text);
-  const now=new Date();
-  if(/\bhoje\b/.test(n))return now.toISOString().slice(0,10);
-  if(/\bamanha\b/.test(n)){now.setDate(now.getDate()+1);return now.toISOString().slice(0,10);}
-  if(/\bontem\b/.test(n)){now.setDate(now.getDate()-1);return now.toISOString().slice(0,10);}
+  const today=localDateISO(now);
+  if(/\bdepois de amanha\b/.test(n))return addDaysISO(today,2);
+  if(/\bamanha\b/.test(n))return addDaysISO(today,1);
+  if(/\bhoje\b/.test(n))return today;
+  if(/\bontem\b/.test(n))return addDaysISO(today,-1);
+  const daqui=n.match(/\bdaqui a (\d{1,3}) dias?\b/);
+  if(daqui)return addDaysISO(today,Number(daqui[1]));
+  if(/\bsemana que vem\b|\bproxima semana\b/.test(n))return addDaysISO(today,7);
   const m=String(text||"").match(/\b(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?\b/);
   if(m){
-    let y=m[3]?Number(m[3]):now.getFullYear();
+    let y=m[3]?Number(m[3]):Number(today.slice(0,4));
     if(y<100)y+=2000;
     return y+"-"+String(Number(m[2])).padStart(2,"0")+"-"+String(Number(m[1])).padStart(2,"0");
   }
+  const wd=n.match(/\b(domingo|segunda|terca|quarta|quinta|sexta|sabado)\b/);
+  if(wd){
+    const target=WEEKDAYS[wd[1]];
+    let diff=(target-weekdayOf(today)+7)%7;
+    if(diff===0)diff=7;
+    return addDaysISO(today,diff);
+  }
   return null;
 }
+export function formatDateBR(iso){
+  if(!iso)return "";
+  const [y,m,d]=String(iso).slice(0,10).split("-");
+  return d+"/"+m+(y&&y!==localDateISO().slice(0,4)?"/"+y:"");
+}
 
-function timeText(text){
-  const m=String(text||"").match(/\b([01]?\d|2[0-3])(?:[:h]([0-5]\d))?\s*(?:h(?:oras?)?)?\b/i);
-  return m?String(Number(m[1])).padStart(2,"0")+":"+String(Number(m[2]||0)).padStart(2,"0"):null;
+// Só aceita horário explícito ("às 9h", "9:30", "15h", "meio-dia"), para "3 pilhas" não virar 03:00.
+export function timeText(text){
+  const n=normalize(text);
+  if(/\bmeio[- ]dia\b/.test(n))return "12:00";
+  if(/\bmeia[- ]noite\b/.test(n))return "00:00";
+  let h=null,min=0;
+  let m=n.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+  if(m){h=Number(m[1]);min=Number(m[2]);}
+  if(h===null){m=n.match(/\b([01]?\d|2[0-3])\s*h(?:oras?)?(?:\s*([0-5]\d))?\b/);if(m){h=Number(m[1]);min=Number(m[2]||0);}}
+  if(h===null){m=n.match(/\bas\s+([01]?\d|2[0-3])(?:\s*(?:e|:)\s*([0-5]\d))?\b(?!\s*(?:reais|real|dias|anos|minutos))/);if(m){h=Number(m[1]);min=Number(m[2]||0);}}
+  if(h===null)return null;
+  if(/\b(da tarde|da noite)\b/.test(n)&&h<12)h+=12;
+  if(/\bda manha\b/.test(n)&&h===12)h=0;
+  return String(h).padStart(2,"0")+":"+String(min).padStart(2,"0");
 }
 
 function titleAfter(text,patterns){
@@ -177,6 +229,58 @@ function detectAction(q){
   const n=normalize(q);
   const hasAny=(...xs)=>xs.some(x=>n.includes(x));
   const actionVerb=hasAny("crie","criar","cria","adicione","adicionar","adicionei","coloque","coloca","registre","registrar","registra","salve","salvar","salva","anote","anotar","anota","marque","marcar","marca","lembre","lembrar","lembra","guarde","guardar","guarda","faz","faca","faça","preciso que","inclua","inclui");
+
+  // ---- Lembretes, lista de compras e anotações (têm prioridade sobre finanças e tarefas) ----
+  const cleanSpaces=t=>String(t||"").replace(/\s+/g," ").trim();
+  // Lista de compras: adicionar
+  const shopAdd=String(q).match(/\b(?:adiciona|adicione|adicionar|coloca|coloque|colocar|poe|põe|bota|inclui|inclua|incluir|anota|anote|anotar)\s+(.+?)\s+(?:na|à|a|em|nessa)\s+(?:minha\s+|nossa\s+)?(?:lista|listinha)(?:\s+de\s+compras?)?\s*[.!]?$/i)
+    ||String(q).match(/^\s*(?:lista de compras?|compras?)\s*[:\-]\s*(.+)$/i)
+    ||String(q).match(/\b(?:preciso|tenho que|vou|quero|precisamos)\s+comprar\s+(.+)$/i);
+  if(shopAdd&&!/\b(?:r\$|reais)\b/i.test(q)){
+    const items=cleanSpaces(shopAdd[1]).replace(/[.!?]+$/,"").split(/\s*(?:,|;|\be\b)\s*/i).map(x=>cleanSpaces(x.replace(/^(?:um|uma|o|a|os|as)\s+/i,""))).filter(x=>x.length>=2);
+    if(items.length)return {type:"shopping_add",items};
+  }
+  if(/\b(?:minha|nossa|a)\s+lista\s+de\s+compras?\b|\blista\s+de\s+compras?\b/.test(n)&&/\b(?:mostra|mostre|ver|veja|qual|quais|que tem|o que tem|o que ha|me diz|me diga|listar|lista)\b/.test(n)&&!/\b(?:tira|tire|remove|remova|limpa|limpe|esvazia|esvazie|apaga|apague)\b/.test(n))
+    return {type:"shopping_list"};
+  if(/^(?:minha |a )?lista de compras?[?.!]*$/.test(n))return {type:"shopping_list"};
+  const shopRemove=String(q).match(/\b(?:tira|tire|remove|remova|retira|retire|risca|risque|apaga|apague|exclui|exclua)\s+(.+?)\s+(?:da|de|na)\s+(?:minha\s+)?lista(?:\s+de\s+compras?)?\s*[.!]?$/i);
+  if(shopRemove)return {type:"shopping_remove",item:cleanSpaces(shopRemove[1]).replace(/^(?:o|a|os|as)\s+/i,"")};
+  if(/\b(?:limpa|limpe|esvazia|esvazie|apaga|apague|zera|zere)\b.*\blista\b/.test(n))return {type:"shopping_clear"};
+  const bought=String(q).match(/^\s*(?:j[aá]\s+)?comprei\s+(?:o|a|os|as)?\s*([^\d$]{2,60}?)\s*[.!]?$/i);
+  if(bought&&!/\b(?:r\$|reais)\b/i.test(q))return {type:"shopping_bought",item:cleanSpaces(bought[1])};
+
+  // Lembretes
+  const remMatch=String(q).match(/\b(?:me\s+)?(?:lembr[ae]|avis[ae])\b(?!\s*(?:de que horas|que horas))\s*(.*)$/i)
+    ||String(q).match(/\b(?:cri[ae]r?|adicion[ae]r?|faz|fa[cç]a)\s+(?:um\s+)?lembrete\s*(?:para|pra|de|:)?\s*(.*)$/i)
+    ||String(q).match(/^\s*lembrete\s*[:\-]\s*(.*)$/i)
+    ||String(q).match(/\b(?:n[aã]o\s+esquecer|n[aã]o\s+me\s+deixe?\s+esquecer)\s*(?:de)?\s*(.*)$/i);
+  if(remMatch&&!/\b(?:meus|minhas)\s+lembretes\b/.test(n)){
+    const when=dateText(q),time=timeText(q);
+    const L="(?<![\\p{L}\\d])",R="(?![\\p{L}\\d])"; // bordas de palavra que entendem acentos
+    const strip=(t,re)=>t.replace(new RegExp(re,"giu")," ");
+    let title=cleanSpaces(remMatch[1]);
+    for(const re of [
+      L+"(?:depois de amanh[aã]|amanh[aã]|hoje|semana que vem|pr[oó]xima semana)"+R,
+      L+"daqui a \\d{1,3} dias?"+R,
+      L+"(?:(?:na|no|nessa|nesta|para|pra|pro|dia)\\s+)?(?:domingo|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado)(?:-feira)?"+R,
+      L+"(?:[aà]s?\\s+)?\\d{1,2}\\s*(?::\\d{2}|h(?:oras?)?\\s*\\d{0,2})(?:\\s+da\\s+(?:manh[aã]|tarde|noite))?",
+      L+"[aà]s\\s+\\d{1,2}(?:\\s+horas?)?(?:\\s+da\\s+(?:manh[aã]|tarde|noite))?"+R,
+      L+"(?:[aà]o\\s+)?meio[- ]dia"+R,L+"(?:[aà]\\s+)?meia[- ]noite"+R,
+      L+"(?:dia\\s+)?\\d{1,2}[\\/-]\\d{1,2}(?:[\\/-]\\d{2,4})?"+R
+    ])title=strip(title,re);
+    title=cleanSpaces(title).replace(/^(?:de|que|para|pra|a|o)\s+/i,"").replace(/[\s,.;:!?-]+$/,"");
+    return {type:"reminder",title,date:when,time};
+  }
+
+  const remDel=String(q).match(/\b(?:apaga|apague|remove|remova|exclui|exclua|cancela|cancele|deleta|delete)\s+(?:o\s+)?lembrete\s*(?:de|para|pra|sobre)?\s*(.+)$/i);
+  if(remDel)return {type:"delete_reminder",title:cleanSpaces(remDel[1])};
+  // Anotações: apagar e adicionar
+  const noteDel=String(q).match(/\b(?:apaga|apague|remove|remova|exclui|exclua|deleta|delete)\s+(?:a\s+)?(?:anota[cç][aã]o|nota)\s+(?:n[uú]mero\s+|n[ºo°]\s*)?(\d+)\b/i);
+  if(noteDel)return {type:"note_delete",index:Number(noteDel[1])};
+  const noteAdd=String(q).match(/^\s*(?:anota|anote|anotar|guarda|guarde|guardar|salva|salve|salvar)(?:\s+(?:isso|ai|aí|uma nota|uma anota[cç][aã]o|a nota|essa nota))?\s*[:,\-]\s*(.+)$/i)
+    ||String(q).match(/^\s*(?:anota|anote|anotar)\s+(?:que\s+)?(.{3,})$/i)
+    ||String(q).match(/^\s*(?:nota|anota[cç][aã]o)\s*[:\-]\s*(.+)$/i);
+  if(noteAdd&&!/\blista\b/.test(n))return {type:"note",title:cleanSpaces(noteAdd[1])};
 
   // Consultas: primeiro identifica que o usuário quer VER o que já está salvo.
   if(hasAny("minhas tarefas","meus afazeres","tarefas pendentes","tarefas de hoje","lista de tarefas","listar tarefas","ver tarefas","consultar tarefas","o que tenho para fazer") || /\b(?:quais|que)\s+(?:tarefas|afazeres)\b/.test(n) || /\btenho\s+(?:tarefas|afazeres)\b/.test(n))
@@ -227,7 +331,7 @@ function detectAction(q){
   if(hasAny("entrada","recebi","receber","ganhei","ganho","recebimento","caiu na conta")&&parseAmount(q)>0)
     return {type:"finance",financeType:"entrada",amount:parseAmount(q),title:q,date:dateText(q)};
 
-  if(hasAny("gasto","gastei","gastar","despesa","paguei","pagar","comprei","compra")&&parseAmount(q)>0)
+  if((hasAny("gasto","gastei","gastar","despesa","paguei","pagar")||(hasAny("comprei","compra")&&/\b(?:r\$|reais|real|contos?|pilas?)\b|r\$/.test(n)))&&parseAmount(q)>0)
     return {type:"finance",financeType:"gasto",amount:parseAmount(q),title:q,date:dateText(q)};
 
   if(hasAny("divida","dívida","devo","devendo","dever")&&parseAmount(q)>0)
@@ -270,10 +374,21 @@ export async function runPrimorisAction(question){
     return {type:"list_events",result:items,answer};
   }
 
+  if(action.type==="delete_reminder"){
+    const needle=normalize(action.title);
+    const index=db.reminders.findIndex(x=>normalize(x.title)===needle||normalize(x.title).includes(needle)||needle.includes(normalize(x.title)));
+    if(index<0)return {type:"delete_reminder",answer:"Não encontrei esse lembrete."};
+    const [item]=db.reminders.splice(index,1);
+    db.tasks=db.tasks.filter(x=>x.id!==item.id);
+    db.events=db.events.filter(x=>x.id!==item.id);
+    await save(db);
+    return {type:"delete_reminder",result:item,answer:"Lembrete “"+item.title+"” apagado."};
+  }
+
   if(action.type==="list_reminders"){
     const items=db.reminders.filter(x=>!action.date||x.date===action.date);
     const answer=items.length
-      ? "Você tem "+items.length+" lembrete"+(items.length===1?"":"s")+": "+items.map((x,i)=>(i+1)+". "+x.title+(x.date?" em "+x.date:"")+(x.dueTime?" às "+x.dueTime:"")).join("; ")+"."
+      ? "Você tem "+items.length+" lembrete"+(items.length===1?"":"s")+":\n"+items.map((x,i)=>(i+1)+". "+x.title+(x.date?" — "+formatDateBR(x.date):"")+(x.dueTime?" às "+x.dueTime:"")).join("\n")
       : (action.date?"Não há lembretes salvos para "+action.date+".":"Você não tem lembretes salvos.");
     return {type:"list_reminders",result:items,answer};
   }
@@ -297,7 +412,7 @@ export async function runPrimorisAction(question){
   if(action.type==="list_notes"){
     const items=db.notes;
     const answer=items.length
-      ? "Você tem "+items.length+" anotação"+(items.length===1?"":"ões")+" salva"+(items.length===1?"":"s")+": "+items.map((x,i)=>(i+1)+". "+x.text).join("; ")+"."
+      ? "Você tem "+items.length+(items.length===1?" anotação":" anotações")+" salva"+(items.length===1?"":"s")+":\n"+items.map((x,i)=>(i+1)+". "+x.text).join("\n")
       : "Você não tem anotações salvas.";
     return {type:"list_notes",result:items,answer};
   }
@@ -357,6 +472,49 @@ export async function runPrimorisAction(question){
     return {type:"delete_event",result:x,answer:"Compromisso “"+x.title+"” desmarcado."};
   }
 
+  if(action.type==="shopping_add"){
+    const added=[],dup=[];
+    for(const text of action.items){
+      if(db.shopping.some(x=>!x.done&&normalize(x.text)===normalize(text))){dup.push(text);continue;}
+      db.shopping.push({id:randomUUID(),text,done:false,createdAt:new Date().toISOString()});
+      added.push(text);
+    }
+    await save(db);
+    const open=db.shopping.filter(x=>!x.done).length;
+    let answer=added.length?"Adicionei à lista de compras: "+added.join(", ")+".":"";
+    if(dup.length)answer+=(answer?" ":"")+"Já estava na lista: "+dup.join(", ")+".";
+    return {type:"shopping_add",result:added,answer:answer+(open===1?" Agora é 1 item.":" Agora são "+open+" itens.")};
+  }
+  if(action.type==="shopping_list"){
+    const items=db.shopping.filter(x=>!x.done);
+    return {type:"shopping_list",result:items,answer:items.length?"Sua lista de compras ("+items.length+" "+(items.length===1?"item":"itens")+"):\n"+items.map(x=>"- "+x.text).join("\n"):"Sua lista de compras está vazia."};
+  }
+  if(action.type==="shopping_remove"||action.type==="shopping_bought"){
+    const needle=normalize(action.item);
+    const index=db.shopping.findIndex(x=>!x.done&&(normalize(x.text)===needle||normalize(x.text).includes(needle)||needle.includes(normalize(x.text))));
+    if(index<0){
+      if(action.type==="shopping_bought")return null; // "comprei X" que não está na lista segue o fluxo normal
+      return {type:action.type,answer:"Não encontrei “"+action.item+"” na lista de compras."};
+    }
+    const [item]=db.shopping.splice(index,1);
+    await save(db);
+    const left=db.shopping.filter(x=>!x.done).length;
+    return {type:action.type,result:item,answer:(action.type==="shopping_bought"?"Marquei “"+item.text+"” como comprado e tirei da lista.":"Tirei “"+item.text+"” da lista.")+" Restam "+left+" "+(left===1?"item":"itens")+"."};
+  }
+  if(action.type==="shopping_clear"){
+    const total=db.shopping.length;
+    db.shopping=[];
+    await save(db);
+    return {type:"shopping_clear",answer:total?"Limpei a lista de compras ("+total+" "+(total===1?"item":"itens")+").":"A lista de compras já estava vazia."};
+  }
+  if(action.type==="note_delete"){
+    const idx=action.index-1;
+    if(!db.notes[idx])return {type:"note_delete",answer:"Não encontrei a anotação "+action.index+". Peça “mostra minhas anotações” para ver os números."};
+    const [item]=db.notes.splice(idx,1);
+    await save(db);
+    return {type:"note_delete",result:item,answer:"Apaguei a anotação: “"+item.text+"”."};
+  }
+
   if(action.type==="finance_summary"){
     const balance=financeBalance(db.finances);
     const debt=financeDebt(db.finances);
@@ -367,11 +525,25 @@ export async function runPrimorisAction(question){
 
   if(action.type==="finance"){
     const description=String(action.title||"Movimentação registrada pelo Isaac").trim();
-    db.finances.transactions.push({id:randomUUID(),description,type:action.financeType,amount:Number(action.amount),category:"Outros",date:action.date||new Date().toISOString().slice(0,10),source:"isaac"});
+    db.finances.transactions.push({id:randomUUID(),description,type:action.financeType,amount:Number(action.amount),category:"Outros",date:action.date||localDateISO(),source:"isaac"});
     addNotification(db,"Finanças atualizadas",description+" · "+money(action.amount),"finance");
     await save(db);
     const label=action.financeType==="entrada"?"Entrada":"Gasto";
     return {type:"finance",result:action,answer:label+" de "+money(action.amount)+" registrada no PRIMORIS."};
+  }
+
+  if(action.type==="reminder"){
+    const title=String(action.title||"").trim();
+    if(!title)return {type:"reminder",answer:"Do que você quer ser lembrado? Diga, por exemplo: “me lembra amanhã às 9h de pagar a conta”."};
+    const item={id:randomUUID(),title,date:action.date||null,dueTime:action.time||null,done:false,priority:"media",createdAt:new Date().toISOString(),source:"isaac"};
+    db.tasks.push(item);
+    db.reminders.push({...item});
+    // Lembrete com data e hora também vira evento, para o aviso proativo funcionar.
+    if(item.date&&item.dueTime)db.events.push({id:item.id,title:"Lembrete: "+title,date:item.date,time:item.dueTime,description:"",createdAt:item.createdAt,source:"isaac",reminder:true});
+    addNotification(db,"Lembrete criado",title,"reminder");
+    await save(db);
+    const quando=item.date?(" "+(item.date===localDateISO()?"hoje":item.date===addDaysISO(localDateISO(),1)?"amanhã":"em "+formatDateBR(item.date))+(item.dueTime?" às "+item.dueTime:"")):(item.dueTime?" às "+item.dueTime:"");
+    return {type:"reminder",result:item,answer:"Combinado! Vou te lembrar de “"+title+"”"+quando+"."+(item.date||item.dueTime?"":" Se quiser um horário, me diga a data e a hora.")};
   }
 
   if(action.type==="task"||action.type==="reminder"){
@@ -380,14 +552,14 @@ export async function runPrimorisAction(question){
     const item={id:randomUUID(),title,date:action.date||null,dueTime:action.time||null,done:false,priority:"media",createdAt:new Date().toISOString(),source:"isaac"};
     db.tasks.push(item);
     if(action.type==="reminder")db.reminders.push({...item});
-    addNotification(db,action.type==="reminder"?"Lembrete criado":"Tarefa criada",title,action.type);
+    addNotification(db,"Tarefa criada",title,action.type);
     await save(db);
     return {type:action.type,result:item,answer:(action.type==="reminder"?"Lembrete":"Tarefa")+" “"+title+"” registrado no PRIMORIS."};
   }
 
   if(action.type==="study"){
     const title=String(action.title||"").trim();
-    db.studies.push({id:randomUUID(),title,kind:"matéria",minutes:0,date:action.date||new Date().toISOString().slice(0,10),notes:"",createdAt:new Date().toISOString(),source:"isaac"});
+    db.studies.push({id:randomUUID(),title,kind:"matéria",minutes:0,date:action.date||localDateISO(),notes:"",createdAt:new Date().toISOString(),source:"isaac"});
     await save(db);
     return {type:"study",result:{title},answer:"Estudo “"+title+"” salvo no PRIMORIS."};
   }
@@ -410,9 +582,10 @@ export async function runPrimorisAction(question){
 
   if(action.type==="note"){
     const title=String(action.title||"").trim();
+    if(!title)return {type:"note",answer:"O que você quer que eu anote?"};
     db.notes.push({id:randomUUID(),text:title,createdAt:new Date().toISOString(),source:"isaac"});
     await save(db);
-    return {type:"note",result:{text:title},answer:"Anotação salva na memória do PRIMORIS."};
+    return {type:"note",result:{text:title},answer:"Anotado: “"+title+"”. Você tem "+db.notes.length+" anotaç"+(db.notes.length===1?"ão":"ões")+"."};
   }
 
   return null;
@@ -467,9 +640,9 @@ export async function checkUpcomingEvents({now=new Date(),windowMinutes=60}={}){
     const time=event.time?String(event.time).slice(0,5):null;
     let start;
     if(time){
-      start=new Date(date+"T"+time+":00");
+      start=zonedToDate(date,time);
     }else{
-      start=new Date(date+"T08:00:00");
+      start=zonedToDate(date,"08:00");
     }
     if(Number.isNaN(start.getTime()))continue;
     const delta=start.getTime()-current.getTime();

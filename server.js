@@ -25,6 +25,7 @@ import { persistConversation, persistLearning, persistenceInfo, exportPersistenc
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
 import { localSkill } from "./local-skills.js";
+import { parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -470,6 +471,13 @@ function isNonAnswerResponse(text){
  return /^(?:entendi(?:[.!]?\s*(?:to|tô|estou) acompanhando você)?[.!]?|ok[.!]?|certo[.!]?|beleza[.!]?|tô acompanhando você[.!]?|estou acompanhando você[.!]?|continue de onde parou[.!]?|entendi\. quer que eu pesquise algo sobre isso, ou prefere só conversar\? me conta mais[.!]?|não consegui concluir(?: a resposta)?(?: agora)?[.!]?|nao consegui concluir(?: a resposta)?(?: agora)?[.!]?|não consegui processar sua mensagem(?: no momento)?[.!]?|nao consegui processar sua mensagem(?: no momento)?[.!]?|não posso responder[.!]?|nao posso responder[.!]?)$/i.test(s);
 }
 
+// Resposta padrão das ferramentas do assistente (tradução, resumo, correções).
+async function finishAssistantTool({sessionId,rawQuestion,answer,kind,intent,sources=[],searched=false,provider="assistant-tool"}){
+ await addMessage({sessionId,role:"user",content:rawQuestion});
+ await addMessage({sessionId,role:"assistant",content:answer,meta:{intent,kind,searched}});
+ log("TOOL","Ferramenta do assistente",{kind,question:String(rawQuestion).slice(0,200),answer:String(answer).slice(0,200)});
+ return {answer,speechText:buildSpeechText(answer),provider,engine:"Isaac Core",searched,sessionId,intent,questionType:kind,queries:[],sources,analysis:{totalSources:sources.length}};
+}
 function conciseAnswer(text,{max=1800}={}){
  // Mantém quebras de linha (parágrafos e listas) para o chat poder formatar a resposta.
  const s=String(text||"").replace(/\r/g,"").replace(/[ \t]+/g," ").replace(/ ?\n ?/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
@@ -1469,6 +1477,31 @@ async function handleChat(b, progress=()=>{}){
   log("SKILL","Resolvido por habilidade local",{kind:skill.kind,question:rawQuestion,answer:skill.answer.slice(0,300)});
   return {answer:skill.answer,speechText:buildSpeechText(skill.answer),provider:"local-skill",engine:"Isaac Core",searched:false,sessionId,intent:"HABILIDADE_LOCAL",questionType:skill.kind,queries:[],sources:[],analysis:{totalSources:0}};
  }
+ {
+  const sessionId=String(b.sessionId||"default");
+  const llmCtx={ask:askLanguageModel,llmAvailable:languageModelAvailable(),extractText:html=>extractMainText(html)||clean(html)};
+  const tr=parseTranslateRequest(rawQuestion);
+  if(tr){
+   progress("traduzindo","Traduzindo para "+tr.target);
+   const r=await translateText(tr,llmCtx);
+   return finishAssistantTool({sessionId,rawQuestion,answer:r.answer,kind:"traducao",intent:"TRADUCAO"});
+  }
+  const sm=parseSummarizeRequest(rawQuestion);
+  if(sm){
+   if(sm.type==="empty"||sm.type==="short"){
+    return finishAssistantTool({sessionId,rawQuestion,answer:sm.type==="empty"?"Cole o texto depois de “resuma:”, ou envie um link com “resuma https://…”, e eu faço o resumo.":"Esse texto é curto demais para resumir. Cole um trecho maior depois de “resuma:”.",kind:"resumo",intent:"RESUMO"});
+   }
+   if(sm.type==="url"){
+    progress("lendo","Abrindo o link");
+    const r=await summarizeUrl(sm.url,llmCtx);
+    progress("resumindo","Resumindo o conteúdo");
+    return finishAssistantTool({sessionId,rawQuestion,answer:r.answer,kind:"resumo",intent:"RESUMO",searched:true,sources:r.ok?[{title:r.title||r.host,url:r.url}]:[]});
+   }
+   progress("resumindo","Resumindo o texto");
+   const r=await summarizeText(sm.text,llmCtx);
+   return finishAssistantTool({sessionId,rawQuestion,answer:r.answer,kind:"resumo",intent:"RESUMO"});
+  }
+ }
  const math=solveSimpleMath(rawQuestion);
  if(math){
   const sessionId=String(b.sessionId||"default");
@@ -1512,6 +1545,41 @@ async function handleChat(b, progress=()=>{}){
   const answer="Entendi a correção. Vou considerar esta regra nas próximas interpretações: "+correction.text;
   await addMessage({sessionId,role:"assistant",content:answer,meta:{searched:false,learning:"explicit-correction"}});
   return {answer,provider:"Isaac Core",engine:"memória local",searched:false,sessionId,conversation:{recalled:0,historySearch:false},intent:"learning",questionType:"learning",subject:"",entities:[],tool:null,learning:{correction:true,corrections:memory.corrections.length},queries:[],sources:[],analysis:{totalSources:0}};
+ }
+ // Correção direta do usuário ("não, está errado, é X"): guarda e usa nas próximas respostas.
+ {
+  const sessionId=String(b.sessionId||"default");
+  if(/^\s*(?:esquece|esque[cç]a|apaga|apague|limpa|limpe)\s+(?:todas?\s+)?(?:as\s+)?(?:minhas\s+)?corre[cç][oõ]es\b/i.test(rawQuestion)){
+   const n=Array.isArray(memory.taught)?memory.taught.length:0;
+   memory.taught=[];saveMemory(memory);
+   return finishAssistantTool({sessionId,rawQuestion,answer:n?(n===1?"Pronto, esqueci a correção que você me ensinou.":"Pronto, esqueci as "+n+" correções que você me ensinou."):"Você ainda não me ensinou nenhuma correção.",kind:"correcao",intent:"CORRECAO"});
+  }
+  const uc=parseUserCorrection(rawQuestion);
+  if(uc){
+   const prior=await recentConversation(sessionId,8);
+   const idxA=[...prior].map(m=>m.role).lastIndexOf("assistant");
+   const lastAssistant=idxA>=0?prior[idxA]:null;
+   const before=idxA>=0?prior.slice(0,idxA):[];
+   const lastUser=[...before].reverse().find(m=>m.role==="user");
+   if(lastAssistant&&lastUser){
+    let qText=String(lastUser.content||"");
+    if(/\b(?:ele|ela|dele|dela|isso|nele|nela)\b/i.test(qText)){
+     const earlier=[...before].reverse().filter(m=>m.role==="user").slice(1).map(m=>m.content).find(t=>!/\b(?:ele|ela|dele|dela)\b/i.test(String(t)));
+     const subject=earlier?previousSubject(earlier):"";
+     if(subject)qText=subject+" "+qText;
+    }
+    const entry=saveTaught(memory,makeTaughtEntry(qText,lastAssistant.content,uc.right));
+    saveMemory(memory);
+    try{await persistLearning({sessionId,type:"correction",content:("Pergunta: "+qText+" | Resposta correta, ensinada pelo usuário: "+uc.right).slice(0,1500),source:"user",confidence:1,metadata:{kind:"user-correction"}});}catch(e){logError(e,{route:"user-correction-persist",sessionId});}
+    log("LEARNING","Correção do usuário aprendida",{question:qText.slice(0,200),right:uc.right.slice(0,200)});
+    return finishAssistantTool({sessionId,rawQuestion,answer:"Anotado, obrigado por me corrigir. Da próxima vez que me perguntarem “"+qText.replace(/\s+/g," ").trim().slice(0,120)+"”, vou responder: "+uc.right+"\n\nSe quiser que eu esqueça o que você me ensinou, diga “esquece as correções”.",kind:"correcao",intent:"CORRECAO"});
+   }
+  }
+  const taught=findTaught(memory,rawQuestion);
+  if(taught){
+   taught.uses=(taught.uses||0)+1;saveMemory(memory);
+   return finishAssistantTool({sessionId,rawQuestion,answer:"Pelo que você me ensinou: "+taught.right+(/[.!?]$/.test(taught.right)?"":"."),kind:"correcao",intent:"CORRECAO_APLICADA"});
+  }
  }
  progress("entendimento","Interpretando o que você quis dizer");
  let primorisAction=null;
