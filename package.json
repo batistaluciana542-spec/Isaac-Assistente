@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "test:site": "node tests/site-tester.mjs",
-    "test": "node --test tests/qa.test.mjs tests/local-skills.test.mjs tests/assistant-tools.test.mjs tests/primoris.test.mjs",
+    "test": "node --test tests/qa.test.mjs tests/local-skills.test.mjs tests/assistant-tools.test.mjs tests/primoris.test.mjs tests/auth.test.mjs",
     "build:css": "npx --yes tailwindcss@3.4.17 -c tools/tailwind.config.cjs -i tools/tailwind.input.css -o assets/tailwind.css --minify"
   },
   "engines": {

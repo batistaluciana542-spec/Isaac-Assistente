@@ -6,7 +6,6 @@ const FILE=process.env.ISAAC_PRIMORIS_FILE||path.join(process.cwd(),"isaac-primo
 const SUPABASE_URL=String(process.env.SUPABASE_URL||"").replace(/\/$/,"");
 const SUPABASE_KEY=String(process.env.SUPABASE_SERVICE_ROLE_KEY||"");
 const SUPABASE_TABLE=String(process.env.ISAAC_SUPABASE_TABLE||"isaac_primoris_state");
-const SUPABASE_ID="default";
 
 function hasSupabasePersistence(){return Boolean(SUPABASE_URL&&SUPABASE_KEY);}
 
@@ -37,10 +36,14 @@ const DEFAULT={
   events:[],
   notes:[],
   shopping:[],
+  taught:[],
   notifications:[]
 };
 
-let dbPromise=null;
+const dbs=new Map();
+const GUEST="default";
+function ownerKey(o){return String(o||GUEST).replace(/[^a-zA-Z0-9_-]/g,"").slice(0,64)||GUEST;}
+function ownerFile(o){return o===GUEST?FILE:FILE.replace(/\.json$/,"")+"-"+o+".json";}
 let saveQueue=Promise.resolve();
 
 function cloneDefault(){return structuredClone(DEFAULT);}
@@ -58,49 +61,54 @@ function normalizeDB(raw){
     events:Array.isArray(raw.events)?raw.events:[],
     notes:Array.isArray(raw.notes)?raw.notes:[],
     shopping:Array.isArray(raw.shopping)?raw.shopping:[],
+    taught:Array.isArray(raw.taught)?raw.taught:[],
     notifications:Array.isArray(raw.notifications)?raw.notifications:[]
   };
 }
 
-async function load(){
+async function load(owner){
   if(hasSupabasePersistence()){
     try{
-      const rows=await supabaseRequest(encodeURIComponent(SUPABASE_TABLE)+"?id=eq."+encodeURIComponent(SUPABASE_ID)+"&select=data&limit=1");
+      const rows=await supabaseRequest(encodeURIComponent(SUPABASE_TABLE)+"?id=eq."+encodeURIComponent(owner)+"&select=data&limit=1");
       if(Array.isArray(rows)&&rows[0]?.data)return normalizeDB(rows[0].data);
       const fresh=cloneDefault();
       await supabaseRequest(encodeURIComponent(SUPABASE_TABLE),{
         method:"POST",
         headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
-        body:JSON.stringify({id:SUPABASE_ID,data:fresh,updated_at:new Date().toISOString()})
+        body:JSON.stringify({id:owner,data:fresh,updated_at:new Date().toISOString()})
       });
       return fresh;
     }catch{}
   }
   try{
-    return normalizeDB(JSON.parse(await fs.readFile(FILE,"utf8")));
+    return normalizeDB(JSON.parse(await fs.readFile(ownerFile(owner),"utf8")));
   }catch{return cloneDefault();}
 }
 
-async function getDB(){
-  if(!dbPromise)dbPromise=load();
-  return dbPromise;
+async function getDB(owner){
+  const o=ownerKey(owner);
+  if(!dbs.has(o))dbs.set(o,load(o));
+  const db=await dbs.get(o);
+  Object.defineProperty(db,"__owner",{value:o,enumerable:false,configurable:true,writable:true});
+  return db;
 }
 
 function save(db){
+  const owner=db.__owner||GUEST;
   saveQueue=saveQueue.then(async()=>{
     if(hasSupabasePersistence()){
       try{
         await supabaseRequest(encodeURIComponent(SUPABASE_TABLE),{
           method:"POST",
           headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
-          body:JSON.stringify({id:SUPABASE_ID,data:db,updated_at:new Date().toISOString()})
+          body:JSON.stringify({id:owner,data:db,updated_at:new Date().toISOString()})
         });
         return;
       }catch{}
     }
-    const tmp=FILE+".tmp";
+    const file=ownerFile(owner),tmp=file+".tmp";
     await fs.writeFile(tmp,JSON.stringify(db,null,2),"utf8");
-    await fs.rename(tmp,FILE);
+    await fs.rename(tmp,file);
   }).catch(()=>{});
   return saveQueue;
 }
@@ -358,13 +366,14 @@ function detectAction(q){
   return null;
 }
 
-export async function runPrimorisAction(question){
+export async function runPrimorisAction(question,owner,opts={}){
   const q=String(question||"").trim();
   if(!q)return null;
   const action=detectAction(q);
   if(!action)return null;
+  if(opts.requireLogin&&!owner)return {type:"login_required",answer:"Para guardar isso (anotações, lembretes, lista de compras, tarefas e finanças) você precisa entrar na sua conta. Toque em “Entrar” no menu, leva um minuto."};
 
-  const db=await getDB();
+  const db=await getDB(owner);
 
   if(action.type==="list_events"){
     const items=db.events.filter(x=>!action.date||x.date===action.date);
@@ -591,8 +600,8 @@ export async function runPrimorisAction(question){
   return null;
 }
 
-export async function saveProactiveNotification(notification){
-  const db=await getDB();
+export async function saveProactiveNotification(notification,owner){
+  const db=await getDB(owner);
   const item={
     id:String(notification?.id||randomUUID()),
     title:String(notification?.title||"Plano próximo"),
@@ -608,20 +617,20 @@ export async function saveProactiveNotification(notification){
   return item;
 }
 
-export async function hasNotification(id){
-  const db=await getDB();
+export async function hasNotification(id,owner){
+  const db=await getDB(owner);
   return db.notifications.some(x=>x.id===String(id));
 }
 
-export async function recentProactiveNotifications(limit=10){
-  const db=await getDB();
+export async function recentProactiveNotifications(limit=10,owner){
+  const db=await getDB(owner);
   return db.notifications.filter(x=>x?.type==="proactive"&&!x.read).slice(0,Math.max(1,Number(limit)||10)).map(x=>({
     id:x.id,title:String(x.title||""),message:String(x.message||""),type:String(x.type||"proactive"),eventId:x.eventId||null,createdAt:x.createdAt||null
   }));
 }
 
-export async function recentNotes(limit=30){
-  const db=await getDB();
+export async function recentNotes(limit=30,owner){
+  const db=await getDB(owner);
   return db.notes.slice(-Math.max(1,Number(limit)||30)).map(x=>({
     id:x.id,
     text:String(x.text||""),
@@ -629,8 +638,8 @@ export async function recentNotes(limit=30){
   }));
 }
 
-export async function checkUpcomingEvents({now=new Date(),windowMinutes=60}={}){
-  const db=await getDB();
+export async function checkUpcomingEvents({now=new Date(),windowMinutes=60,owner}={}){
+  const db=await getDB(owner);
   const current=now instanceof Date?now:new Date(now);
   const horizon=new Date(current.getTime()+Math.max(1,Number(windowMinutes)||60)*60000);
   const upcoming=[];
@@ -656,8 +665,8 @@ export async function checkUpcomingEvents({now=new Date(),windowMinutes=60}={}){
   return upcoming;
 }
 
-export async function markEventProactive(eventId,stamp){
-  const db=await getDB();
+export async function markEventProactive(eventId,stamp,owner){
+  const db=await getDB(owner);
   const item=db.events.find(x=>x.id===eventId);
   if(!item)return false;
   item.proactiveSentAt=stamp;
@@ -665,8 +674,8 @@ export async function markEventProactive(eventId,stamp){
   return true;
 }
 
-export async function primorisStats(){
-  const db=await getDB();
+export async function primorisStats(owner){
+  const db=await getDB(owner);
   return {
     finances:db.finances.transactions.length,
     tasks:db.tasks.length,
@@ -679,3 +688,6 @@ export async function primorisStats(){
     balance:financeBalance(db.finances)
   };
 }
+
+export async function getUserDb(owner){return getDB(owner);}
+export function persistUserDb(db){return save(db);}

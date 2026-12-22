@@ -3,7 +3,7 @@
  'use strict';
  const $=id=>document.getElementById(id);
  const esc=Isaac.esc;
- const KEYS={CHATS:'isaac_chats_v1',SETTINGS:'isaac_settings_v1'};
+ const KEYS={get CHATS(){return 'isaac_chats_v1'+(Isaac.userSuffix||'')},SETTINGS:'isaac_settings_v1'};
  const LIMITS={chats:40,messages:120,text:8000};
  const REQUEST_TIMEOUT_MS=180000;
 

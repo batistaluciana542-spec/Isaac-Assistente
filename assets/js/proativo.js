@@ -24,7 +24,7 @@
  async function poll(){
   if(document.hidden)return; // aba escondida: não gasta bateria nem dados
   try{
-   const r=await fetch('/api/proactive',{cache:'no-store',credentials:'same-origin'});
+   const r=await fetch('/api/proactive',{cache:'no-store',credentials:'same-origin',headers:window.Isaac&&Isaac.headers?Isaac.headers():{}});
    if(!r.ok)return;
    const data=await r.json();
    for(const item of (data.items||[]).slice().reverse())show(item);

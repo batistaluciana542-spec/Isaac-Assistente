@@ -110,3 +110,10 @@ a.step-source:hover{border-color:#4a4d52}
 @media (prefers-reduced-motion:reduce){#mic-btn[data-voice="listening"]{animation:none}}
 /* Durante a conversa por voz, o próprio microfone é o botão de parar */
 .input-bar-container:has(#mic-btn:not([data-voice="idle"])) #send-btn{display:none}
+
+/* Login */
+#auth-google{background:#fff;color:#1f1f1f;border:0;cursor:pointer}
+#auth-google:hover{background:#f1f3f4}
+#auth-error{color:#f28b82}
+#auth-info{color:#81c995}
+#auth-info:empty{display:none}

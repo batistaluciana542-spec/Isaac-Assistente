@@ -6,7 +6,8 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { URL } from "node:url";
 import { buildQueries, buildSearchQuery, buildResearchPlan, buildResearchContext, sanitizeWebText, rankSources, extractMainTerms, normalize } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
-import { runPrimorisAction, primorisStats, recentProactiveNotifications } from "./primoris-capabilities.js";
+import { runPrimorisAction, primorisStats, recentProactiveNotifications, getUserDb, persistUserDb, checkUpcomingEvents, markEventProactive, saveProactiveNotification, hasNotification } from "./primoris-capabilities.js";
+import { authInfo, userFromRequest } from "./auth.js";
 import { loadMemory, saveMemory } from "./memory.js";
 import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer, extractCorrection, extractFact, applyFeedback } from "./brain.js";
 import { addMessage, searchConversation, recentConversation, conversationStats, trimHistoryToTokenLimit } from "./conversation.js";
@@ -1549,12 +1550,17 @@ async function handleChat(b, progress=()=>{}){
  // Correção direta do usuário ("não, está errado, é X"): guarda e usa nas próximas respostas.
  {
   const sessionId=String(b.sessionId||"default");
+  const owner=b._userId||null;
+  const userDb=owner?await getUserDb(owner):null;
+  const needLogin=()=>finishAssistantTool({sessionId,rawQuestion,answer:"Para eu guardar o que você me ensina, entre na sua conta (botão “Entrar” no menu). Assim as correções ficam só suas.",kind:"correcao",intent:"CORRECAO_LOGIN"});
   if(/^\s*(?:esquece|esque[cç]a|apaga|apague|limpa|limpe)\s+(?:todas?\s+)?(?:as\s+)?(?:minhas\s+)?corre[cç][oõ]es\b/i.test(rawQuestion)){
-   const n=Array.isArray(memory.taught)?memory.taught.length:0;
-   memory.taught=[];saveMemory(memory);
+   if(!userDb)return needLogin();
+   const n=userDb.taught.length;
+   userDb.taught=[];persistUserDb(userDb);
    return finishAssistantTool({sessionId,rawQuestion,answer:n?(n===1?"Pronto, esqueci a correção que você me ensinou.":"Pronto, esqueci as "+n+" correções que você me ensinou."):"Você ainda não me ensinou nenhuma correção.",kind:"correcao",intent:"CORRECAO"});
   }
   const uc=parseUserCorrection(rawQuestion);
+  if(uc&&!userDb)return needLogin();
   if(uc){
    const prior=await recentConversation(sessionId,8);
    const idxA=[...prior].map(m=>m.role).lastIndexOf("assistant");
@@ -1568,16 +1574,16 @@ async function handleChat(b, progress=()=>{}){
      const subject=earlier?previousSubject(earlier):"";
      if(subject)qText=subject+" "+qText;
     }
-    const entry=saveTaught(memory,makeTaughtEntry(qText,lastAssistant.content,uc.right));
-    saveMemory(memory);
+    const entry=saveTaught(userDb,makeTaughtEntry(qText,lastAssistant.content,uc.right));
+    persistUserDb(userDb);
     try{await persistLearning({sessionId,type:"correction",content:("Pergunta: "+qText+" | Resposta correta, ensinada pelo usuário: "+uc.right).slice(0,1500),source:"user",confidence:1,metadata:{kind:"user-correction"}});}catch(e){logError(e,{route:"user-correction-persist",sessionId});}
     log("LEARNING","Correção do usuário aprendida",{question:qText.slice(0,200),right:uc.right.slice(0,200)});
     return finishAssistantTool({sessionId,rawQuestion,answer:"Anotado, obrigado por me corrigir. Da próxima vez que me perguntarem “"+qText.replace(/\s+/g," ").trim().slice(0,120)+"”, vou responder: "+uc.right+"\n\nSe quiser que eu esqueça o que você me ensinou, diga “esquece as correções”.",kind:"correcao",intent:"CORRECAO"});
    }
   }
-  const taught=findTaught(memory,rawQuestion);
+  const taught=userDb?findTaught(userDb,rawQuestion):null;
   if(taught){
-   taught.uses=(taught.uses||0)+1;saveMemory(memory);
+   taught.uses=(taught.uses||0)+1;persistUserDb(userDb);
    return finishAssistantTool({sessionId,rawQuestion,answer:"Pelo que você me ensinou: "+taught.right+(/[.!?]$/.test(taught.right)?"":"."),kind:"correcao",intent:"CORRECAO_APLICADA"});
   }
  }
@@ -1621,7 +1627,7 @@ async function handleChat(b, progress=()=>{}){
   const canonical=llamaCanonicalCommand(parsedIntent,rawQuestion);
   if(canonical && canonical!==rawQuestion){
    try{
-    primorisAction=await runPrimorisAction(canonical);
+    primorisAction=await runPrimorisAction(canonical,b._userId,{requireLogin:authInfo().enabled&&!b._userId});
     if(primorisAction)interpretedBy="llama";
    }catch(e){logError(e,{route:"primoris-llama-command",sessionId,canonical});}
   }
@@ -1630,7 +1636,7 @@ async function handleChat(b, progress=()=>{}){
   const canonical=llamaCanonicalCommand(parsedIntent,rawQuestion);
   if(canonical && canonical!==rawQuestion){
    try{
-    primorisAction=await runPrimorisAction(canonical);
+    primorisAction=await runPrimorisAction(canonical,b._userId,{requireLogin:authInfo().enabled&&!b._userId});
     if(primorisAction)interpretedBy=localModelConfigured()?"qwen3-local":"llama";
    }catch(e){logError(e,{route:"primoris-model-command",sessionId,canonical});}
   }
@@ -1639,7 +1645,7 @@ async function handleChat(b, progress=()=>{}){
  // conseguiu identificar uma ação.
  if(!primorisAction){
   progress("primoris","Verificando capacidades PRIMORIS");
-  try{primorisAction=await runPrimorisAction(rawQuestion);}catch(e){logError(e,{route:"primoris-direct",sessionId});}
+  try{primorisAction=await runPrimorisAction(rawQuestion,b._userId,{requireLogin:authInfo().enabled&&!b._userId});}catch(e){logError(e,{route:"primoris-direct",sessionId});}
  }
  if(primorisAction){
   progress("executando","Executando ação PRIMORIS: "+primorisAction.type);
@@ -2573,7 +2579,24 @@ http.createServer(async(req,res)=>{
   }
   if(u.pathname==="/api/logs/clear"&&req.method==="POST"){clearLogs();log("SYSTEM","Logs limpos pelo monitor",{requestId:req.isaacRequestId});return json(res,200,{ok:true});}
   if(u.pathname==="/api/primoris/status"&&req.method==="GET")return json(res,200,{ok:true,layer:"PRIMORIS local",stats:await primorisStats()});
-  if(u.pathname==="/api/proactive"&&req.method==="GET"){const stats=await primorisStats();const items=await recentProactiveNotifications(10);return json(res,200,{ok:true,unread:stats.notifications,items,source:"PRIMORIS"});}
+  if(u.pathname==="/api/auth/config"&&req.method==="GET"){const a=authInfo();return json(res,200,{ok:true,enabled:a.enabled,url:a.url,anonKey:a.anonKey});}
+  if(u.pathname==="/api/auth/me"&&req.method==="GET"){const user=await userFromRequest(req);return json(res,200,{ok:true,user:user?{email:user.email,name:user.name}:null});}
+  if(u.pathname==="/api/proactive"&&req.method==="GET"){
+   const user=await userFromRequest(req);
+   if(authInfo().enabled&&!user)return json(res,200,{ok:true,unread:0,items:[],source:"PRIMORIS"});
+   const owner=user?.id;
+   if(owner){
+    try{
+     for(const it of await checkUpcomingEvents({owner})){
+      const stamp=it.start.toISOString().slice(0,16),id="event:"+it.event.id+":"+stamp;
+      if(await hasNotification(id,owner))continue;
+      await saveProactiveNotification({id,title:it.event.title,message:"Daqui a "+(it.minutes<=1?"instantes":it.minutes+" min")+": "+it.event.title,eventId:it.event.id},owner);
+      await markEventProactive(it.event.id,stamp,owner);
+     }
+    }catch(e){logError(e,{route:"/api/proactive"});}
+   }
+   const stats=await primorisStats(owner);const items=await recentProactiveNotifications(10,owner);return json(res,200,{ok:true,unread:stats.notifications,items,source:"PRIMORIS"});
+  }
   if(u.pathname==="/api/search"&&req.method==="GET"){
    const q=u.searchParams.get("q")?.trim();
    if(!q)return json(res,400,{error:"Informe uma pesquisa."});
@@ -2636,6 +2659,7 @@ http.createServer(async(req,res)=>{
    try{
     body=await readBody(req);
     body._requestId=req.isaacRequestId;
+    body._userId=(await userFromRequest(req))?.id||null;
     recordInteraction({requestId:req.isaacRequestId,question:body.question||"",sessionId:body.sessionId||"default"});
     log("CHAT","Requisição recebida",{requestId:req.isaacRequestId,sessionId:body.sessionId||"default",question:String(body.question||"").slice(0,1000)});
     const result=await handleChat(body);
@@ -2680,6 +2704,7 @@ http.createServer(async(req,res)=>{
    const streamStarted=performance.now();
    const b=await readBody(req);
    b._requestId=req.isaacRequestId;
+   b._userId=(await userFromRequest(req))?.id||null;
    recordInteraction({requestId:req.isaacRequestId,question:b.question||"",sessionId:b.sessionId||"default"});
    log("CHAT","Requisição recebida (stream)",{requestId:req.isaacRequestId,sessionId:b.sessionId||"default",question:String(b.question||"").slice(0,1000)});
    res.writeHead(200,{

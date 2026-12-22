@@ -43,6 +43,13 @@
         </div>
 
         <div class="p-3 border-t border-[#333537]/50 flex flex-col gap-1" style="padding-bottom:max(0.75rem,env(safe-area-inset-bottom))">
+            <div id="auth-box" hidden>
+                <button type="button" id="auth-btn" class="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors">
+                    <i data-lucide="user" class="w-4 h-4 text-[#c4c7c5]"></i>
+                    <span id="auth-label" class="sidebar-label truncate flex-1 text-left">Entrar</span>
+                    <span id="auth-sub" class="sidebar-label text-xs text-[#c4c7c5]"></span>
+                </button>
+            </div>
             <button type="button" data-action="open-settings" class="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors">
                 <i data-lucide="settings" class="w-4 h-4 text-[#c4c7c5]"></i>
                 <span class="sidebar-label">Configurações</span>
@@ -201,6 +208,26 @@
     </main>
 
     <!-- Configurações -->
+    <div id="auth-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Entrar">
+        <div class="w-full max-w-sm bg-[#1e1f20] border border-[#333537] rounded-3xl p-6 shadow-2xl max-h-[92dvh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h2 id="auth-title" class="text-lg font-semibold text-white">Entrar no Isaac</h2>
+                <button type="button" id="auth-close" class="p-1.5 rounded-full hover:bg-[#282a2c] text-[#c4c7c5]" aria-label="Fechar"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <p class="text-xs text-[#c4c7c5] mb-4">Com a conta, suas anotações, lembretes, lista de compras e correções ficam só suas.</p>
+            <button type="button" id="auth-google" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#1f1f1f] text-sm font-medium hover:bg-gray-100 transition-colors">Continuar com Google</button>
+            <div class="flex items-center gap-3 my-4 text-[11px] text-[#c4c7c5]/60"><span class="flex-1 h-px bg-[#333537]"></span>ou<span class="flex-1 h-px bg-[#333537]"></span></div>
+            <form id="auth-form" class="flex flex-col gap-3" novalidate>
+                <input id="auth-email" type="email" autocomplete="email" inputmode="email" placeholder="Seu e-mail" class="w-full bg-[#131314] border border-[#333537] rounded-xl px-3.5 py-2.5 text-sm text-[#e3e3e3] outline-none focus:border-blue-500">
+                <input id="auth-pass" type="password" autocomplete="current-password" placeholder="Senha (mínimo 6 caracteres)" class="w-full bg-[#131314] border border-[#333537] rounded-xl px-3.5 py-2.5 text-sm text-[#e3e3e3] outline-none focus:border-blue-500">
+                <p id="auth-error" class="text-xs text-red-400 min-h-[1rem]" role="alert"></p>
+                <p id="auth-info" class="text-xs text-emerald-400" role="status"></p>
+                <button type="submit" id="auth-submit" class="px-5 py-2.5 rounded-full text-sm font-medium bg-blue-500 hover:bg-blue-400 text-white transition-colors disabled:opacity-50">Entrar</button>
+                <button type="button" id="auth-switch" class="text-xs text-blue-400 hover:underline">Não tem conta? Criar conta</button>
+            </form>
+        </div>
+    </div>
+
     <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Configurações">
         <div class="w-full max-w-md bg-[#1e1f20] border border-[#333537] rounded-3xl p-6 shadow-2xl max-h-[92dvh] overflow-y-auto">
             <div class="flex items-center justify-between mb-5">
@@ -306,6 +333,7 @@
 
     <script src="/assets/js/icons.js"></script>
     <script src="/assets/js/util.js"></script>
+    <script src="/assets/js/login.js"></script>
     <script src="/assets/js/esfera-voz.js"></script>
     <script src="/assets/js/monitor.js"></script>
     <script src="/assets/js/camera.js"></script>
