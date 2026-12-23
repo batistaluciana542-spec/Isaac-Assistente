@@ -23,7 +23,7 @@ export function parseReview(raw) {
   return null;
 }
 
-export async function reviewDraft({ question, draft, sources = [], ask, timeoutMs = 4000 }) {
+export async function reviewDraft({ question, draft, sources = [], ask, timeoutMs = 4000, onReject = null }) {
   const t0 = Date.now();
   const done = (answer, verdict) => ({ answer, verdict, ms: Date.now() - t0 });
   if (typeof ask !== "function" || !String(draft || "").trim()) return done(draft, "sem_revisao");
@@ -43,6 +43,14 @@ export async function reviewDraft({ question, draft, sources = [], ask, timeoutM
   const r = parseReview(out);
   if (!r) return done(draft, "indisponivel");
   if (r.verdict === "ok") return done(draft, "aprovado");
+  // O Groq só aponta o erro. Quem escreve a resposta nova é o Isaac (onReject, a partir das fontes dele).
+  // Sem onReject, mantém o comportamento antigo de usar o texto do revisor.
+  if (typeof onReject === "function") {
+    let alt = "";
+    try { alt = String(await onReject(r.answer) || "").trim(); } catch { alt = ""; }
+    if (alt.length >= 25 && !NON_ANSWER.test(alt) && alt !== String(draft).trim()) return done(alt, "corrigido_pelo_isaac");
+    return done(draft, "reprovado_sem_alternativa");
+  }
   if (r.answer.length >= 25 && !NON_ANSWER.test(r.answer)) return done(r.answer, "corrigido");
   return done(draft, "indisponivel");
 }

@@ -40,3 +40,14 @@ test("correção que é só um pedido de desculpas é ignorada", async () => {
   const r = await reviewDraft({ ...base, ask: async () => '{"veredito":"corrigir","resposta":"Não consegui confirmar essa informação nas fontes."}' });
   assert.equal(r.answer, base.draft);
 });
+
+test("com onReject, o texto do Groq nunca vira a resposta: o Isaac refaz", async () => {
+  const base2 = { question: "Quem foi X?", draft: "Rascunho do Isaac sobre X com bastante texto.", sources: [] };
+  const ask = async () => '{"veredito":"corrigir","resposta":"Texto do Groq que não deve ser usado nunca."}';
+  const a = await reviewDraft({ ...base2, ask, onReject: async () => "Resposta refeita pelo Isaac a partir de outra fonte." });
+  assert.equal(a.verdict, "corrigido_pelo_isaac");
+  assert.match(a.answer, /refeita pelo Isaac/);
+  const b = await reviewDraft({ ...base2, ask, onReject: async () => "" });
+  assert.equal(b.verdict, "reprovado_sem_alternativa");
+  assert.equal(b.answer, base2.draft);
+});

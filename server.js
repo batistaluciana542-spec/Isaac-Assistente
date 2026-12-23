@@ -1217,7 +1217,12 @@ async function synthesizeResearch(question,r,tool){
  const draft=localKnowledgeFallback(question)||researchDeterministicFallback(question,usable)||(usable.length?extractiveAnswer(question,usable,{plain:true}):"")||"";
  if(draft){
   const rev=groqUsable()
-   ?await reviewDraft({question,draft,sources:usable,ask:askGroq,timeoutMs:Number(process.env.ISAAC_REVIEW_TIMEOUT_MS)||4000})
+   ?await reviewDraft({question,draft,sources:usable,ask:askGroq,timeoutMs:Number(process.env.ISAAC_REVIEW_TIMEOUT_MS)||4000,onReject:async()=>{
+     // Groq só avisou que está errado; o Isaac refaz a resposta com outra fonte dele.
+     const head=draft.slice(0,40);
+     const others=usable.filter(s=>!String(s.content||s.snippet||"").includes(head));
+     return others.length?extractiveAnswer(question,others,{plain:true}):"";
+    }})
    :{answer:draft,verdict:"sem_revisao",ms:0};
   if(r&&typeof r==="object")r.review={verdict:rev.verdict,ms:rev.ms};
   log("REVISAO","Isaac respondeu; revisão do Groq",{verdict:rev.verdict,ms:rev.ms,question:String(question||"").slice(0,200)});
