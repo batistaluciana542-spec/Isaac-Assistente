@@ -354,3 +354,79 @@ export function findTaught(memory, question) {
   }
   return best;
 }
+
+// ---------- Cotações (dólar, euro, libra, bitcoin) ----------
+const QUOTE_ASSETS = [
+  { re: /\b(dolar|dolares|usd)\b/, code: "USD", name: "dólar", unit: "R$" },
+  { re: /\b(euro|euros|eur)\b/, code: "EUR", name: "euro", unit: "R$" },
+  { re: /\b(libra|libras|gbp)\b/, code: "GBP", name: "libra", unit: "R$" },
+  { re: /\b(bitcoin|btc)\b/, code: "BTC", name: "bitcoin", unit: "R$" },
+];
+
+export function parseQuoteRequest(input) {
+  const n = norm(input).replace(/[?!.,;:]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!n || n.length > 120) return null;
+  if (/\b(o que (e|sao)|quem|historia|origem|moeda de|significa|por que|porque)\b/.test(n)) return null;
+  const asset = QUOTE_ASSETS.find(a => a.re.test(n));
+  if (!asset) return null;
+  // Quem pergunta "quanto vale 10 dólares em reais" é conversão, não cotação do dia: deixa para a conta.
+  if (/\b\d+(?:[.,]\d+)?\s*(dolar|dolares|euro|euros|libra|libras|usd|eur|gbp|btc|bitcoin)\b/.test(n)) return null;
+  const intent = /\b(cotacao|quanto (esta|ta|vale|custa|sai|estao|ta valendo|esta valendo)|a quanto (esta|ta)|valor d[oae]|preco d[oae]|como (esta|ta) (o|a)|quanto e (o|a))\b/.test(n)
+    || /\b(me ve|me diz|me diga|ve ai|vê)\b.*\b(dolar|euro|libra|bitcoin)\b/.test(n);
+  return intent ? asset : null;
+}
+
+function brl(v) { return "R$ " + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: v >= 1000 ? 0 : 2 }); }
+
+export async function fetchQuote(asset, { fetchFn = fetch } = {}) {
+  const getJson = async url => {
+    const r = await fetchFn(url, { signal: AbortSignal.timeout(6000), headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  };
+  const errors = [];
+  try {
+    const d = await getJson(`https://economia.awesomeapi.com.br/json/last/${asset.code}-BRL`);
+    const q = d[asset.code + "BRL"];
+    const bid = Number(q?.bid);
+    if (bid > 0) {
+      const when = String(q.create_date || "").match(/(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);
+      return { ok: true, value: bid, when: when ? `${when[3]}/${when[2]} às ${when[4]}:${when[5]}` : "", change: Number(q.pctChange),
+        source: { title: "AwesomeAPI – cotações", url: "https://docs.awesomeapi.com.br/api-de-moedas" } };
+    }
+  } catch (e) { errors.push(String(e?.message || e)); }
+  if (asset.code !== "BTC") {
+    try {
+      const d = await getJson(`https://api.frankfurter.dev/v1/latest?base=${asset.code}&symbols=BRL`);
+      const v = Number(d?.rates?.BRL);
+      if (v > 0) {
+        const m = String(d.date || "").match(/(\d{4})-(\d{2})-(\d{2})/);
+        return { ok: true, value: v, when: m ? `${m[3]}/${m[2]} (cotação diária do BCE)` : "", change: NaN,
+          source: { title: "Frankfurter – taxas do Banco Central Europeu", url: "https://frankfurter.dev" } };
+      }
+    } catch (e) { errors.push(String(e?.message || e)); }
+  }
+  return { ok: false, errors };
+}
+
+export async function answerQuote(asset, ctx = {}) {
+  const r = await fetchQuote(asset, ctx);
+  if (!r.ok) return { ok: false, answer: `Não consegui buscar a cotação do ${asset.name} agora. Tente de novo em instantes ou confira no Banco Central ou no Google Finanças.`, sources: [] };
+  const sign = Number.isFinite(r.change) && r.change !== 0 ? ` (${r.change > 0 ? "+" : ""}${r.change.toFixed(2).replace(".", ",")}% no dia)` : "";
+  const art = asset.code === "BTC" ? "O" : "O";
+  return { ok: true, answer: `${art} ${asset.name} está em **${brl(r.value)}**${sign}${r.when ? ` — atualizado em ${r.when}` : ""}.\nFonte: ${r.source.title}. Valores de câmbio variam ao longo do dia e podem diferir do que o seu banco cobra.`, sources: [r.source] };
+}
+
+// "Qual o valor dele?", "e o euro?" logo depois de uma cotação: reaproveita a moeda da última resposta.
+export function followUpQuote(input, lastAssistantText) {
+  const n = norm(input).replace(/[?!.,;:]+/g, " ").replace(/\s+/g, " ").trim();
+  const last = String(lastAssistantText || "");
+  if (!/^(O|A) (dólar|euro|libra|bitcoin) está em \*\*R\$/.test(last)) return null;
+  const named = QUOTE_ASSETS.find(a => a.re.test(n));
+  if (named && /^(e|e quanto|e como|e a|e o)\b/.test(n) && n.length < 40) return named;
+  if (/^(e )?(qual (e )?)?(o )?(valor|preco|cotacao)( dele| dela| disso| agora| hoje)?$|^(e )?quanto (esta|ta|vale)( agora| hoje)?$/.test(n)) {
+    const m = last.match(/^(?:O|A) (dólar|euro|libra|bitcoin)/);
+    return QUOTE_ASSETS.find(a => a.name === m[1]) || null;
+  }
+  return null;
+}

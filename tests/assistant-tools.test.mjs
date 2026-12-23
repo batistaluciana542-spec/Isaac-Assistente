@@ -133,3 +133,37 @@ test("correção ensinada é guardada e reaplicada só à mesma pergunta", () =>
   assert.equal(mem.taught.length, 1);
   assert.equal(findTaught(mem, "capital Austrália").right, "Canberra, desde 1913");
 });
+
+import { parseQuoteRequest, answerQuote } from "../assistant-tools.js";
+import { smallTalk } from "../local-skills.js";
+
+test("cotação: reconhece pedidos de dólar/euro/bitcoin e ignora definições e conversões", () => {
+  assert.equal(parseQuoteRequest("Me vê quanto tá o dólar hj")?.code, "USD");
+  assert.equal(parseQuoteRequest("cotação do euro")?.code, "EUR");
+  assert.equal(parseQuoteRequest("O que é o dólar?"), null);
+  assert.equal(parseQuoteRequest("Quanto é 10 dólares em reais"), null);
+});
+
+test("cotação: usa a API, cai para a segunda fonte e avisa quando tudo falha", async () => {
+  const usd = { code: "USD", name: "dólar" };
+  const ok = async () => ({ ok: true, json: async () => ({ USDBRL: { bid: "5.4321", create_date: "2026-12-22 14:20:11", pctChange: "-0.35" } }) });
+  const a = await answerQuote(usd, { fetchFn: ok });
+  assert.match(a.answer, /R\$ 5,43/); assert.equal(a.sources.length, 1);
+  const fr = async u => u.includes("awesome") ? { ok: false, status: 429 } : { ok: true, json: async () => ({ date: "2026-12-22", rates: { BRL: 5.5 } }) };
+  assert.match((await answerQuote(usd, { fetchFn: fr })).answer, /R\$ 5,50/);
+  const bad = async () => { throw new Error("net"); };
+  assert.match((await answerQuote(usd, { fetchFn: bad })).answer, /Não consegui buscar/);
+});
+
+test("saudação informal: 'Opa Isaac bão?' responde sem pesquisar", () => {
+  assert.match(smallTalk("Opa Isaac bão?").answer, /Tudo bão/);
+  assert.equal(smallTalk("Opa Isaac bão?").kind, "conversa");
+});
+
+import { followUpQuote } from "../assistant-tools.js";
+test("cotação: 'qual o valor dele' e 'e o euro?' seguem a última cotação", () => {
+  const last = "O dólar está em **R$ 5,43** (-0,35% no dia) — atualizado em 22/12 às 14:20.";
+  assert.equal(followUpQuote("Qual o valor dele", last)?.code, "USD");
+  assert.equal(followUpQuote("e o euro?", last)?.code, "EUR");
+  assert.equal(followUpQuote("Qual o valor dele", "Olá!"), null);
+});

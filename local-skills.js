@@ -199,6 +199,9 @@ export function smallTalk(text, opts = {}) {
     const i = Number.isInteger(opts.seed) ? opts.seed : Math.floor(Date.now() / 1000);
     return { answer: JOKES[i % JOKES.length], kind: "piada" };
   }
+  // Saudações informais ("opa isaac bão?", "e aí", "salve", "fala"): resposta curta e simpática.
+  if (!opts.llm && /^(opa|oi|oie|ola|eai|e ai|iae|salve|fala|fala ai|fala ae|hey|hello|eae|oxe)( tudo (bem|bom|certo|joia|beleza|tranquilo|bao))?( bao| bom| beleza| blz| firmeza| suave| de boa| tranquilo| joia| tudo| tudo bem)?( ai| ae)?$/.test(n))
+    return { answer: "Opa! Tudo bão por aqui. E você, como está? Em que posso ajudar?", kind: "conversa" };
   { const g = n.match(/^(bom dia|boa tarde|boa noite)(?: pra voce| para voce| a todos)?$/);
     if (g && !opts.llm) { const w = g[1].charAt(0).toUpperCase() + g[1].slice(1); return { answer: `${w}! Como posso ajudar?`, kind: "conversa" }; } }
   // Conversa simples: só quando não há modelo de linguagem (ele responde melhor, com o histórico).

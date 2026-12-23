@@ -26,7 +26,7 @@ import { persistConversation, persistLearning, persistenceInfo, exportPersistenc
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
 import { localSkill } from "./local-skills.js";
-import { parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
+import { followUpQuote, parseQuoteRequest, answerQuote, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -297,7 +297,7 @@ function looksLikeNoise(text){
 }
 function needsLiveData(text){
  const n=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
- return /\b(cotacao|preco|quanto (esta|ta|vale|custa|sai)|valor)\b[^?.!]{0,60}\b(hoje|agora|atual|atualmente|neste momento)\b|\b(hoje|agora)\b[^?.!]{0,40}\b(cotacao|preco|dolar|euro|bitcoin|clima|temperatura|placar|resultado)\b|\b(previsao do tempo|clima (hoje|agora)|temperatura (hoje|agora)|placar d[eo]|resultado d[eo] jogo)\b|\b(qual|quanto) (e|esta|ta) (a |o )?(cotacao|preco)\b[^?.!]{0,30}\b(dolar|euro|bitcoin|ouro)\b/.test(n);
+ return /\b(cotacao|preco|quanto (esta|ta|vale|custa|sai)|valor)\b[^?.!]{0,60}\b(hoje|agora|atual|atualmente|neste momento)\b|\b(hoje|hj|agora)\b[^?.!]{0,40}\b(cotacao|preco|dolar|euro|bitcoin|clima|temperatura|placar|resultado)\b|\b(previsao do tempo|clima (hoje|agora)|temperatura (hoje|agora)|placar d[eo]|resultado d[eo] jogo)\b|\b(qual|quanto) (e|esta|ta) (a |o )?(cotacao|preco)\b[^?.!]{0,30}\b(dolar|euro|bitcoin|ouro)\b/.test(n);
 }
 function isInsufficientKnowledgeAnswer(text){
  const s=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
@@ -1481,6 +1481,13 @@ async function handleChat(b, progress=()=>{}){
  {
   const sessionId=String(b.sessionId||"default");
   const llmCtx={ask:askLanguageModel,llmAvailable:languageModelAvailable(),extractText:html=>extractMainText(html)||clean(html)};
+  let quote=parseQuoteRequest(rawQuestion);
+  if(!quote){const hist=await recentConversation(sessionId,4);const lastA=[...hist].reverse().find(m=>m.role==="assistant");quote=followUpQuote(rawQuestion,lastA?.content);}
+  if(quote){
+   progress("pesquisando","Buscando a cotação do "+quote.name);
+   const r=await answerQuote(quote);
+   return finishAssistantTool({sessionId,rawQuestion,answer:r.answer,kind:"cotacao",intent:"COTACAO",sources:r.sources,searched:r.ok});
+  }
   const tr=parseTranslateRequest(rawQuestion);
   if(tr){
    progress("traduzindo","Traduzindo para "+tr.target);
