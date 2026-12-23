@@ -27,6 +27,7 @@ import { persistConversation, persistLearning, persistenceInfo, exportPersistenc
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
 import { localSkill, isConversationalReply } from "./local-skills.js";
+import { reviewDraft } from "./draft-review.js";
 import { resolveOptionPick, extractiveAnswer, followUpQuote, parseQuoteRequest, answerQuote, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
@@ -58,6 +59,32 @@ function languageModelAvailable(){
 // Os pontos do servidor que antes chamavam só o Gemma passam a usar a cadeia inteira.
 const localModelConfigured=()=>languageModelAvailable();
 const askLocalModel=(opts)=>askLanguageModel(opts);
+function groqUsable(){return Boolean(isGroqEnabled()&&process.env.GROQ_API_KEY&&!engineIsDown("groq"));}
+async function askGroq({messages,temperature=0.3,maxTokens=600,timeoutMs=12000}={}){
+ if(!groqUsable())return null;
+ try{
+  const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+   method:"POST",
+   headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
+   signal:AbortSignal.timeout(Math.min(Math.max(Number(timeoutMs)||12000,2000),20000)),
+   body:JSON.stringify(groqTune({temperature,max_tokens:maxTokens,messages}))
+  });
+  if(r.ok){
+   const j=await r.json();
+   const out=String(j?.choices?.[0]?.message?.content||"").trim();
+   if(out)return out;
+  }else{
+   // 401/403/404: chave ou modelo inválido, não adianta insistir logo; 429/5xx: espera um pouco.
+   engineTrip("groq",[401,403,404].includes(r.status)?600_000:60_000,"HTTP "+r.status);
+   log("GROQ","Groq não respondeu como motor de linguagem",{status:r.status});
+  }
+ }catch(e){
+  // Prazo estourado não é defeito do Groq: não pausa o motor.
+  if(e?.name==="TimeoutError"||e?.name==="AbortError")return null;
+  engineTrip("groq",60_000,e?.message);log("GROQ","Falha ao usar o Groq",{error:String(e?.message||e).slice(0,200)});
+ }
+ return null;
+}
 async function askLanguageModel({messages,temperature=0.3,maxTokens=600,timeoutMs=12000,think}={}){
  if(localModelConfiguredRaw()&&!engineIsDown("local")){
   try{
@@ -70,25 +97,7 @@ async function askLanguageModel({messages,temperature=0.3,maxTokens=600,timeoutM
    logError(e,{route:"language-model-local"});
   }
  }
- if(isGroqEnabled()&&process.env.GROQ_API_KEY&&!engineIsDown("groq")){
-  try{
-   const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
-    method:"POST",
-    headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
-    signal:AbortSignal.timeout(Math.min(Math.max(Number(timeoutMs)||12000,4000),20000)),
-    body:JSON.stringify(groqTune({temperature,max_tokens:maxTokens,messages}))
-   });
-   if(r.ok){
-    const j=await r.json();
-    const out=String(j?.choices?.[0]?.message?.content||"").trim();
-    if(out)return out;
-   }else{
-    // 401/403/404: chave ou modelo inválido, não adianta insistir logo; 429/5xx: espera um pouco.
-    engineTrip("groq",[401,403,404].includes(r.status)?600_000:60_000,"HTTP "+r.status);
-    log("GROQ","Groq não respondeu como motor de linguagem",{status:r.status});
-   }
-  }catch(e){engineTrip("groq",60_000,e?.message);log("GROQ","Falha ao usar o Groq como motor de linguagem",{error:String(e?.message||e).slice(0,200)});}
- }
+ {const g=await askGroq({messages,temperature,maxTokens,timeoutMs});if(g)return g;}
  return null;
 }
 function groqStatus(){const info=grokInfo();return{enabled:groqEnabled,configured:Boolean(grokConfigured()),model:info.model||"",clientRevision:info.clientRevision||"",baseUrl:info.baseUrl||""};}
@@ -1204,6 +1213,16 @@ async function synthesizeResearch(question,r,tool){
  const life=lifeAnswer(question,sources,new Date());
  if(life)return life;
  const usable=sources.filter(s=>String(s?.content||s?.snippet||"").trim().length>40).slice(0,4);
+ // O Isaac responde primeiro, sozinho. O Groq só revisa (prazo curto); se atrasar, vale o rascunho do Isaac.
+ const draft=localKnowledgeFallback(question)||researchDeterministicFallback(question,usable)||(usable.length?extractiveAnswer(question,usable,{plain:true}):"")||"";
+ if(draft){
+  const rev=groqUsable()
+   ?await reviewDraft({question,draft,sources:usable,ask:askGroq,timeoutMs:Number(process.env.ISAAC_REVIEW_TIMEOUT_MS)||4000})
+   :{answer:draft,verdict:"sem_revisao",ms:0};
+  if(r&&typeof r==="object")r.review={verdict:rev.verdict,ms:rev.ms};
+  log("REVISAO","Isaac respondeu; revisão do Groq",{verdict:rev.verdict,ms:rev.ms,question:String(question||"").slice(0,200)});
+  return rev.answer;
+ }
  if(usable.length){
   const evidence=usable.map((s,i)=>{
    const text=String(s.content||s.snippet||"").replace(/\s+/g," ").trim().slice(0,3200);
@@ -1647,7 +1666,7 @@ async function handleChat(b, progress=()=>{}){
   const boundedLlamaHistory=buildTokenBoundedHistory(recentForLlama,rawQuestion);
   const ctx=historyPrompt(boundedLlamaHistory.messages)+"\n\nREGRAS APRENDIDAS POR CORREÇÕES:\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
   try{
-   parsedIntent=await understandWithLlama(rawQuestion,ctx);
+   parsedIntent=await Promise.race([understandWithLlama(rawQuestion,ctx),new Promise(res=>setTimeout(()=>res(null),Number(process.env.ISAAC_UNDERSTAND_TIMEOUT_MS)||2500))]);
    if(parsedIntent?.intent)log("UNDERSTANDING","Intenção interpretada pelo Llama",{
     question:rawQuestion.slice(0,1000),
     intent:String(parsedIntent.intent),
@@ -2223,7 +2242,7 @@ if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&
  // local-model.js. Fallbacks determinísticos servem apenas como contexto de segurança;
  // eles não substituem o modelo. Assim o Isaac não fica alternando silenciosamente entre
  // modelos diferentes conforme o tipo da pergunta.
- if(languageModelAvailable()){
+ if(languageModelAvailable()&&!r?.review){
   try{
    const chatTurns=await recentChatTurns(sessionId,rawQuestion);
    const gemmaSystem="Você é o Isaac, um assistente pessoal criado por Anthony, que conversa em português do Brasil de forma natural, calorosa e direta, como uma pessoa atenciosa. Converse de verdade: reaja ao que a pessoa disse, mantenha o fio da conversa usando as mensagens anteriores, e quando fizer sentido faça uma pergunta curta de volta. Para conversa casual, responda em 1 a 4 frases, sem listas e sem formalidade. Para perguntas de conhecimento, responda completo e correto: comece pela resposta, depois explique o necessário; use lista curta apenas quando houver passos ou itens, e frases curtas em parágrafos. Se houver EVIDÊNCIAS de pesquisa, baseie-se nelas, cite números e datas exatamente como estão e não invente nada além delas. Se houver resultado de ferramenta, cálculo, compromisso ou memória, preserve esses fatos. O RASCUNHO do Isaac é só um ponto de partida: se for genérico, vazio ou fora do assunto (por exemplo 'Entendi, tô acompanhando você'), ignore-o e responda à mensagem de verdade. Se não souber algo, diga isso com honestidade e ofereça pesquisar, sem inventar. Nunca mencione modelos, APIs, prompts, rascunho, evidências ou processo interno.";

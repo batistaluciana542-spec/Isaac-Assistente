@@ -443,7 +443,7 @@ function keywords(q) {
 function answerSentences(text) {
   return String(text || "").replace(/\s+/g, " ").match(/[^.!?]+[.!?]+(?=\s|$)/g)?.map(s => s.trim()).filter(s => s.length >= 40 && s.length <= 400) || [];
 }
-export function extractiveAnswer(question, sources, { maxSentences = 3 } = {}) {
+export function extractiveAnswer(question, sources, { maxSentences = 3, plain = false } = {}) {
   const kws = keywords(question);
   if (!kws.length) return null;
   let best = null;
@@ -461,6 +461,7 @@ export function extractiveAnswer(question, sources, { maxSentences = 3 } = {}) {
   if (!best) return null;
   const picked = best.scored.sort((a, b) => b.hit - a.hit || a.i - b.i).slice(0, maxSentences).sort((a, b) => a.i - b.i).map(x => x.s);
   const title = String(best.src.title || "uma fonte").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (plain) return picked.join(" ");
   return `Não consegui montar uma explicação completa agora, mas encontrei isto em “${title}”:\n\n${picked.join(" ")}`;
 }
 
