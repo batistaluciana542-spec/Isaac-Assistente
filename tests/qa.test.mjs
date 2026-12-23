@@ -158,3 +158,11 @@ test("pergunta sobre atributo ausente avisa que não encontrou", () => {
   const src = [{ title: "Albert Einstein", url: "u", content: "Albert Einstein foi um físico teórico nascido em 1879. Ele é conhecido principalmente pela teoria da relatividade e pela contribuição à física moderna. Recebeu o Prêmio Nobel de Física de 1921." }];
   assert.match(composeAnswerDetailed("Albert Einstein era brasileiro?", src).text, /brasileiro/);
 });
+
+test("onde nasceu: responde o local de nascimento a partir da fonte", async () => {
+  const { lifeAnswer, lifeKind } = await import("../qa.js");
+  assert.equal(lifeKind("Ele nasceu onde?"), "local");
+  assert.equal(lifeKind("Onde Santos Dumont nasceu?"), "local");
+  const src = [{ title: "Alberto Santos-Dumont – Wikipédia", content: "Alberto Santos-Dumont (Palmira, 20 de julho de 1873 — Guarujá, 23 de julho de 1932) foi um inventor." }];
+  assert.match(lifeAnswer("Onde Santos Dumont nasceu?", src), /nasceu em Palmira \(20 de julho de 1873\)/);
+});

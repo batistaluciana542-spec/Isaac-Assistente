@@ -258,7 +258,8 @@ export function lifeKind(question){
  const q=norm(question);
  return /\bquantos anos (tem|tinha|completa|completou|fez|faz)\b|\bqual (e )?a idade\b|\bque idade\b/.test(q)?"idade"
   :/\bquando\b.*\b(nasceu|nasceram|nascimento)\b|\bdata de nascimento\b|\bem que ano\b.*\bnasceu\b/.test(q)?"nascimento"
-  :/\bquando\b.*\b(morreu|faleceu|morte)\b|\bem que ano\b.*\b(morreu|faleceu)\b/.test(q)?"morte":"";
+  :/\bquando\b.*\b(morreu|faleceu|morte)\b|\bem que ano\b.*\b(morreu|faleceu)\b/.test(q)?"morte"
+  :/\bonde\b.*\b(nasceu|nasceram)\b|\b(nasceu|nasceram)\b.*\bonde\b|\bem que (cidade|lugar|pais|estado)\b.*\bnasceu\b|\bnaturalidade\b/.test(q)?"local":"";
 }
 export function lifeAnswer(question,sources,now=new Date()){
  const q=norm(question);
@@ -275,6 +276,7 @@ export function lifeAnswer(question,sources,now=new Date()){
   const bornTxt=fmtData(info.born)+(info.bornPlace?`, em ${info.bornPlace}`:"");
   const age=(a,b)=>{let n=b.y-a.y;if(b.m<a.m||(b.m===a.m&&b.d<a.d))n--;return n;};
   const hoje={y:now.getFullYear(),m:now.getMonth(),d:now.getDate()};
+  if(kind==="local"){if(info.bornPlace)return `${nome} nasceu em ${info.bornPlace} (${fmtData(info.born)}).`;continue;}
   if(kind==="morte"){if(info.died)return `${nome} morreu em ${fmtData(info.died)}, aos ${age(info.born,info.died)} anos.`;continue;}
   if(kind==="nascimento")return info.died?`${nome} nasceu em ${bornTxt} e morreu em ${fmtData(info.died)}.`:`${nome} nasceu em ${bornTxt}.`;
   if(info.died)return `${nome} nasceu em ${fmtData(info.born)} e morreu em ${fmtData(info.died)}, aos ${age(info.born,info.died)} anos.`;
