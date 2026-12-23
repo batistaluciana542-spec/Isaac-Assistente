@@ -167,3 +167,10 @@ test("cotação: 'qual o valor dele' e 'e o euro?' seguem a última cotação", 
   assert.equal(followUpQuote("e o euro?", last)?.code, "EUR");
   assert.equal(followUpQuote("Qual o valor dele", "Olá!"), null);
 });
+
+test("saudações respondem localmente mesmo com modelo de linguagem (Pro não pesquisa 'Oii')", () => {
+  for (const t of ["Oii", "oi", "Oiii!", "Olá", "Opaa", "bom dia", "Eai"]) {
+    const r = smallTalk(t, { llm: true });
+    assert.ok(r && r.kind === "conversa", t);
+  }
+});
