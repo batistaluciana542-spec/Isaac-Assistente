@@ -43,13 +43,6 @@
         </div>
 
         <div class="p-3 border-t border-[#333537]/50 flex flex-col gap-1" style="padding-bottom:max(0.75rem,env(safe-area-inset-bottom))">
-            <div id="auth-box" hidden>
-                <button type="button" id="auth-btn" class="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors">
-                    <i data-lucide="user" class="w-4 h-4 text-[#c4c7c5]"></i>
-                    <span id="auth-label" class="sidebar-label truncate flex-1 text-left">Entrar</span>
-                    <span id="auth-sub" class="sidebar-label text-xs text-[#c4c7c5]"></span>
-                </button>
-            </div>
             <button type="button" data-action="open-settings" class="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors">
                 <i data-lucide="settings" class="w-4 h-4 text-[#c4c7c5]"></i>
                 <span class="sidebar-label">Configurações</span>
@@ -110,9 +103,9 @@
                 <button type="button" data-action="new-chat" class="p-2 rounded-full hover:bg-[#282a2c] text-[#c4c7c5] transition-colors md:hidden" title="Nova conversa" aria-label="Nova conversa">
                     <i data-lucide="square-pen" class="w-5 h-5"></i>
                 </button>
-                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 via-purple-500 to-pink-500 flex items-center justify-center text-xs font-bold text-white shadow-md select-none" title="Perfil do usuário">
-                    U
-                </div>
+                <button type="button" id="avatar-btn" class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 via-purple-500 to-pink-500 flex items-center justify-center text-xs font-bold text-white shadow-md select-none" title="Conta" aria-label="Conta" aria-haspopup="true">
+                    <span id="avatar-letter">U</span>
+                </button>
             </div>
         </header>
 
@@ -208,6 +201,14 @@
     </main>
 
     <!-- Configurações -->
+    <div id="account-menu" class="fixed z-50 hidden right-3 top-16 w-64 bg-[#1e1f20] border border-[#333537] rounded-2xl p-2 shadow-2xl" role="menu">
+        <div class="px-3 py-2">
+            <div id="account-name" class="text-sm font-medium text-white truncate"></div>
+            <div id="account-email" class="text-xs text-[#c4c7c5] truncate"></div>
+        </div>
+        <button type="button" id="account-logout" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-[#282a2c] text-sm text-[#e3e3e3]" role="menuitem">Sair da conta</button>
+    </div>
+
     <div id="auth-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Entrar">
         <div class="w-full max-w-sm bg-[#1e1f20] border border-[#333537] rounded-3xl p-6 shadow-2xl max-h-[92dvh] overflow-y-auto">
             <div class="flex items-center justify-between mb-4">

@@ -73,12 +73,18 @@
  let mode='login';
 
  function render(){
-  const box=$('auth-box');if(!box)return;
-  box.hidden=!cfg.enabled;
-  if(!cfg.enabled)return;
-  const label=$('auth-label'),sub=$('auth-sub');
-  if(session){label.textContent=session.name||session.email||'Minha conta';sub.textContent='Sair';}
-  else{label.textContent='Entrar';sub.textContent='';}
+  const av=$('avatar-letter');if(!av)return;
+  const who=session&&(session.name||session.email)||'';
+  av.textContent=who?who.trim().charAt(0).toUpperCase():'U';
+  const btn=$('avatar-btn');
+  if(btn)btn.title=session?('Conta: '+(session.email||who)):(cfg.enabled?'Entrar':'Conta');
+  if($('account-name'))$('account-name').textContent=session&&session.name||'Minha conta';
+  if($('account-email'))$('account-email').textContent=session&&session.email||'';
+ }
+ function toggleMenu(force){
+  const m=$('account-menu');if(!m)return;
+  const open=force!==undefined?force:m.classList.contains('hidden');
+  m.classList.toggle('hidden',!open);
  }
  function openModal(){
   const m=$('auth-modal');if(!m)return;
@@ -162,7 +168,13 @@
  }
 
  document.addEventListener('DOMContentLoaded',()=>{
-  $('auth-btn')&&$('auth-btn').addEventListener('click',()=>{session?logout():openModal()});
+  $('avatar-btn')&&$('avatar-btn').addEventListener('click',e=>{
+   e.stopPropagation();
+   if(!cfg.enabled){toast('Login ainda não está ativado neste site.');return}
+   session?toggleMenu():openModal();
+  });
+  $('account-logout')&&$('account-logout').addEventListener('click',logout);
+  document.addEventListener('click',e=>{const m=$('account-menu');if(m&&!m.classList.contains('hidden')&&!m.contains(e.target))toggleMenu(false)});
   $('auth-form')&&$('auth-form').addEventListener('submit',submit);
   $('auth-switch')&&$('auth-switch').addEventListener('click',()=>setMode(mode==='login'?'signup':'login'));
   $('auth-google')&&$('auth-google').addEventListener('click',google);

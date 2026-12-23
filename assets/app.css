@@ -117,3 +117,5 @@ a.step-source:hover{border-color:#4a4d52}
 #auth-error{color:#f28b82}
 #auth-info{color:#81c995}
 #auth-info:empty{display:none}
+#account-menu{position:fixed;right:12px;top:64px;width:min(16rem,calc(100vw - 24px))}
+#account-menu.hidden{display:none}
