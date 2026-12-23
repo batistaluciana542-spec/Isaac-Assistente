@@ -1,3 +1,4 @@
+import { groqModel, groqTune } from "./groq-model.js";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -53,7 +54,7 @@ async function askLanguageModel({messages,temperature=0.3,maxTokens=600,timeoutM
     method:"POST",
     headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
     signal:AbortSignal.timeout(Math.min(Math.max(Number(timeoutMs)||12000,4000),20000)),
-    body:JSON.stringify({model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",temperature,max_tokens:maxTokens,messages})
+    body:JSON.stringify(groqTune({temperature,max_tokens:maxTokens,messages}))
    });
    if(r.ok){
     const j=await r.json();
@@ -186,15 +187,15 @@ async function forcePtBr(text){
     method:"POST",
     headers:{"Authorization":"Bearer "+process.env.GROQ_API_KEY,"Content-Type":"application/json"},
     signal:AbortSignal.timeout(8000),
-    body:JSON.stringify({
-     model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+    body:JSON.stringify(groqTune({
+     
      temperature:0,
      max_tokens:700,
      messages:[
       {role:"system",content:prompt},
       {role:"user",content:value}
      ]
-    })
+    }))
    });
    if(r.ok){
     const j=await r.json();
@@ -348,21 +349,21 @@ async function modelKnowledgeFallback(question){
      "Content-Type":"application/json"
     },
     signal:AbortSignal.timeout(10000),
-    body:JSON.stringify({
-     model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+    body:JSON.stringify(groqTune({
+     
      temperature:0.15,
      max_tokens:500,
      messages:[
       {role:"system",content:"Você é uma camada de conhecimento do Isaac. Responda diretamente em português do Brasil. Use conhecimento geral para perguntas comuns sobre ciência, tecnologia, história, pessoas e assuntos cotidianos. Não fale sobre modelos, APIs, configuração, pesquisa ou processo interno. Não diga que falta conhecimento local apenas porque a pergunta é geral. Não invente fontes. Se houver incerteza real, deixe-a clara de forma breve."},
       {role:"user",content:q}
      ]
-    })
+    }))
    });
    if(r.ok){
     const j=await r.json();
     const answer=String(j?.choices?.[0]?.message?.content||"").trim();
     if(answer&&!isInsufficientKnowledgeAnswer(answer)){
-     log("FALLBACK","Resposta recuperada pela camada Groq do Isaac",{question:q.slice(0,500),model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile"});
+     log("FALLBACK","Resposta recuperada pela camada Groq do Isaac",{question:q.slice(0,500),model:groqModel()});
      return answer;
     }
    }else{
@@ -933,15 +934,15 @@ async function generateHydeDocument(question){
     const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
      method:"POST",
      headers:{"Content-Type":"application/json","Authorization":"Bearer "+process.env.GROQ_API_KEY},
-     body:JSON.stringify({
-      model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+     body:JSON.stringify(groqTune({
+      
       temperature:0.2,
       max_tokens:220,
       messages:[
        {role:"system",content:"Gere um documento hipotético curto para expansão semântica de busca. Não invente fatos específicos como se fossem verdadeiros. Escreva uma resposta provável usando conceitos, entidades, sinônimos e termos que poderiam aparecer em fontes reais sobre a pergunta. Retorne somente o texto."},
        {role:"user",content:String(question||"")}
       ]
-     }),
+     })),
      signal:controller.signal
     });
     if(!r.ok){

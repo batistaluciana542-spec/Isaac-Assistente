@@ -1,3 +1,4 @@
+import { groqModel, groqTune } from "./groq-model.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { log, onError } from "./logger.js";
@@ -56,8 +57,8 @@ async function generateCandidate(item,error){
      "Content-Type":"application/json",
      "Authorization":"Bearer "+key
     },
-    body:JSON.stringify({
-     model:process.env.GROQ_MODEL||"llama-3.3-70b-versatile",
+    body:JSON.stringify(groqTune({
+     
      temperature:0.1,
      max_tokens:350,
      messages:[
@@ -70,7 +71,7 @@ async function generateCandidate(item,error){
        content:"Mensagem do usuário: "+item.question+"\nFalha registrada: "+cleanText(error?.message||"falha",1200)
       }
      ]
-    }),
+    })),
     signal:controller.signal
    });
    if(!r.ok)return buildFallbackExample(item,error);

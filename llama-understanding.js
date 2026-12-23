@@ -1,6 +1,7 @@
+import { groqModel, groqTune } from "./groq-model.js";
 import { withRetry, httpError } from "./resilience.js";
 
-const MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+const MODEL = groqModel();
 const QWEN_MODEL = process.env.QWEN_MODEL || "qwen/qwen3.8-27b:free";
 const QWEN_BASE_URL = process.env.QWEN_BASE_URL || "https://openrouter.ai/api/v1";
 
@@ -51,7 +52,12 @@ async function callOpenAICompatible({key,baseUrl,model,input,context}){
         "X-Title":"Isaac Core"
       },
       signal:controller.signal,
-      body:JSON.stringify({
+      body:JSON.stringify(/groq\.com/.test(baseUrl)?groqTune({
+        model,
+        temperature:0.1,
+        max_tokens:350,
+        messages:[{role:"system",content:SYSTEM},{role:"user",content:prompt}]
+      }):{
         model,
         temperature:0.1,
         max_tokens:350,
