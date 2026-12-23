@@ -117,3 +117,9 @@ test("saudações por horário e divisão com vírgula", () => {
   assert.equal(smallTalk("Boa noite", { llm: true }).answer, "Boa noite! Como posso ajudar?");
   assert.equal(localSkill("Quanto é 100 dividido por 8?").answer, "12,5");
 });
+
+import { isConversationalReply } from "../local-skills.js";
+test("respostas curtas ao Isaac são conversa, não pesquisa", () => {
+  for (const t of ["Sim tenho", "não", "Com certeza", "um pouco", "Sim, sinto muito", "Talvez", "pode ser"]) assert.ok(isConversationalReply(t), t);
+  for (const t of ["Sim tenho?", "quem foi Newton", "preço do dólar", "tenho um carro azul e quero vender", "pesquisa sobre sim"]) assert.ok(!isConversationalReply(t), t);
+});

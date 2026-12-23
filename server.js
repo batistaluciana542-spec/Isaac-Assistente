@@ -26,7 +26,7 @@ import { validateLearning as validateLearningCore, validateFact as validateFactC
 import { persistConversation, persistLearning, persistenceInfo, exportPersistenceData } from "./learning-store.js";
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
-import { localSkill } from "./local-skills.js";
+import { localSkill, isConversationalReply } from "./local-skills.js";
 import { extractiveAnswer, followUpQuote, parseQuoteRequest, answerQuote, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
@@ -1805,7 +1805,8 @@ async function handleChat(b, progress=()=>{}){
  const analysis=analyzeQuestion(contextualQuestion,conversationContext);
  const decision=decide(contextualQuestion,memory,conversationContext);
  // Modo "Pro" da interface (b.deep) força a pesquisa na web, como se a pessoa tivesse pedido "pesquise".
- const explicitResearch=b.deep===true||/pesquis|internet|fonte|fontes|not[ií]cia|atualiza[cç][aã]o|not[ií]cia|pre[cç]o|compare|comparar|clima|tempo|temperatura|previs[aã]o/i.test(contextualQuestion);
+ const conversationalReply=isConversationalReply(rawQuestion);
+ const explicitResearch=!conversationalReply&&(b.deep===true||/pesquis|internet|fonte|fontes|not[ií]cia|atualiza[cç][aã]o|not[ií]cia|pre[cç]o|compare|comparar|clima|tempo|temperatura|previs[aã]o/i.test(contextualQuestion));
  const memoryIntent=decision.kind==="memory"||asksHistory;
  const needsAnswer=analysis.isQuestion||decision.kind==="research";
  const initialLocalAnswer=memoryIntent?buildLocalAnswer(q,memory):buildLocalAnswer(q,memory);

@@ -265,3 +265,16 @@ export function localSkill(text, opts = {}) {
   if (!raw || raw.length > 400) return null;
   return smallTalk(raw, opts) || timeFacts(raw) || convertUnits(raw) || solveMath(raw);
 }
+
+// Resposta curta a uma pergunta que o próprio Isaac fez ("Sim tenho", "não", "com certeza", "um pouco").
+// Isso é conversa, não pedido de pesquisa: o modo Pro não deve sair buscando na web por causa dela.
+const REPLY_WORDS = new Set(("sim nao talvez claro certo ok okay entendi beleza legal massa show tenho tenha sinto senti sentindo uhum aham exato verdade concordo discordo " +
+  "pode ser acho que com certeza ja ainda muito muita bastante pouco pouca bem mal demais tambem nunca sempre as vezes quase so um uma isso " +
+  "obvio lógico logico realmente de fato bom otimo ruim pior melhor tipo mais ou menos eu").split(" "));
+export function isConversationalReply(text) {
+  const raw = String(text || "").trim();
+  if (!raw || raw.length > 60 || /\?/.test(raw)) return false;
+  const words = norm(raw).replace(/[!.,;:]+/g, " ").split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 6) return false;
+  return words.every(w => REPLY_WORDS.has(w)) && /^(sim|nao|talvez|claro|certo|ok|okay|entendi|beleza|legal|massa|show|tenho|sinto|senti|uhum|aham|exato|verdade|concordo|discordo|pode|acho|com|ja|ainda|muito|muita|bastante|pouco|pouca|bem|mal|nunca|sempre|as|quase|so|isso|obvio|logico|realmente|de|bom|otimo|ruim|pior|melhor|mais|eu|um|uma)\b/.test(words.join(" ")) && words.length <= 6;
+}
