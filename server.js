@@ -20,14 +20,14 @@ import { log, getLogs, clearLogs, attachRequestLogging, logError } from "./logge
 import { runAutonomousAgent, getAgentTelemetry, clearAgentTelemetry } from "./agent-autonomy.js";
 import { startProactiveMonitor } from "./proactive-monitor.js";
 import { recordInteraction, listActiveLearning, approveActiveLearning } from "./active-learning.js";
-import { askLocalModel, localModelConfigured, localModelInfo, localModelStatus } from "./local-model.js";
+import { askLocalModel as askLocalModelRaw, localModelConfigured as localModelConfiguredRaw, localModelInfo, localModelStatus } from "./local-model.js";
 import { askGrokForIsaac, reviewGrokAnswer, reviewIsaacSecondAnswer, grokFinalCorrection, grokConfigured, grokInfo, testGrokConnection } from "./grok-client.js";
 import { validateLearning as validateLearningCore, validateFact as validateFactCore, scoreAnswer } from "./confidence.js";
 import { persistConversation, persistLearning, persistenceInfo, exportPersistenceData } from "./learning-store.js";
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
 import { localSkill } from "./local-skills.js";
-import { followUpQuote, parseQuoteRequest, answerQuote, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
+import { extractiveAnswer, followUpQuote, parseQuoteRequest, answerQuote, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -43,12 +43,34 @@ let groqEnabled=String(process.env.ISAAC_GROQ_ENABLED||"true").toLowerCase()!=="
 function isGroqEnabled(){return groqEnabled;}
 // Motor de linguagem do Isaac: usa o modelo local (Ollama/Gemma) quando existe e responde;
 // se não houver, usa o Groq (GROQ_API_KEY) como motor de conversa. Sem nenhum dos dois, devolve null.
-function languageModelAvailable(){return localModelConfigured()||Boolean(isGroqEnabled()&&process.env.GROQ_API_KEY);}
+// Cadeia de motores com disjuntor: modelo próprio (Gemma) -> Groq -> nada.
+// Se um motor falha (ngrok fora do ar, modelo desligado, limite), ele é pulado por um tempo em vez de
+// travar cada resposta, e o Isaac segue com o que sabe sozinho (habilidades locais e respostas das fontes).
+const engineDown=new Map();
+function engineIsDown(name){const t=engineDown.get(name);if(!t)return false;if(Date.now()>=t){engineDown.delete(name);return false;}return true;}
+function engineTrip(name,ms,why){
+ if(!engineIsDown(name))log("ENGINE","Motor de linguagem pausado",{engine:name,seconds:Math.round(ms/1000),why:String(why||"").slice(0,120)});
+ engineDown.set(name,Date.now()+ms);
+}
+function languageModelAvailable(){
+ return (localModelConfiguredRaw()&&!engineIsDown("local"))||Boolean(isGroqEnabled()&&process.env.GROQ_API_KEY&&!engineIsDown("groq"));
+}
+// Os pontos do servidor que antes chamavam só o Gemma passam a usar a cadeia inteira.
+const localModelConfigured=()=>languageModelAvailable();
+const askLocalModel=(opts)=>askLanguageModel(opts);
 async function askLanguageModel({messages,temperature=0.3,maxTokens=600,timeoutMs=12000,think}={}){
- if(localModelConfigured()){
-  try{const t=await askLocalModel({messages,temperature,maxTokens,timeoutMs,think});if(t&&String(t).trim())return t;}catch(e){logError(e,{route:"language-model-local"});}
+ if(localModelConfiguredRaw()&&!engineIsDown("local")){
+  try{
+   const t=await askLocalModelRaw({messages,temperature,maxTokens,timeoutMs,think});
+   if(t&&String(t).trim())return t;
+   // askLocalModelRaw devolve null (sem lançar) quando o Ollama/ngrok não responde.
+   engineTrip("local",60_000,"sem resposta do modelo próprio");
+  }catch(e){
+   engineTrip("local",90_000,e?.message);
+   logError(e,{route:"language-model-local"});
+  }
  }
- if(isGroqEnabled()&&process.env.GROQ_API_KEY){
+ if(isGroqEnabled()&&process.env.GROQ_API_KEY&&!engineIsDown("groq")){
   try{
    const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
     method:"POST",
@@ -61,9 +83,11 @@ async function askLanguageModel({messages,temperature=0.3,maxTokens=600,timeoutM
     const out=String(j?.choices?.[0]?.message?.content||"").trim();
     if(out)return out;
    }else{
+    // 401/403/404: chave ou modelo inválido, não adianta insistir logo; 429/5xx: espera um pouco.
+    engineTrip("groq",[401,403,404].includes(r.status)?600_000:60_000,"HTTP "+r.status);
     log("GROQ","Groq não respondeu como motor de linguagem",{status:r.status});
    }
-  }catch(e){log("GROQ","Falha ao usar o Groq como motor de linguagem",{error:String(e?.message||e).slice(0,200)});}
+  }catch(e){engineTrip("groq",60_000,e?.message);log("GROQ","Falha ao usar o Groq como motor de linguagem",{error:String(e?.message||e).slice(0,200)});}
  }
  return null;
 }
@@ -1248,9 +1272,10 @@ async function synthesizeResearch(question,r,tool){
  if(deterministic)return deterministic;
  const researchedFallback=researchDeterministicFallback(question,usable);
  if(researchedFallback)return researchedFallback;
+ {const own=extractiveAnswer(question,usable);if(own)return own;}
  return usable.length
   ?"Consultei "+usable.slice(0,2).map(x=>"“"+String(x.title||"uma fonte").replace(/\s+/g," ").trim().slice(0,80)+"”").join(" e ")+", mas não achei "+(usable.length>1?"neles":"nele")+" uma resposta direta para a sua pergunta. Tente reformular ou me diga qual parte quer entender melhor."
-  :"Não consegui consultar fontes agora, mas também não vou deixar você sem resposta. Minha base local não conseguiu confirmar essa informação.";
+  :"Não consegui consultar fontes agora e meu modelo de linguagem não respondeu, então não posso explicar isso com segurança. Sozinho eu continuo fazendo contas, conversões, lembretes, anotações, lista de compras e cotações. Tente de novo em instantes.";
 }
 
 let memoryPromise=loadMemory();
@@ -1603,7 +1628,7 @@ async function handleChat(b, progress=()=>{}){
  const needsSemanticIntent=/\b(?:cria|crie|criar|adiciona|adicione|adicionar|marca|marque|marcar|cancela|cancele|cancelar|remove|remova|remover|exclui|exclua|excluir|conclui|conclua|concluir|anota|anote|anotar|salva|salve|salvar|registra|registre|registrar|lembra|lembre|lembrar|guarda|guarde|coloca|coloque|colocar|faz|faça|faca|gastei|gaste|recebi|devo)\b/.test(normalizedIntentQuestion)
   ||/\b(?:tem|tenho|quais|qual)\s+(?:eventos?|compromissos?|tarefas?|lembretes?|gastos?|entradas?|d[ií]vidas?|saldo)\b/.test(normalizedIntentQuestion);
  const isSimpleGreeting=/^(?:oi|ola|olá|bom dia|boa tarde|boa noite|hey|e ai|e aí|fala ai|fala aí)(?:\s+isaac)?[!?.,\s]*$/i.test(rawQuestion.trim());
- if(localModelConfigured()&&needsSemanticIntent&&!isSimpleGreeting){
+ if(localModelConfiguredRaw()&&needsSemanticIntent&&!isSimpleGreeting){
   const recent=await buildConversationHistory(sessionId);
   const bounded=buildTokenBoundedHistory(recent,rawQuestion);
   const ctx=historyPrompt(bounded.messages)+"\n\nREGRAS APRENDIDAS POR CORREÇÕES:\n"+(memory.corrections||[]).slice(-12).map(x=>"- "+String(x.text||x)).join("\n");
@@ -1645,7 +1670,7 @@ async function handleChat(b, progress=()=>{}){
   if(canonical && canonical!==rawQuestion){
    try{
     primorisAction=await runPrimorisAction(canonical,b._userId,{requireLogin:authInfo().enabled&&!b._userId});
-    if(primorisAction)interpretedBy=localModelConfigured()?"qwen3-local":"llama";
+    if(primorisAction)interpretedBy=localModelConfiguredRaw()?"qwen3-local":"llama";
    }catch(e){logError(e,{route:"primoris-model-command",sessionId,canonical});}
   }
  }

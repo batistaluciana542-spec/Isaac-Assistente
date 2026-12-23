@@ -165,11 +165,15 @@ export async function translateText({ text, target, source = null }, ctx = {}) {
     } catch { /* tenta o próximo */ }
   }
   if (book) return done(book, "frases");
-  try {
-    const out = await myMemory(body, src, target, ctx.fetchFn || fetch);
-    if (out) return done(out, "mymemory");
-  } catch { /* cai para a mensagem de erro */ }
-  return { ok: false, answer: "Não consegui traduzir agora: o serviço de tradução não respondeu. Tente de novo em instantes. Frases curtas e comuns (como “bom dia” ou “obrigado”) eu traduzo mesmo offline." };
+  // Serviço de terceiros (MyMemory) é só reserva quando o modelo não responde. ISAAC_EXTERNAL_TRANSLATE=false desliga.
+  const external = ctx.externalTranslate ?? (String(process.env.ISAAC_EXTERNAL_TRANSLATE || "true").toLowerCase() !== "false");
+  if (external) {
+    try {
+      const out = await myMemory(body, src, target, ctx.fetchFn || fetch);
+      if (out) return done(out, "mymemory");
+    } catch { /* cai para a mensagem de erro */ }
+  }
+  return { ok: false, answer: "Não consegui traduzir agora: " + (external ? "o serviço de tradução não respondeu." : "sem o modelo de linguagem próprio eu só traduzo frases curtas e comuns.") + " Frases curtas e comuns (como “bom dia” ou “obrigado”) eu traduzo mesmo offline." };
   function done(t, via) {
     return { ok: true, via, translation: t, answer: `Em ${targetName}:\n\n**${t}**` };
   }
@@ -429,4 +433,33 @@ export function followUpQuote(input, lastAssistantText) {
     return QUOTE_ASSETS.find(a => a.name === m[1]) || null;
   }
   return null;
+}
+
+// ---------- Resposta própria a partir das fontes (sem modelo de linguagem) ----------
+const STOP = new Set("para como qual quais quem onde quando porque porquê pois isso essa esse esta este tudo mais muito muita tão sobre entre ainda também fazer feito dele dela deles delas pelo pela você voce nossa nosso minha meu seus suas uma uns umas que the".split(" "));
+function keywords(q) {
+  return [...new Set(norm(q).replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(w => w.length > 3 && !STOP.has(w)))];
+}
+function answerSentences(text) {
+  return String(text || "").replace(/\s+/g, " ").match(/[^.!?]+[.!?]+(?=\s|$)/g)?.map(s => s.trim()).filter(s => s.length >= 40 && s.length <= 400) || [];
+}
+export function extractiveAnswer(question, sources, { maxSentences = 3 } = {}) {
+  const kws = keywords(question);
+  if (!kws.length) return null;
+  let best = null;
+  for (const src of (sources || []).slice(0, 6)) {
+    const sents = answerSentences(src.content || src.snippet || "");
+    const scored = sents.map((s, i) => {
+      const n = norm(s);
+      const hit = kws.filter(k => n.includes(k.slice(0, Math.max(4, k.length - 2)))).length;
+      return { s, i, hit };
+    }).filter(x => x.hit >= Math.min(2, kws.length));
+    if (!scored.length) continue;
+    const total = scored.reduce((a, x) => a + x.hit, 0);
+    if (!best || total > best.total) best = { src, scored, total };
+  }
+  if (!best) return null;
+  const picked = best.scored.sort((a, b) => b.hit - a.hit || a.i - b.i).slice(0, maxSentences).sort((a, b) => a.i - b.i).map(x => x.s);
+  const title = String(best.src.title || "uma fonte").replace(/\s+/g, " ").trim().slice(0, 80);
+  return `Não consegui montar uma explicação completa agora, mas encontrei isto em “${title}”:\n\n${picked.join(" ")}`;
 }

@@ -174,3 +174,14 @@ test("saudações respondem localmente mesmo com modelo de linguagem (Pro não p
     assert.ok(r && r.kind === "conversa", t);
   }
 });
+
+import { extractiveAnswer } from "../assistant-tools.js";
+test("sem modelo, o Isaac monta resposta própria com frases das fontes", () => {
+  const src = [
+    { title: "Dólar", content: "O dólar americano é a moeda oficial dos Estados Unidos. O preço do dólar sobe quando investidores buscam segurança em momentos de crise internacional. Outra frase qualquer sobre um assunto diferente e longa o bastante para passar." },
+    { title: "Outro", content: "Texto sem relação nenhuma com a pergunta feita pelo usuário neste teste automatizado do Isaac." }
+  ];
+  const r = extractiveAnswer("por que o dólar sobe tanto?", src);
+  assert.match(r, /“Dólar”/); assert.match(r, /investidores/);
+  assert.equal(extractiveAnswer("receita de bolo de cenoura", src), null);
+});
