@@ -27,7 +27,7 @@ import { persistConversation, persistLearning, persistenceInfo, exportPersistenc
 import { searchPersistentLearning, formatLearningContext } from "./learning-search.js";
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
 import { localSkill, isConversationalReply } from "./local-skills.js";
-import { extractiveAnswer, followUpQuote, parseQuoteRequest, answerQuote, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
+import { resolveOptionPick, extractiveAnswer, followUpQuote, parseQuoteRequest, answerQuote, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -687,6 +687,7 @@ function resolveContextualQuestion(question,messages){
    return {question:original,used:true,source:original};
   }
  }
+ {const pick=resolveOptionPick(current,messages,previousSubject,isConversationalReply);if(pick){log("CONTEXT","Resposta escolhe uma opção oferecida pelo Isaac",{original:current,resolved:pick.question});return pick;}}
  const vague=/^(?:e|entao|então|mas|ai|aí|isso|aquilo|qual|quais|quando|onde|como|por que|porque|o que|oque|qual e|qual é|quando foi|onde fica|em qual|em que|qual capítulo|qual capitulo|em qual capítulo|em qual capitulo|qual versículo|qual versiculo|em qual versículo|em qual versiculo|o que se usa|o que usa|o que precisa|quais coisas|quais materiais|qual material|quanto custa|quanto sai|como faz|como fazer|como funciona|serve para que|serve pra que|pra que serve|e depois|e agora|e esse|e essa|e aquele|e aquela|isso usa|isso precisa|isso custa|tem como)\s*[?!.]*$/i.test(n);
  // "E quando ele nasceu?", "Onde ela mora?": pergunta curta que depende de quem foi citado antes.
  const pronounFollow=n.split(/\s+/).length<=9&&/^(?:(?:e|mas|entao)\s+)?(?:quando|onde|como|quanto|quantos|quantas|qual|quem|por\s*que|porque)\b.*\b(?:ele|ela|dele|dela|nele|nela)\b/.test(n)

@@ -185,3 +185,17 @@ test("sem modelo, o Isaac monta resposta própria com frases das fontes", () => 
   assert.match(r, /“Dólar”/); assert.match(r, /investidores/);
   assert.equal(extractiveAnswer("receita de bolo de cenoura", src), null);
 });
+
+import { resolveOptionPick } from "../assistant-tools.js";
+test("responder só 'Economia' a uma oferta do Isaac pesquisa a economia do assunto anterior", () => {
+  const msgs = [
+    { role: "user", content: "Me fala sobre minas gerais" },
+    { role: "assistant", content: "Minas Gerais é um estado.\n\nQuer saber algo mais específico, como turismo, economia ou cultura?" },
+  ];
+  const subj = () => "minas gerais";
+  assert.equal(resolveOptionPick("Economia", msgs, subj).question, "Economia de minas gerais");
+  assert.equal(resolveOptionPick("Cultura!", msgs, subj).question, "Cultura de minas gerais");
+  assert.equal(resolveOptionPick("Futebol", msgs, subj), null);
+  assert.equal(resolveOptionPick("economia do Brasil hoje", msgs, subj), null);
+  assert.equal(resolveOptionPick("Economia?", msgs, subj), null);
+});

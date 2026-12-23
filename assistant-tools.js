@@ -463,3 +463,23 @@ export function extractiveAnswer(question, sources, { maxSentences = 3 } = {}) {
   const title = String(best.src.title || "uma fonte").replace(/\s+/g, " ").trim().slice(0, 80);
   return `Não consegui montar uma explicação completa agora, mas encontrei isto em “${title}”:\n\n${picked.join(" ")}`;
 }
+
+// O Isaac termina respostas com "Quer saber mais sobre turismo, economia ou cultura?". Se a pessoa responde só
+// "Economia", ela quer a economia DAQUELE assunto, não uma pesquisa genérica sobre economia.
+export function resolveOptionPick(current, messages, subjectFn, isReply = () => false) {
+  const words = norm(current).replace(/[!.?,;:]+/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 3 || /\?/.test(current) || isReply(current)) return null;
+  const list = Array.isArray(messages) ? messages : [];
+  const lastA = [...list].reverse().find(m => m?.role === "assistant" && String(m.content || "").trim());
+  if (!lastA) return null;
+  const tail = String(lastA.content).trim().split(/\n+/).filter(Boolean).pop() || "";
+  if (!/\?\s*$/.test(tail)) return null;
+  const tailN = " " + norm(tail).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ") + " ";
+  if (!tailN.includes(" " + words.join(" ") + " ")) return null;
+  const cur = String(current).trim();
+  const prevUser = [...list].reverse().find(m => m?.role === "user" && String(m.content || "").trim() && String(m.content).trim() !== cur);
+  const subj = prevUser ? subjectFn(String(prevUser.content)) : "";
+  if (!subj) return null;
+  const resolved = cur.replace(/[!.]+$/, "") + " de " + subj;
+  return { question: resolved.charAt(0).toUpperCase() + resolved.slice(1), used: true, source: String(prevUser.content) };
+}
