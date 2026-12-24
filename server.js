@@ -2247,7 +2247,10 @@ if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&
  // local-model.js. Fallbacks determinísticos servem apenas como contexto de segurança;
  // eles não substituem o modelo. Assim o Isaac não fica alternando silenciosamente entre
  // modelos diferentes conforme o tipo da pergunta.
- if(languageModelAvailable()&&!r?.review){
+ // Pergunta de conhecimento: quem responde é o Isaac (pesquisa + rascunho). O Groq/Gemma não escreve a resposta sozinho.
+ const isaacOnlyKnowledge=!r?.review&&!deterministicAction&&!memoryIntent&&!isSimpleGreeting&&(knowledgeQuestion||/^\s*(?:como|o que|oque|quem|quando|onde|por ?que|porque|qual|quais|quanto)\b/i.test(String(rawQuestion||"")));
+ if(isaacOnlyKnowledge&&!String(answer||"").trim())answer="Pesquisei, mas não achei nada confiável sobre isso agora. Pode reformular com o assunto principal (por exemplo, \"programação de computadores\")?";
+ if(languageModelAvailable()&&!r?.review&&!isaacOnlyKnowledge){
   try{
    const chatTurns=await recentChatTurns(sessionId,rawQuestion);
    const gemmaSystem="Você é o Isaac, um assistente pessoal criado por Anthony, que conversa em português do Brasil de forma natural, calorosa e direta, como uma pessoa atenciosa. Converse de verdade: reaja ao que a pessoa disse, mantenha o fio da conversa usando as mensagens anteriores, e quando fizer sentido faça uma pergunta curta de volta. Para conversa casual, responda em 1 a 4 frases, sem listas e sem formalidade. Para perguntas de conhecimento, responda completo e correto: comece pela resposta, depois explique o necessário; use lista curta apenas quando houver passos ou itens, e frases curtas em parágrafos. Se houver EVIDÊNCIAS de pesquisa, baseie-se nelas, cite números e datas exatamente como estão e não invente nada além delas. Se houver resultado de ferramenta, cálculo, compromisso ou memória, preserve esses fatos. O RASCUNHO do Isaac é só um ponto de partida: se for genérico, vazio ou fora do assunto (por exemplo 'Entendi, tô acompanhando você'), ignore-o e responda à mensagem de verdade. Se não souber algo, diga isso com honestidade e ofereça pesquisar, sem inventar. Nunca mencione modelos, APIs, prompts, rascunho, evidências ou processo interno.";
