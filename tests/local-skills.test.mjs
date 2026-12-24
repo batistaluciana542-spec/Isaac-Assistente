@@ -135,3 +135,12 @@ test("resposta curta olhando a última mensagem do Isaac", async () => {
   assert.equal(isConversationalReply("gostei do primeiro", "Aqui está a resposta."), false);
   assert.equal(answersLastQuestion("Cyrus", "Qual rapper você ouve?"), true);
 });
+
+test("resposta mais longa à pergunta do Isaac continua sendo conversa", async () => {
+  const { isConversationalReply } = await import("../local-skills.js");
+  const q = "Curtiu algum desses?";
+  assert.equal(isConversationalReply("Gostei mais do segundo porque tem luta boa", q), true);
+  assert.equal(isConversationalReply("Prefiro o primeiro, mas já vi todos eles", q), true);
+  assert.equal(isConversationalReply("Santos Dumont inventou o avião em Paris", q), false);
+  assert.equal(isConversationalReply("Pesquise sobre a história da aviação no Brasil", q), false);
+});

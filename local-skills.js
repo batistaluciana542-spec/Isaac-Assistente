@@ -285,19 +285,23 @@ const NEW_REQUEST = /^(?:pesquis|procur|busc|quem|quando|onde|como|qual|quais|qu
 export function answersLastQuestion(text, lastAssistantText) {
   const raw = String(text || "").trim();
   const last = String(lastAssistantText || "").trim();
-  if (!raw || !last || raw.length > 50 || /\?/.test(raw)) return false;
+  if (!raw || !last || raw.length > 160 || /\?/.test(raw)) return false;
   const tail = last.split(/\n+/).filter(Boolean).pop() || "";
   if (!/\?\s*$/.test(tail)) return false;
   const n = norm(raw).replace(/[!.,;:]+/g, " ").replace(/\s+/g, " ").trim();
   const words = n.split(" ").filter(Boolean);
-  if (!words.length || words.length > 5) return false;
-  return !NEW_REQUEST.test(n);
+  if (!words.length || words.length > 25) return false;
+  if (NEW_REQUEST.test(n)) return false;
+  // Frase mais longa só conta como resposta se começa como uma (opinião, escolha, concordância), não como pedido ou assunto novo.
+  if (words.length > 5) return /^(?:sim|nao|talvez|claro|gostei|curti|adorei|amei|prefiro|achei|acho|eu |meu |minha |ja |nunca|as vezes|depende|pode ser|com certeza|na verdade|mais ou menos|o primeiro|o segundo|o terceiro|a primeira|a segunda|a terceira|tenho|tive|tem |foi |fui |estou|to |tô |vou |quero)/.test(n);
+  return true;
 }
 export function isConversationalReply(text, lastAssistantText = "") {
   const raw = String(text || "").trim();
-  if (!raw || raw.length > 60 || /\?/.test(raw)) return false;
+  if (!raw || /\?/.test(raw)) return false;
+  if (raw.length > 60) return answersLastQuestion(raw, lastAssistantText);
   const words = norm(raw).replace(/[!.,;:]+/g, " ").split(/\s+/).filter(Boolean).map(unstretch);
-  if (!words.length || words.length > 6) return false;
-  if (words.every(w => REPLY_WORDS.has(w)) && /^(sim|nao|talvez|claro|certo|ok|okay|entendi|beleza|legal|massa|show|tenho|sinto|senti|uhum|aham|exato|verdade|concordo|discordo|pode|acho|com|ja|ainda|muito|muita|bastante|pouco|pouca|bem|mal|nunca|sempre|as|quase|so|isso|obvio|logico|realmente|de|bom|otimo|ruim|pior|melhor|mais|eu|um|uma)\b/.test(words.join(" "))) return true;
+  if (!words.length) return false;
+  if (words.length <= 6 && words.every(w => REPLY_WORDS.has(w)) && /^(sim|nao|talvez|claro|certo|ok|okay|entendi|beleza|legal|massa|show|tenho|sinto|senti|uhum|aham|exato|verdade|concordo|discordo|pode|acho|com|ja|ainda|muito|muita|bastante|pouco|pouca|bem|mal|nunca|sempre|as|quase|so|isso|obvio|logico|realmente|de|bom|otimo|ruim|pior|melhor|mais|eu|um|uma)\b/.test(words.join(" "))) return true;
   return answersLastQuestion(raw, lastAssistantText);
 }
