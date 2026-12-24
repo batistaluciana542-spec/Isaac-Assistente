@@ -12,7 +12,7 @@
  let pendingChatId=null; // id já usado no servidor por uma conversa que ainda não tem mensagens salvas
  let isGenerating=false;
  let currentController=null;
- let settings={assistantName:'Isaac',apiKey:'',mode:'rapido'};
+ let settings={assistantName:'Isaac',apiKey:'',mode:'rapido',theme:'dark',fontSize:'m'};
 
  /* ---------- Utilidades ---------- */
  function newId(){return 'chat_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
@@ -45,7 +45,7 @@
  function load(){
   try{
    const s=JSON.parse(localStorage.getItem(KEYS.SETTINGS)||'{}')||{};
-   settings={assistantName:String(s.assistantName||'Isaac').slice(0,24),apiKey:String(s.apiKey||''),mode:s.mode==='pro'?'pro':'rapido'};
+   settings={assistantName:String(s.assistantName||'Isaac').slice(0,24),apiKey:String(s.apiKey||''),mode:s.mode==='pro'?'pro':'rapido',theme:['light','auto'].includes(s.theme)?s.theme:'dark',fontSize:['p','g','xg'].includes(s.fontSize)?s.fontSize:'m'};
   }catch(_){}
   try{chats=sanitizeChats(JSON.parse(localStorage.getItem(KEYS.CHATS)||'[]'))}catch(_){chats=[]}
  }
@@ -157,6 +157,12 @@
   const w=el('div','flex justify-end w-full');
   w.innerHTML='<div class="max-w-[78%] sm:max-w-[60%] flex flex-col items-end gap-0.5"><span class="text-[10px] text-[#9aa0a6] px-1.5">Você</span><div class="user-text bg-[#25272a] border border-[#4a4d52] text-[#f0f1f2] px-3 py-2 rounded-xl rounded-tr-sm text-[14px] leading-5 whitespace-pre-wrap break-words shadow-sm"></div></div>';
   w.querySelector('.user-text').textContent=text;
+  w.dataset.role='user';
+  const eb=el('button','js-edit p-1 rounded-full text-[#9aa0a6] hover:text-white hover:bg-[#282a2c] self-end');
+  eb.type='button';eb.title='Editar pergunta';eb.setAttribute('aria-label','Editar pergunta');
+  eb.innerHTML='<i data-lucide="pencil" class="w-3.5 h-3.5"></i>';
+  eb.addEventListener('click',()=>{if(isGenerating)return;const t=popLastExchange();if(t===null)return;const i=$('user-input');i.value=t;autoResize();updateSendButton();i.focus()});
+  w.firstChild.appendChild(eb);
   return w;
  }
  const SPARK='<svg class="w-7 h-7 shrink-0" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M14 2C14 8.627 19.373 14 26 14C19.373 14 14 19.373 14 26C14 19.373 8.627 14 2 14C8.627 14 14 8.627 14 2Z" fill="url(#isaac-spark-grad)"/></svg>';
@@ -164,6 +170,7 @@
   const wrap=el('div','flex items-start gap-2 sm:gap-3 w-full group');
   wrap.innerHTML='<div class="spark mt-0.5 shrink-0 scale-90">'+SPARK+'</div><div class="min-w-0 max-w-[92%] w-full"><div class="text-[10px] text-[#9aa0a6] mb-0.5 who"></div><div class="slot-steps"></div><div class="markdown-body"></div><div class="slot-sources"></div><div class="slot-actions"></div></div>';
   wrap.querySelector('.who').textContent=settings.assistantName;
+  wrap.dataset.role='model';
   return wrap;
  }
  function sourcesRow(sources){
@@ -186,6 +193,11 @@
   b.innerHTML='<i data-lucide="copy" class="w-4 h-4"></i>';
   b.addEventListener('click',()=>Isaac.copyText(text).then(ok=>toast(ok?'Resposta copiada!':'Não consegui copiar')));
   bar.appendChild(b);
+  const rg=el('button','js-regen p-1.5 rounded-full hover:bg-[#282a2c] text-[#c4c7c5] hover:text-white transition-colors');
+  rg.type='button';rg.title='Gerar de novo';rg.setAttribute('aria-label','Gerar a resposta de novo');
+  rg.innerHTML='<i data-lucide="refresh-cw" class="w-4 h-4"></i>';
+  rg.addEventListener('click',()=>{if(isGenerating)return;const t=popLastExchange();if(t!==null)send(t)});
+  bar.appendChild(rg);
   return bar;
  }
  function stepsSummaryText(steps){
@@ -203,6 +215,19 @@
   wrap.querySelector('.slot-actions').appendChild(actionsBar(msg.text));
   return wrap;
  }
+ function popLastExchange(){
+  const chat=activeChat();if(!chat)return null;
+  let idx=-1;for(let i=chat.messages.length-1;i>=0;i--)if(chat.messages[i].role==='user'){idx=i;break}
+  if(idx<0)return null;
+  const text=chat.messages[idx].text;
+  chat.messages.splice(idx);chat.updatedAt=Date.now();save();renderActiveChat();renderChatList();
+  return text;
+ }
+ function markLast(){
+  const list=$('messages-list');if(!list)return;
+  list.querySelectorAll('.is-last').forEach(n=>n.classList.remove('is-last'));
+  for(const role of ['user','model']){const all=list.querySelectorAll('[data-role="'+role+'"]');if(all.length)all[all.length-1].classList.add('is-last')}
+ }
  function renderActiveChat(){
   const list=$('messages-list');
   const chat=activeChat();
@@ -212,7 +237,7 @@
   const frag=document.createDocumentFragment();
   for(const m of chat.messages)frag.appendChild(m.role==='user'?userBubble(m.text):renderStoredModel(m));
   list.appendChild(frag);
-  icons(list);
+  icons(list);markLast();
   scrollToBottom(true);
  }
 
@@ -364,7 +389,7 @@
    clearTimeout(timeout);
    if(currentController===controller)currentController=null;
    isGenerating=false;
-   updateSendButton();scrollToBottom(false);
+   updateSendButton();markLast();scrollToBottom(false);
   }
   return spoken;
  }
@@ -417,7 +442,14 @@
   save();applyMode(true);
   $('model-dropdown').classList.add('hidden');
  }
+ function applyAppearance(){
+  const root=document.documentElement;
+  const light=settings.theme==='light'||(settings.theme==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches);
+  root.classList.toggle('theme-light',!!light);
+  root.style.fontSize={p:'90%',m:'100%',g:'115%',xg:'130%'}[settings.fontSize]||'100%';
+ }
  function applySettings(){
+  applyAppearance();
   $('assistant-name-header').textContent=settings.assistantName;
   $('user-input').placeholder='Pergunte ao '+settings.assistantName+'...';
   document.title=settings.assistantName;
@@ -425,12 +457,14 @@
  function openSettings(){
   $('setting-name').value=settings.assistantName;
   $('setting-apikey').value=settings.apiKey;
+  $('setting-theme').value=settings.theme;$('setting-font').value=settings.fontSize;
   const m=$('settings-modal');m.classList.remove('hidden');m.classList.add('flex');
  }
  function closeSettings(){const m=$('settings-modal');m.classList.add('hidden');m.classList.remove('flex')}
  function saveSettings(){
   settings.assistantName=$('setting-name').value.trim().slice(0,24)||'Isaac';
   settings.apiKey=$('setting-apikey').value.trim();
+  settings.theme=$('setting-theme').value;settings.fontSize=$('setting-font').value;
   save();applySettings();renderActiveChat();closeSettings();
   toast('Configurações salvas!');
  }

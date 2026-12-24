@@ -267,6 +267,26 @@
                     <input id="setting-name" type="text" maxlength="24" placeholder="Ex: Isaac" class="w-full bg-[#131314] border border-[#333537] rounded-xl px-3.5 py-2.5 text-sm text-[#e3e3e3] focus:outline-none focus:border-blue-500">
                 </div>
 
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="setting-theme" class="block text-xs font-medium text-[#c4c7c5] mb-1.5">Tema</label>
+                        <select id="setting-theme" class="w-full bg-[#131314] border border-[#333537] rounded-xl px-3 py-2.5 text-sm text-[#e3e3e3]">
+                            <option value="dark">Escuro</option>
+                            <option value="light">Claro</option>
+                            <option value="auto">Automático</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="setting-font" class="block text-xs font-medium text-[#c4c7c5] mb-1.5">Tamanho da letra</label>
+                        <select id="setting-font" class="w-full bg-[#131314] border border-[#333537] rounded-xl px-3 py-2.5 text-sm text-[#e3e3e3]">
+                            <option value="p">Pequena</option>
+                            <option value="m">Normal</option>
+                            <option value="g">Grande</option>
+                            <option value="xg">Muito grande</option>
+                        </select>
+                    </div>
+                </div>
+
                 <div>
                     <label for="setting-apikey" class="block text-xs font-medium text-[#c4c7c5] mb-1.5">Chave da API do Isaac (opcional)</label>
                     <input id="setting-apikey" type="password" autocomplete="off" placeholder="Deixe vazio se o servidor não pede chave" class="w-full bg-[#131314] border border-[#333537] rounded-xl px-3.5 py-2.5 text-sm text-[#e3e3e3] focus:outline-none focus:border-blue-500">
