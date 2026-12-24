@@ -120,8 +120,5 @@ a.step-source:hover{border-color:#4a4d52}
 #account-menu{position:fixed;right:12px;top:64px;width:min(16rem,calc(100vw - 24px))}
 #account-menu.hidden{display:none}
 
-.quick-chips{display:flex;flex-wrap:wrap;gap:.5rem}
-.quick-chip{padding:.5rem .85rem;border-radius:999px;font-size:.8rem;color:#e3e3e3;background:#1e1f20;border:1px solid #333537;transition:background .2s,transform .2s}
-.quick-chip:hover{background:#282a2c;transform:translateY(-1px)}
 .chat-search{width:calc(100% - .5rem);margin:0 .25rem .5rem;padding:.5rem .85rem;border-radius:999px;font-size:.8rem;background:#131314;border:1px solid #333537;color:#e3e3e3;outline:none}
 .chat-search:focus{border-color:#4c8df6}
