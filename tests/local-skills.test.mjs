@@ -123,3 +123,15 @@ test("respostas curtas ao Isaac são conversa, não pesquisa", () => {
   for (const t of ["Sim tenho", "não", "Com certeza", "um pouco", "Sim, sinto muito", "Talvez", "pode ser"]) assert.ok(isConversationalReply(t), t);
   for (const t of ["Sim tenho?", "quem foi Newton", "preço do dólar", "tenho um carro azul e quero vender", "pesquisa sobre sim"]) assert.ok(!isConversationalReply(t), t);
 });
+
+test("resposta curta olhando a última mensagem do Isaac", async () => {
+  const { isConversationalReply, answersLastQuestion } = await import("../local-skills.js");
+  const q = "1. Naruto\n2. One Punch Man\n\nCurtiu algum desses?";
+  assert.equal(isConversationalReply("Simm", q), true);
+  assert.equal(isConversationalReply("nãooo", ""), true);
+  assert.equal(isConversationalReply("gostei do primeiro", q), true);
+  assert.equal(isConversationalReply("Quem foi Santos Dumont", q), false);
+  assert.equal(isConversationalReply("Pesquise sobre dólar", q), false);
+  assert.equal(isConversationalReply("gostei do primeiro", "Aqui está a resposta."), false);
+  assert.equal(answersLastQuestion("Cyrus", "Qual rapper você ouve?"), true);
+});

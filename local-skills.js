@@ -271,10 +271,33 @@ export function localSkill(text, opts = {}) {
 const REPLY_WORDS = new Set(("sim nao talvez claro certo ok okay entendi beleza legal massa show tenho tenha sinto senti sentindo uhum aham exato verdade concordo discordo " +
   "pode ser acho que com certeza ja ainda muito muita bastante pouco pouca bem mal demais tambem nunca sempre as vezes quase so um uma isso " +
   "obvio lógico logico realmente de fato bom otimo ruim pior melhor tipo mais ou menos eu").split(" "));
-export function isConversationalReply(text) {
+// "Simm", "nãoo", "okk", "valeuu": letras esticadas valem como a palavra normal.
+function unstretch(w) {
+  if (REPLY_WORDS.has(w)) return w;
+  const single = w.replace(/(.)\1+/g, "$1");
+  if (REPLY_WORDS.has(single)) return single;
+  const dbl = w.replace(/(.)\1{2,}/g, "$1$1");
+  return REPLY_WORDS.has(dbl) ? dbl : w;
+}
+const NEW_REQUEST = /^(?:pesquis|procur|busc|quem|quando|onde|como|qual|quais|quanto|quantos|quantas|por ?que|porque|o que|oque|me |fal[ae] |explic|mostr|cri[ae]|lembr|traduz|resum|conta |diga|diz )/;
+// O Isaac olha a última mensagem DELE antes de decidir: se terminou com uma pergunta e a pessoa respondeu algo curto,
+// é resposta a essa pergunta (conversa). Se for outro assunto ou um pedido novo, segue para a pesquisa normal.
+export function answersLastQuestion(text, lastAssistantText) {
+  const raw = String(text || "").trim();
+  const last = String(lastAssistantText || "").trim();
+  if (!raw || !last || raw.length > 50 || /\?/.test(raw)) return false;
+  const tail = last.split(/\n+/).filter(Boolean).pop() || "";
+  if (!/\?\s*$/.test(tail)) return false;
+  const n = norm(raw).replace(/[!.,;:]+/g, " ").replace(/\s+/g, " ").trim();
+  const words = n.split(" ").filter(Boolean);
+  if (!words.length || words.length > 5) return false;
+  return !NEW_REQUEST.test(n);
+}
+export function isConversationalReply(text, lastAssistantText = "") {
   const raw = String(text || "").trim();
   if (!raw || raw.length > 60 || /\?/.test(raw)) return false;
-  const words = norm(raw).replace(/[!.,;:]+/g, " ").split(/\s+/).filter(Boolean);
+  const words = norm(raw).replace(/[!.,;:]+/g, " ").split(/\s+/).filter(Boolean).map(unstretch);
   if (!words.length || words.length > 6) return false;
-  return words.every(w => REPLY_WORDS.has(w)) && /^(sim|nao|talvez|claro|certo|ok|okay|entendi|beleza|legal|massa|show|tenho|sinto|senti|uhum|aham|exato|verdade|concordo|discordo|pode|acho|com|ja|ainda|muito|muita|bastante|pouco|pouca|bem|mal|nunca|sempre|as|quase|so|isso|obvio|logico|realmente|de|bom|otimo|ruim|pior|melhor|mais|eu|um|uma)\b/.test(words.join(" ")) && words.length <= 6;
+  if (words.every(w => REPLY_WORDS.has(w)) && /^(sim|nao|talvez|claro|certo|ok|okay|entendi|beleza|legal|massa|show|tenho|sinto|senti|uhum|aham|exato|verdade|concordo|discordo|pode|acho|com|ja|ainda|muito|muita|bastante|pouco|pouca|bem|mal|nunca|sempre|as|quase|so|isso|obvio|logico|realmente|de|bom|otimo|ruim|pior|melhor|mais|eu|um|uma)\b/.test(words.join(" "))) return true;
+  return answersLastQuestion(raw, lastAssistantText);
 }

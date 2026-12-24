@@ -1830,7 +1830,8 @@ async function handleChat(b, progress=()=>{}){
  const analysis=analyzeQuestion(contextualQuestion,conversationContext);
  const decision=decide(contextualQuestion,memory,conversationContext);
  // Modo "Pro" da interface (b.deep) força a pesquisa na web, como se a pessoa tivesse pedido "pesquise".
- const conversationalReply=isConversationalReply(rawQuestion);
+ const lastAssistantMsg=await (async()=>{try{const h=await recentConversation(String(b.sessionId||"default"),4);return [...h].reverse().find(m=>m.role==="assistant")?.content||"";}catch(_){return "";}})();
+ const conversationalReply=isConversationalReply(rawQuestion,lastAssistantMsg);
  const explicitResearch=!conversationalReply&&(b.deep===true||/pesquis|internet|fonte|fontes|not[ií]cia|atualiza[cç][aã]o|not[ií]cia|pre[cç]o|compare|comparar|clima|tempo|temperatura|previs[aã]o/i.test(contextualQuestion));
  const memoryIntent=decision.kind==="memory"||asksHistory;
  const needsAnswer=analysis.isQuestion||decision.kind==="research";
