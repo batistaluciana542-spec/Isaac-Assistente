@@ -487,6 +487,7 @@
   'toggle-model-menu':()=>$('model-dropdown').classList.toggle('hidden'),
   'select-model':t=>selectMode(t.dataset.mode),
   'suggestion':t=>send(t.dataset.prompt),
+  'shortcut':t=>{if(window.innerWidth<768)toggleSidebar(false);if(t.dataset.mode==='send')send(t.dataset.prompt);else{const i=$('user-input');i.value=t.dataset.prompt||'';autoResize();updateSendButton();i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(_){}}},
   'fill':t=>{const i=$('user-input');i.value=t.dataset.prompt||'';autoResize();updateSendButton();i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(_){}},
   'export-chat':()=>exportActiveChat(),
   'send':()=>send(),
