@@ -199,3 +199,14 @@ test("responder só 'Economia' a uma oferta do Isaac pesquisa a economia do assu
   assert.equal(resolveOptionPick("economia do Brasil hoje", msgs, subj), null);
   assert.equal(resolveOptionPick("Economia?", msgs, subj), null);
 });
+
+test("cotação: 'Dólar comparado ao real' e 'Quanto tá?' depois dele", async () => {
+  const { parseQuoteRequest, followUpQuote } = await import("../assistant-tools.js");
+  for (const q of ["Dólar comparado ao real", "dólar em relação ao real", "dólar x real", "Dólar hoje", "dólar"]) {
+    assert.equal(parseQuoteRequest(q)?.code, "USD", q);
+  }
+  assert.equal(parseQuoteRequest("O que é o dólar?"), null);
+  const enc = "Dólar comercial é a cotação oficial do Dólar americano em relação ao Real.";
+  assert.equal(followUpQuote("Quanto tá?", enc, "Dólar comparado ao real")?.code, "USD");
+  assert.equal(followUpQuote("Quanto tá?", enc, "Bom dia"), null);
+});

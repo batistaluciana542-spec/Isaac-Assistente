@@ -376,7 +376,10 @@ export function parseQuoteRequest(input) {
   // Quem pergunta "quanto vale 10 dólares em reais" é conversão, não cotação do dia: deixa para a conta.
   if (/\b\d+(?:[.,]\d+)?\s*(dolar|dolares|euro|euros|libra|libras|usd|eur|gbp|btc|bitcoin)\b/.test(n)) return null;
   const intent = /\b(cotacao|quanto (esta|ta|vale|custa|sai|estao|ta valendo|esta valendo)|a quanto (esta|ta)|valor d[oae]|preco d[oae]|como (esta|ta) (o|a)|quanto e (o|a))\b/.test(n)
-    || /\b(me ve|me diz|me diga|ve ai|vê)\b.*\b(dolar|euro|libra|bitcoin)\b/.test(n);
+    || /\b(me ve|me diz|me diga|ve ai|vê)\b.*\b(dolar|euro|libra|bitcoin)\b/.test(n)
+    // "dólar comparado ao real", "dólar em relação ao real", "dólar x real", "dólar hoje"
+    || /\b(comparad[oa]s?|comparacao|em relacao|x|versus|vs|contra|frente|perante)\b.*\b(real|reais)\b/.test(n)
+    || /^(o |a )?(dolar|euro|libra|bitcoin)( americano| comercial)?( hoje| hj| agora| atual| atualmente)?$/.test(n);
   return intent ? asset : null;
 }
 
@@ -422,10 +425,16 @@ export async function answerQuote(asset, ctx = {}) {
 }
 
 // "Qual o valor dele?", "e o euro?" logo depois de uma cotação: reaproveita a moeda da última resposta.
-export function followUpQuote(input, lastAssistantText) {
+export function followUpQuote(input, lastAssistantText, lastUserText = "") {
   const n = norm(input).replace(/[?!.,;:]+/g, " ").replace(/\s+/g, " ").trim();
   const last = String(lastAssistantText || "");
-  if (!/^(O|A) (dólar|euro|libra|bitcoin) está em \*\*R\$/.test(last)) return null;
+  if (!/^(O|A) (dólar|euro|libra|bitcoin) está em \*\*R\$/.test(last)) {
+    // A resposta anterior não foi uma cotação (ex.: veio um texto de enciclopédia), mas a pessoa vinha falando de uma moeda:
+    // "Quanto tá?" depois de "Dólar comparado ao real" é pedido de cotação.
+    const bare = /^(e )?(qual (e )?)?(o )?(valor|preco|cotacao)( dele| dela| disso| agora| hoje)?$|^(e )?quanto (esta|ta|vale)( agora| hoje| ele| ela)?$/.test(n);
+    const prev = norm(lastUserText).replace(/[?!.,;:]+/g, " ");
+    return bare ? (QUOTE_ASSETS.find(a => a.re.test(prev)) || null) : null;
+  }
   const named = QUOTE_ASSETS.find(a => a.re.test(n));
   if (named && /^(e|e quanto|e como|e a|e o)\b/.test(n) && n.length < 40) return named;
   if (/^(e )?(qual (e )?)?(o )?(valor|preco|cotacao)( dele| dela| disso| agora| hoje)?$|^(e )?quanto (esta|ta|vale)( agora| hoje)?$/.test(n)) {

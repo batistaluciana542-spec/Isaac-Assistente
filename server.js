@@ -1533,7 +1533,7 @@ async function handleChat(b, progress=()=>{}){
   const sessionId=String(b.sessionId||"default");
   const llmCtx={ask:askLanguageModel,llmAvailable:languageModelAvailable(),extractText:html=>extractMainText(html)||clean(html)};
   let quote=parseQuoteRequest(rawQuestion);
-  if(!quote){const hist=await recentConversation(sessionId,4);const lastA=[...hist].reverse().find(m=>m.role==="assistant");quote=followUpQuote(rawQuestion,lastA?.content);}
+  if(!quote){const hist=await recentConversation(sessionId,4);const lastA=[...hist].reverse().find(m=>m.role==="assistant");const lastU=[...hist].reverse().find(m=>m.role==='user'&&String(m.content||'').trim()!==String(rawQuestion||'').trim());quote=followUpQuote(rawQuestion,lastA?.content,lastU?.content);}
   if(quote){
    progress("pesquisando","Buscando a cotação do "+quote.name);
    const r=await answerQuote(quote);
