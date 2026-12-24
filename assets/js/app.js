@@ -109,11 +109,25 @@
   toast('Histórico limpo');
  }
 
+ function exportActiveChat(){
+  const c=activeChat();
+  if(!c||!c.messages.length){toast('Nada para exportar nesta conversa');return}
+  const name='Isaac';
+  const txt=c.title+'\n'+'='.repeat(Math.min(40,String(c.title).length))+'\n\n'+c.messages.map(m=>(m.role==='user'?'Você':name)+':\n'+String(m.text||'')).join('\n\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain;charset=utf-8'}));
+  a.download=(String(c.title).replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,40)||'conversa')+'.txt';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast('Conversa exportada');
+ }
  function renderChatList(){
   const list=$('chat-list');
   list.textContent='';
   if(!chats.length){list.appendChild(el('div','px-3 py-4 text-xs text-[#c4c7c5]/50 text-center sidebar-label','Nenhuma conversa salva'));return}
-  for(const chat of chats){
+  const term=(($('chat-search')||{}).value||'').trim().toLowerCase();
+  const shown=term?chats.filter(c=>String(c.title||'').toLowerCase().includes(term)||c.messages.some(m=>String(m.text||'').toLowerCase().includes(term))):chats;
+  if(!shown.length){list.appendChild(el('div','px-3 py-4 text-xs text-[#c4c7c5]/50 text-center sidebar-label','Nada encontrado'));return}
+  for(const chat of shown){
    const active=chat.id===activeChatId;
    const row=el('div','group flex items-center justify-between gap-2 px-3 py-2.5 rounded-full cursor-pointer transition-colors '+(active?'bg-[#004a77]/50 text-[#c2e7ff]':'hover:bg-[#282a2c] text-[#e3e3e3]'));
    row.dataset.action='switch-chat';row.dataset.id=chat.id;row.tabIndex=0;row.setAttribute('role','button');
@@ -473,6 +487,8 @@
   'toggle-model-menu':()=>$('model-dropdown').classList.toggle('hidden'),
   'select-model':t=>selectMode(t.dataset.mode),
   'suggestion':t=>send(t.dataset.prompt),
+  'fill':t=>{const i=$('user-input');i.value=t.dataset.prompt||'';autoResize();updateSendButton();i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(_){}},
+  'export-chat':()=>exportActiveChat(),
   'send':()=>send(),
   'stop':()=>abortCurrent(),
   'clear-input':()=>{const i=$('user-input');i.value='';autoResize();updateSendButton();i.focus()},
@@ -540,4 +556,6 @@
   log('SISTEMA','Isaac iniciado.');
  }
  init();
+ document.addEventListener('input',e=>{if(e.target&&e.target.id==='chat-search')renderChatList()});
 })();
+

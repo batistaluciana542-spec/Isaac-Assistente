@@ -38,11 +38,16 @@
 
             <div class="flex flex-col flex-1 overflow-hidden mt-2">
                 <div class="px-3 mb-2 text-xs font-medium text-[#c4c7c5] sidebar-label">Recentes</div>
+                <input id="chat-search" type="search" placeholder="Buscar nas conversas" aria-label="Buscar nas conversas" autocomplete="off" class="chat-search sidebar-label">
                 <div id="chat-list" class="flex-1 overflow-y-auto space-y-1 pr-1"></div>
             </div>
         </div>
 
         <div class="p-3 border-t border-[#333537]/50 flex flex-col gap-1" style="padding-bottom:max(0.75rem,env(safe-area-inset-bottom))">
+            <button type="button" data-action="export-chat" class="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors">
+                <i data-lucide="download" class="w-4 h-4 text-[#c4c7c5]"></i>
+                <span class="sidebar-label">Exportar conversa</span>
+            </button>
             <button type="button" data-action="open-settings" class="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors">
                 <i data-lucide="settings" class="w-4 h-4 text-[#c4c7c5]"></i>
                 <span class="sidebar-label">Configurações</span>
@@ -155,6 +160,20 @@
                             <div class="text-sm font-semibold text-white mb-1">Conversar por voz</div>
                             <div class="text-xs text-[#c4c7c5]/75 leading-relaxed">Fale com o Isaac e ouça a resposta</div>
                         </button>
+                    </div>
+
+                    <div class="relative z-10 w-full mt-5" aria-label="Atalhos rápidos">
+                        <div class="text-xs text-[#c4c7c5]/60 mb-2 px-1">Atalhos rápidos</div>
+                        <div class="quick-chips">
+                            <button type="button" class="quick-chip" data-action="suggestion" data-prompt="Qual o valor do dólar hoje?">💵 Dólar hoje</button>
+                            <button type="button" class="quick-chip" data-action="suggestion" data-prompt="Quanto está o euro hoje?">💶 Euro hoje</button>
+                            <button type="button" class="quick-chip" data-action="suggestion" data-prompt="Quais são meus lembretes?">⏰ Meus lembretes</button>
+                            <button type="button" class="quick-chip" data-action="suggestion" data-prompt="Mostre minha lista de compras">🛒 Lista de compras</button>
+                            <button type="button" class="quick-chip" data-action="fill" data-prompt="Me lembre amanhã às 9h de ">➕ Novo lembrete</button>
+                            <button type="button" class="quick-chip" data-action="fill" data-prompt="Adicione na lista de compras: ">🛍️ Add na lista</button>
+                            <button type="button" class="quick-chip" data-action="fill" data-prompt="Traduza para o inglês: ">🌐 Traduzir</button>
+                            <button type="button" class="quick-chip" data-action="fill" data-prompt="Resuma: ">📝 Resumir texto</button>
+                        </div>
                     </div>
                 </div>
 
