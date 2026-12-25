@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#131314">
+    <meta name="description" content="Isaac: assistente que pesquisa, faz contas, traduz, guarda lembretes e conversa por voz.">
+    <meta name="color-scheme" content="dark light">
     <title>Isaac</title>
     <!-- Fontes (se não carregarem, o navegador usa a fonte do sistema) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,6 +19,7 @@
     <link rel="apple-touch-icon" href="/assets/isaac-icon.svg">
 </head>
 <body class="h-dvh w-screen flex bg-[#131314] text-[#e3e3e3] overflow-hidden selection:bg-blue-500/30">
+    <noscript><div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#131314;color:#e3e3e3;padding:2rem;text-align:center;z-index:99">O Isaac precisa do JavaScript ligado no navegador para funcionar.</div></noscript>
 
     <!-- Fundo escuro do menu no celular -->
     <div id="sidebar-overlay" class="fixed inset-0 bg-black/60 z-30 hidden md:hidden transition-opacity" data-action="close-sidebar"></div>

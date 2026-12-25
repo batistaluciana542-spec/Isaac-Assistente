@@ -131,3 +131,5 @@ a.step-source:hover{border-color:#4a4d52}
 .is-last .js-edit,.is-last .js-regen{display:inline-flex}
 html.theme-light{filter:invert(.93) hue-rotate(180deg);background:#fff}
 html.theme-light img,html.theme-light video,html.theme-light canvas,html.theme-light #voiceOverlay,html.theme-light .spark,html.theme-light #avatar-btn,html.theme-light .isaac-gradient-text{filter:invert(1) hue-rotate(180deg)}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

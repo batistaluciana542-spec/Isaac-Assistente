@@ -446,6 +446,7 @@
   const root=document.documentElement;
   const light=settings.theme==='light'||(settings.theme==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches);
   root.classList.toggle('theme-light',!!light);
+  const tc=document.querySelector('meta[name="theme-color"]');if(tc)tc.setAttribute('content',light?'#ffffff':'#131314');
   root.style.fontSize={p:'90%',m:'100%',g:'115%',xg:'130%'}[settings.fontSize]||'100%';
  }
  function applySettings(){
