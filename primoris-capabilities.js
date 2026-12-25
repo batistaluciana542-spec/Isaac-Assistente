@@ -243,6 +243,7 @@ function detectAction(q){
   // Lista de compras: adicionar
   const shopAdd=String(q).match(/\b(?:adiciona|adicione|adicionar|coloca|coloque|colocar|poe|põe|bota|inclui|inclua|incluir|anota|anote|anotar)\s+(.+?)\s+(?:na|à|a|em|nessa)\s+(?:minha\s+|nossa\s+)?(?:lista|listinha)(?:\s+de\s+compras?)?\s*[.!]?$/i)
     ||String(q).match(/^\s*(?:lista de compras?|compras?)\s*[:\-]\s*(.+)$/i)
+    ||String(q).match(/\b(?:adiciona|adicione|adicionar|coloca|coloque|colocar|poe|põe|bota|inclui|inclua|incluir|anota|anote|anotar)\s+(?:na|à|em|nessa)\s+(?:minha\s+|nossa\s+)?(?:lista|listinha)(?:\s+de\s+compras?)?\s*[:\-]\s*(.+)$/i)
     ||String(q).match(/\b(?:preciso|tenho que|vou|quero|precisamos)\s+comprar\s+(.+)$/i);
   if(shopAdd&&!/\b(?:r\$|reais)\b/i.test(q)){
     const items=cleanSpaces(shopAdd[1]).replace(/[.!?]+$/,"").split(/\s*(?:,|;|\be\b)\s*/i).map(x=>cleanSpaces(x.replace(/^(?:um|uma|o|a|os|as)\s+/i,""))).filter(x=>x.length>=2);
