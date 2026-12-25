@@ -28,6 +28,7 @@ import { searchPersistentLearning, formatLearningContext } from "./learning-sear
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
 import { localSkill, isConversationalReply } from "./local-skills.js";
 import { reviewDraft } from "./draft-review.js";
+import { parseWordMeaning, lookupWord, formatWordAnswer } from "./dictionary.js";
 import { resolveOptionPick, extractiveAnswer, followUpQuote, parseQuoteRequest, answerQuote, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
@@ -1539,6 +1540,14 @@ async function handleChat(b, progress=()=>{}){
    const r=await answerQuote(quote);
    return finishAssistantTool({sessionId,rawQuestion,answer:r.answer,kind:"cotacao",intent:"COTACAO",sources:r.sources,searched:r.ok});
   }
+  {
+   const wm=parseWordMeaning(rawQuestion);
+   if(wm){
+    progress("pesquisando","Procurando o significado de “"+wm.word+"”");
+    const dic=await lookupWord(wm.word);
+    if(dic)return finishAssistantTool({sessionId,rawQuestion,answer:formatWordAnswer(dic),kind:"dicionario",intent:"DICIONARIO",sources:[{title:"Wikcionário",url:dic.url}],searched:true});
+   }
+  }
   const tr=parseTranslateRequest(rawQuestion);
   if(tr){
    progress("traduzindo","Traduzindo para "+tr.target);
@@ -2250,6 +2259,15 @@ if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&
  // modelos diferentes conforme o tipo da pergunta.
  // Pergunta de conhecimento: quem responde é o Isaac (pesquisa + rascunho). O Groq/Gemma não escreve a resposta sozinho.
  const isaacOnlyKnowledge=!r?.review&&!deterministicAction&&!memoryIntent&&!isSimpleGreeting&&(knowledgeQuestion||/^\s*(?:como|o que|oque|quem|quando|onde|por ?que|porque|qual|quais|quanto)\b/i.test(String(rawQuestion||"")));
+ // Última chance antes de dizer "não achei": pergunta curta com uma palavra só (ex.: "o que é saudade?") → dicionário.
+ if(isaacOnlyKnowledge&&(!String(answer||"").trim()||/^(?:Não consegui consultar fontes|Pesquisei, mas não achei)/i.test(String(answer||"")))){
+  const STOPW=new Set("o oque que quem como qual quais quando onde por porque significa quer dizer e é eh a um uma palavra termo gíria giria".split(" "));
+  const key=String(rawQuestion||"").toLowerCase().replace(/[?!.,;:]+/g," ").split(/\s+/).filter(w=>w&&!STOPW.has(w)).join(" ");
+  if(/^[\p{L}-]{3,}$/u.test(key)){
+   const dic=await lookupWord(key);
+   if(dic){answer=formatWordAnswer(dic);if(r&&typeof r==="object")r.sources=[{title:"Wikcionário",url:dic.url}];}
+  }
+ }
  if(isaacOnlyKnowledge&&!String(answer||"").trim())answer="Pesquisei, mas não achei nada confiável sobre isso agora. Pode reformular com o assunto principal (por exemplo, \"programação de computadores\")?";
  if(languageModelAvailable()&&!r?.review&&!isaacOnlyKnowledge){
   try{
