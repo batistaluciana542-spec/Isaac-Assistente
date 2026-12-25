@@ -144,3 +144,10 @@ test("resposta mais longa à pergunta do Isaac continua sendo conversa", async (
   assert.equal(isConversationalReply("Santos Dumont inventou o avião em Paris", q), false);
   assert.equal(isConversationalReply("Pesquise sobre a história da aviação no Brasil", q), false);
 });
+
+test("frase longa com 'minha mãe… e eu quero' não vira fato aprendido", async () => {
+  const { extractFact } = await import("../brain.js");
+  assert.equal(extractFact("Minha mãe colocou family link no meu celular e eu quero pegar meu Minecraft de volta, como eu faço isso?"), null);
+  assert.equal(extractFact("Minha mãe colocou filme de meu celular e eu quero"), null);
+  assert.equal(extractFact("Meu nome é Ana")?.value, "Ana");
+});
