@@ -25,7 +25,8 @@ function topicConfig(){
       if(Array.isArray(parsed)&&parsed.length)return parsed;
     }
   }catch(error){logError(error,{route:"topic-config"});}
-  return DEFAULT_TOPICS;
+  // Sem configuração própria, não puxa assunto sozinho (as perguntas automáticas antigas foram desligadas).
+  return [];
 }
 
 function normalizeTopicText(text){

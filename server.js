@@ -28,6 +28,7 @@ import { searchPersistentLearning, formatLearningContext } from "./learning-sear
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
 import { localSkill, isConversationalReply } from "./local-skills.js";
 import { reviewDraft } from "./draft-review.js";
+import { fetchNews, parseNewsRequest, formatNews } from "./news.js";
 import { generateVapid, endpointAllowed, endpointHash, sendPush } from "./push.js";
 import { createKey, listKeys, revokeKey, findKey, parseKey, keyRate, LIMITS as KEY_LIMITS } from "./apikeys.js";
 import { parseWordMeaning, lookupWord, formatWordAnswer } from "./dictionary.js";
@@ -1553,6 +1554,11 @@ async function handleChat(b, progress=()=>{}){
    const r=await answerQuote(quote);
    return finishAssistantTool({sessionId,rawQuestion,answer:r.answer,kind:"cotacao",intent:"COTACAO",sources:r.sources,searched:r.ok});
   }
+  if(parseNewsRequest(rawQuestion)){
+   progress("pesquisando","Buscando as manchetes de hoje");
+   const news=await fetchNews();
+   return finishAssistantTool({sessionId,rawQuestion,answer:formatNews(news),kind:"noticias",intent:"NOTICIAS",sources:news.slice(0,6).map(x=>({title:x.title,url:x.url})),searched:true});
+  }
   {
    const wm=parseWordMeaning(rawQuestion);
    if(wm){
@@ -2627,6 +2633,7 @@ http.createServer(async(req,res)=>{
    if(u.pathname.endsWith("/subscribe"))await pushSubscribe(user.id,endpoint);else await pushUnsubscribe(user.id,endpoint);
    return json(res,200,{ok:true});
   }
+  if(u.pathname==="/api/noticias"&&req.method==="GET")return json(res,200,{ok:true,items:await fetchNews()});
   if(u.pathname==="/api/keys"||u.pathname==="/api/keys/revoke"){
    const user=await userFromRequest(req);
    if(!user)return json(res,401,{ok:false,error:"Entre na sua conta para gerenciar chaves de API.",code:"login_required"});

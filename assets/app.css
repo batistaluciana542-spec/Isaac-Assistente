@@ -173,3 +173,6 @@ html.theme-light .keys-modal{filter:none}
 #isaac-aviso{position:fixed;top:.75rem;left:.75rem;right:.75rem;z-index:80;display:flex;flex-direction:column;gap:.5rem;pointer-events:none;align-items:center}
 .isaac-aviso-item{pointer-events:auto;max-width:28rem;width:100%;display:flex;justify-content:space-between;align-items:center;gap:.75rem;background:#1e1f20;border:1px solid #4c8df6;color:#fff;padding:.8rem 1rem;border-radius:1rem;box-shadow:0 8px 30px rgba(0,0,0,.5);font-size:.9rem}
 .isaac-aviso-item button{color:#c4c7c5;padding:.1rem .4rem}
+.nw-item{display:flex;flex-direction:column;gap:.2rem;padding:.7rem .1rem;border-top:1px solid #333537;color:#e3e3e3;text-decoration:none;line-height:1.35}
+.nw-item:hover{color:#a8c7fa}
+.nw-item small{color:#9aa0a6;font-size:.72rem}

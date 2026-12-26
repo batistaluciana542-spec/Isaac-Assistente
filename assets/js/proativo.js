@@ -65,7 +65,8 @@
     for(const [key,time] of seenMessages)if(time<cutoff)seenMessages.delete(key);
   }
   if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE',message);
-  notify(message,item.id);
+  // Só lembretes e compromissos viram aviso na tela; nada de perguntas automáticas.
+  if(/^event:/.test(String(item.id)))notify(message,item.id);
   // Palpites automáticos não falam sozinhos.
   // A voz só deve ser acionada por uma resposta normal do Isaac, nunca por um evento proativo em segundo plano.
   if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE','Aviso proativo exibido sem iniciar voz automaticamente.');
