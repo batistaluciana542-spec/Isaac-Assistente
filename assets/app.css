@@ -167,3 +167,9 @@ html.theme-light .keys-modal{filter:none}
 .mc-check{flex:none;width:1.4rem;height:1.4rem;border-radius:.4rem;border:2px solid #5f6368;color:#fff;font-size:.85rem;line-height:1;display:flex;align-items:center;justify-content:center}
 .mc-check.on{background:#34a853;border-color:#34a853}
 .mc-del{flex:none;opacity:.7;padding:.25rem .4rem;border-radius:.5rem}
+
+.mc-notify{width:100%;text-align:left;padding:.6rem .8rem;border-radius:.8rem;background:#131314;border:1px solid #333537;color:#e3e3e3;font-size:.8rem;margin-bottom:.5rem}
+.mc-notify[data-state="on"]{border-color:#34a853}
+#isaac-aviso{position:fixed;top:.75rem;left:.75rem;right:.75rem;z-index:80;display:flex;flex-direction:column;gap:.5rem;pointer-events:none;align-items:center}
+.isaac-aviso-item{pointer-events:auto;max-width:28rem;width:100%;display:flex;justify-content:space-between;align-items:center;gap:.75rem;background:#1e1f20;border:1px solid #4c8df6;color:#fff;padding:.8rem 1rem;border-radius:1rem;box-shadow:0 8px 30px rgba(0,0,0,.5);font-size:.9rem}
+.isaac-aviso-item button{color:#c4c7c5;padding:.1rem .4rem}

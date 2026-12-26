@@ -639,7 +639,7 @@ export async function recentNotes(limit=30,owner){
   }));
 }
 
-export async function checkUpcomingEvents({now=new Date(),windowMinutes=60,owner}={}){
+export async function checkUpcomingEvents({now=new Date(),windowMinutes=60,graceMinutes=0,owner}={}){
   const db=await getDB(owner);
   const current=now instanceof Date?now:new Date(now);
   const horizon=new Date(current.getTime()+Math.max(1,Number(windowMinutes)||60)*60000);
@@ -656,7 +656,9 @@ export async function checkUpcomingEvents({now=new Date(),windowMinutes=60,owner
     }
     if(Number.isNaN(start.getTime()))continue;
     const delta=start.getTime()-current.getTime();
-    if(delta<0||delta>horizon.getTime()-current.getTime())continue;
+    // Lembrete avisa na hora marcada (até 1 min antes); compromissos avisam com a antecedência pedida.
+    const lead=event.reminder?60000:horizon.getTime()-current.getTime();
+    if(delta<-Math.max(0,graceMinutes)*60000||delta>lead)continue;
     const minutes=Math.max(0,Math.round(delta/60000));
     const stamp=start.toISOString().slice(0,16);
     const sentKey=event.proactiveSentAt||"";

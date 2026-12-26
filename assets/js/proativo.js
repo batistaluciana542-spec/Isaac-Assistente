@@ -2,6 +2,34 @@
  const seen=new Set();
  const seenMessages=new Map();
  let toastTimer=null;
+ /* Avisos de lembrete: faixa dentro do app + notificação do navegador (se a pessoa ligou). */
+ const NKEY='isaac_notify';
+ const wants=()=>{try{return localStorage.getItem(NKEY)==='on'}catch(_){return false}};
+ const canNotify=()=>'Notification' in window&&Notification.permission==='granted'&&wants();
+ function banner(message){
+  let box=document.getElementById('isaac-aviso');
+  if(!box){box=document.createElement('div');box.id='isaac-aviso';box.setAttribute('role','status');document.body.appendChild(box)}
+  const el=document.createElement('div');el.className='isaac-aviso-item';el.textContent=message;
+  const x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Fechar aviso');x.addEventListener('click',()=>el.remove());el.appendChild(x);
+  box.appendChild(el);setTimeout(()=>el.remove(),30000);
+ }
+ function notify(message,id){
+  banner(message);
+  if(canNotify()){try{new Notification('Isaac',{body:message,tag:String(id||message),icon:'/favicon.ico'})}catch(_){}}
+  try{if(navigator.vibrate)navigator.vibrate([120,60,120])}catch(_){}
+ }
+ window.Isaac=window.Isaac||{};
+ Isaac.notifyState=()=>!('Notification' in window)?'sem-suporte':Notification.permission==='denied'?'bloqueado':(wants()&&Notification.permission==='granted')?'on':'off';
+ Isaac.setNotify=async on=>{
+  if(!('Notification' in window))return 'sem-suporte';
+  if(!on){try{localStorage.setItem(NKEY,'off')}catch(_){}return 'off'}
+  let perm=Notification.permission;
+  if(perm==='default')perm=await Notification.requestPermission();
+  if(perm!=='granted')return perm==='denied'?'bloqueado':'off';
+  try{localStorage.setItem(NKEY,'on')}catch(_){}
+  try{new Notification('Isaac',{body:'Avisos ligados. Vou te lembrar na hora marcada (com o Isaac aberto no navegador).',tag:'isaac-ligado'})}catch(_){}
+  return 'on';
+ };
  function esc(s){return String(s??'').replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))}
  function show(item){
   if(!item||!item.id||seen.has(item.id))return;
@@ -17,12 +45,13 @@
     for(const [key,time] of seenMessages)if(time<cutoff)seenMessages.delete(key);
   }
   if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE',message);
+  notify(message,item.id);
   // Palpites automáticos não falam sozinhos.
   // A voz só deve ser acionada por uma resposta normal do Isaac, nunca por um evento proativo em segundo plano.
   if(window.isaacMonitorAdd)window.isaacMonitorAdd('PALPITE','Aviso proativo exibido sem iniciar voz automaticamente.');
  }
  async function poll(){
-  if(document.hidden)return; // aba escondida: não gasta bateria nem dados
+  if(document.hidden&&!canNotify())return; // aba escondida sem avisos ligados: não gasta bateria nem dados
   try{
    const r=await fetch('/api/proactive',{cache:'no-store',credentials:'same-origin',headers:window.Isaac&&Isaac.headers?Isaac.headers():{}});
    if(!r.ok)return;
@@ -32,4 +61,5 @@
  }
  poll();
  setInterval(poll,10000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 })();

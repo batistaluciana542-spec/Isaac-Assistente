@@ -11,17 +11,20 @@
   modal.className='keys-modal';modal.hidden=true;modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','Minhas coisas');
   modal.innerHTML='<div class="keys-card"><div class="keys-head"><h2>Minhas coisas</h2><button type="button" id="mc-close" aria-label="Fechar">✕</button></div>'+
    '<div class="mc-tabs" role="tablist"><button type="button" data-tab="tasks" class="mc-tab">Lembretes</button><button type="button" data-tab="shopping" class="mc-tab">Compras</button><button type="button" data-tab="notes" class="mc-tab">Notas</button></div>'+
-   '<div id="mc-error" class="keys-error" hidden></div><div id="mc-list" class="mc-list"></div>'+
+   '<button type="button" id="mc-notify" class="mc-notify"></button><div id="mc-error" class="keys-error" hidden></div><div id="mc-list" class="mc-list"></div>'+
    '<p class="keys-lead" style="margin-top:.8rem">Para adicionar, peça no chat: “me lembre amanhã às 9h de…”, “adicione na lista de compras: arroz” ou “anote que…”.</p></div>';
   document.body.appendChild(modal);
   $('mc-close').addEventListener('click',close);
   modal.addEventListener('click',e=>{
    if(e.target===modal)return close();
    const t=e.target.closest('[data-tab]');if(t){tab=t.dataset.tab;render();return}
+   if(e.target.closest('#mc-notify')){const st=Isaac.notifyState();if(st==='bloqueado'||st==='sem-suporte')return;Isaac.setNotify(st!=='on').then(notifyLabel);return}
    const a=e.target.closest('[data-op]');if(a)act(a.dataset.op,a.dataset.id);
   });
   return modal;
  }
+ const NLABEL={'on':'🔔 Avisos ligados — toque para desligar','off':'🔕 Avisos desligados — toque para ligar','bloqueado':'🔕 Avisos bloqueados no navegador (libere nas configurações do site)','sem-suporte':'🔕 Este navegador não suporta avisos'};
+ function notifyLabel(){const b=$('mc-notify');if(!b)return;const st=Isaac.notifyState?Isaac.notifyState():'sem-suporte';b.textContent=NLABEL[st]||NLABEL.off;b.dataset.state=st}
  function err(m){const e=$('mc-error');e.textContent=m||'';e.hidden=!m}
  async function call(path,body){
   const r=await fetch(path,{method:body?'POST':'GET',headers:Isaac.headers(),body:body?JSON.stringify(body):undefined});
@@ -53,7 +56,7 @@
   err('');
   try{await call('/api/minhas-coisas/acao',{kind:tab,id,op});await load()}catch(e){err(e.message)}
  }
- function open(){build();modal.hidden=false;load()}
+ function open(){build();modal.hidden=false;notifyLabel();load()}
  function close(){if(modal)modal.hidden=true}
  document.addEventListener('click',e=>{
   const t=e.target.closest('[data-action="open-panel"]');

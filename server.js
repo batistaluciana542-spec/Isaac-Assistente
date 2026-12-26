@@ -2745,10 +2745,10 @@ http.createServer(async(req,res)=>{
    const owner=user?.id;
    if(owner){
     try{
-     for(const it of await checkUpcomingEvents({owner})){
+     for(const it of await checkUpcomingEvents({owner,windowMinutes:15,graceMinutes:10})){
       const stamp=it.start.toISOString().slice(0,16),id="event:"+it.event.id+":"+stamp;
       if(await hasNotification(id,owner))continue;
-      await saveProactiveNotification({id,title:it.event.title,message:"Daqui a "+(it.minutes<=1?"instantes":it.minutes+" min")+": "+it.event.title,eventId:it.event.id},owner);
+      await saveProactiveNotification({id,title:it.event.title,message:it.event.reminder?"⏰ "+String(it.event.title).replace(/^Lembrete:\s*/i,""):"Daqui a "+(it.minutes<=1?"instantes":it.minutes+" min")+": "+it.event.title,eventId:it.event.id},owner);
       await markEventProactive(it.event.id,stamp,owner);
      }
     }catch(e){logError(e,{route:"/api/proactive"});}
