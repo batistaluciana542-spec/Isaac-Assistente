@@ -2952,6 +2952,13 @@ http.createServer(async(req,res)=>{
     return res.end(data);
    }catch{return json(res,404,{error:"Arquivo não encontrado."});}
   }
+  if(req.method==="GET"&&u.pathname==="/sw.js"){
+   try{
+    const data=await readFile(path.join(ROOT,"sw.js"));
+    res.writeHead(200,{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-cache","Service-Worker-Allowed":"/","X-Content-Type-Options":"nosniff"});
+    return res.end(data);
+   }catch{return json(res,404,{error:"Arquivo não encontrado."});}
+  }
   if(req.method==="GET"&&u.pathname==="/manifest.webmanifest"){
    try{
     const data=await readFile(path.join(ROOT,"manifest.webmanifest"));

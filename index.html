@@ -15,6 +15,10 @@
     <link rel="stylesheet" href="/assets/app.css">
     <link rel="stylesheet" href="/assets/voz.css">
     <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Isaac">
     <link rel="icon" href="/assets/isaac-icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/assets/isaac-icon.svg">
 </head>
@@ -61,6 +65,10 @@
         </div>
 
         <div class="p-3 border-t border-[#333537]/50 flex flex-col gap-1" style="padding-bottom:max(0.75rem,env(safe-area-inset-bottom))">
+            <button type="button" id="install-app" hidden data-action="install-app" class="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors">
+                <i data-lucide="download" class="w-4 h-4 text-[#c4c7c5]"></i>
+                <span class="sidebar-label">Instalar o app</span>
+            </button>
             <button type="button" data-action="open-panel" class="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors">
                 <i data-lucide="list-checks" class="w-4 h-4 text-[#c4c7c5]"></i>
                 <span class="sidebar-label">Minhas coisas</span>
@@ -385,6 +393,7 @@
     <script src="/assets/js/login.js"></script>
     <script src="/assets/js/chaves.js"></script>
     <script src="/assets/js/painel.js"></script>
+    <script src="/assets/js/instalar.js"></script>
     <script src="/assets/js/esfera-voz.js"></script>
     <script src="/assets/js/monitor.js"></script>
     <script src="/assets/js/camera.js"></script>
