@@ -28,6 +28,7 @@ import { searchPersistentLearning, formatLearningContext } from "./learning-sear
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
 import { localSkill, isConversationalReply } from "./local-skills.js";
 import { reviewDraft } from "./draft-review.js";
+import { generateVapid, endpointAllowed, endpointHash, sendPush } from "./push.js";
 import { createKey, listKeys, revokeKey, findKey, parseKey, keyRate, LIMITS as KEY_LIMITS } from "./apikeys.js";
 import { parseWordMeaning, lookupWord, formatWordAnswer } from "./dictionary.js";
 import { resolveOptionPick, extractiveAnswer, followUpQuote, parseQuoteRequest, answerQuote, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
@@ -2500,6 +2501,61 @@ async function primorisTTS(text){
  }
 }
 
+
+// ---- Avisos com o app fechado (Web Push) ----
+const PUSH_INDEX="push-index";
+let vapidCache=null;
+async function pushVapid(){
+ if(vapidCache)return vapidCache;
+ const envPub=String(process.env.ISAAC_VAPID_PUBLIC||"").trim(),envPriv=String(process.env.ISAAC_VAPID_PRIVATE||"").trim();
+ if(envPub&&envPriv)return vapidCache={publicKey:envPub,privateKey:envPriv};
+ const idx=await getUserDb(PUSH_INDEX);
+ if(!idx.vapid?.publicKey){idx.vapid=generateVapid();await persistUserDb(idx);}
+ return vapidCache=idx.vapid;
+}
+async function pushIndex(){const idx=await getUserDb(PUSH_INDEX);idx.owners=Array.isArray(idx.owners)?idx.owners:[];idx.subs=Array.isArray(idx.subs)?idx.subs:[];return idx;}
+async function pushSubscribe(owner,endpoint){
+ const udb=await getUserDb(owner),idx=await pushIndex(),h=endpointHash(endpoint);
+ udb.pushSubs=(Array.isArray(udb.pushSubs)?udb.pushSubs:[]).filter(x=>x.hash!==h).slice(-4);
+ udb.pushSubs.push({hash:h,endpoint,createdAt:new Date().toISOString()});
+ if(!idx.owners.includes(owner))idx.owners.push(owner);
+ idx.subs=idx.subs.filter(x=>x.hash!==h);idx.subs.push({hash:h,owner});
+ await persistUserDb(udb);await persistUserDb(idx);
+}
+async function pushUnsubscribe(owner,endpoint){
+ const udb=await getUserDb(owner),idx=await pushIndex(),h=endpointHash(endpoint);
+ udb.pushSubs=(udb.pushSubs||[]).filter(x=>x.hash!==h);
+ idx.subs=idx.subs.filter(x=>x.hash!==h);
+ if(!udb.pushSubs.length)idx.owners=idx.owners.filter(o=>o!==owner);
+ await persistUserDb(udb);await persistUserDb(idx);
+}
+async function pushTick(){
+ try{
+  const idx=await pushIndex();
+  if(!idx.owners.length)return;
+  const v=await pushVapid();
+  for(const owner of idx.owners.slice()){
+   const udb=await getUserDb(owner);
+   if(!(udb.pushSubs||[]).length)continue;
+   let sendNow=false;
+   for(const it of await checkUpcomingEvents({owner,windowMinutes:15,graceMinutes:10})){
+    const stamp=it.start.toISOString().slice(0,16),id="event:"+it.event.id+":"+stamp;
+    if(await hasNotification(id,owner))continue;
+    const text=it.event.reminder?"⏰ "+String(it.event.title).replace(/^Lembrete:\s*/i,""):"Daqui a "+(it.minutes<=1?"instantes":it.minutes+" min")+": "+it.event.title;
+    await saveProactiveNotification({id,title:it.event.title,message:text,eventId:it.event.id},owner);
+    await markEventProactive(it.event.id,stamp,owner);
+    udb.pushPending=(Array.isArray(udb.pushPending)?udb.pushPending:[]).concat({text,at:Date.now()}).slice(-10);
+    sendNow=true;
+   }
+   if(!sendNow)continue;
+   await persistUserDb(udb);
+   const gone=[];
+   for(const sub of udb.pushSubs){const r=await sendPush(sub.endpoint,v);log("PUSH","Aviso enviado",{owner,result:r});if(r==="gone")gone.push(sub.endpoint);}
+   for(const ep of gone)await pushUnsubscribe(owner,ep);
+  }
+ }catch(e){logError(e,{route:"push-tick"});}
+}
+
 http.createServer(async(req,res)=>{
  const requestInfo=attachRequestLogging(req,res);
  if(req.method==="OPTIONS")return json(res,204,{});
@@ -2551,6 +2607,25 @@ http.createServer(async(req,res)=>{
    if(!user)return json(res,401,{ok:false,error:"Entre na sua conta para ver o que você guardou.",code:"login_required"});
    if(u.pathname==="/api/minhas-coisas"&&req.method==="GET")return json(res,200,{ok:true,...await panelData(user.id)});
    if(req.method==="POST"){const body=await readBody(req).catch(()=>({}));const r=await panelAction(user.id,body||{});return json(res,r.ok?200:400,r);}
+  }
+  if(u.pathname==="/api/push/key"&&req.method==="GET")return json(res,200,{ok:true,key:(await pushVapid()).publicKey});
+  if(u.pathname==="/api/push/pending"&&req.method==="GET"){
+   const h=String(u.searchParams.get("h")||"").replace(/[^a-f0-9]/g,"").slice(0,40);
+   const idx=await pushIndex(),hit=idx.subs.find(x=>x.hash===h);
+   if(!hit)return json(res,200,{ok:true,items:[]});
+   const udb=await getUserDb(hit.owner),items=(udb.pushPending||[]).map(x=>({text:String(x.text).slice(0,300)}));
+   if(items.length){udb.pushPending=[];await persistUserDb(udb);}
+   return json(res,200,{ok:true,items});
+  }
+  if(u.pathname==="/api/push/subscribe"||u.pathname==="/api/push/unsubscribe"){
+   if(req.method!=="POST")return json(res,405,{ok:false,error:"Use POST."});
+   const user=await userFromRequest(req);
+   if(!user)return json(res,401,{ok:false,error:"Entre na sua conta para ligar os avisos.",code:"login_required"});
+   const body=await readBody(req).catch(()=>({}));
+   const endpoint=String(body?.endpoint||"");
+   if(!endpointAllowed(endpoint))return json(res,400,{ok:false,error:"Endereço de notificação não aceito."});
+   if(u.pathname.endsWith("/subscribe"))await pushSubscribe(user.id,endpoint);else await pushUnsubscribe(user.id,endpoint);
+   return json(res,200,{ok:true});
   }
   if(u.pathname==="/api/keys"||u.pathname==="/api/keys/revoke"){
    const user=await userFromRequest(req);
@@ -2974,6 +3049,7 @@ http.createServer(async(req,res)=>{
  }catch(e){if(res.headersSent||res.writableEnded||res.destroyed){try{res.destroy()}catch(_){}}else{json(res,500,{error:e.message||"Erro interno."})}}
 }).listen(PORT,HOST,()=>{
  console.log("Isaac Core rodando na porta "+PORT);
+ setInterval(pushTick,30000).unref?.();
  startProactiveMonitor((item)=>{
   log("PROACTIVE","Pergunta proativa disponível",{notificationId:item.id,eventId:item.eventId,question:item.message});
  });

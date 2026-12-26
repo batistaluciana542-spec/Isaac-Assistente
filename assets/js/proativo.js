@@ -20,14 +20,34 @@
  }
  window.Isaac=window.Isaac||{};
  Isaac.notifyState=()=>!('Notification' in window)?'sem-suporte':Notification.permission==='denied'?'bloqueado':(wants()&&Notification.permission==='granted')?'on':'off';
+ const b64=s=>{const pad='='.repeat((4-s.length%4)%4),raw=atob((s+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(raw,c=>c.charCodeAt(0))};
+ async function pushOn(){
+  try{
+   if(!('serviceWorker' in navigator)||!('PushManager' in window))return false;
+   const reg=await navigator.serviceWorker.ready;
+   const k=(await (await fetch('/api/push/key')).json()).key;
+   let sub=await reg.pushManager.getSubscription();
+   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(k)});
+   const r=await fetch('/api/push/subscribe',{method:'POST',headers:Isaac.headers?Isaac.headers():{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})});
+   return r.ok;
+  }catch(_){return false}
+ }
+ async function pushOff(){
+  try{
+   const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
+   if(sub){await fetch('/api/push/unsubscribe',{method:'POST',headers:Isaac.headers?Isaac.headers():{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})}).catch(()=>{});await sub.unsubscribe()}
+  }catch(_){}
+ }
+ Isaac.pushActive=async()=>{try{const reg=await navigator.serviceWorker.ready;return !!(await reg.pushManager.getSubscription())&&wants()}catch(_){return false}};
  Isaac.setNotify=async on=>{
   if(!('Notification' in window))return 'sem-suporte';
-  if(!on){try{localStorage.setItem(NKEY,'off')}catch(_){}return 'off'}
+  if(!on){try{localStorage.setItem(NKEY,'off')}catch(_){}await pushOff();return 'off'}
   let perm=Notification.permission;
   if(perm==='default')perm=await Notification.requestPermission();
   if(perm!=='granted')return perm==='denied'?'bloqueado':'off';
   try{localStorage.setItem(NKEY,'on')}catch(_){}
-  try{new Notification('Isaac',{body:'Avisos ligados. Vou te lembrar na hora marcada (com o Isaac aberto no navegador).',tag:'isaac-ligado'})}catch(_){}
+  const pushed=await pushOn();
+  try{new Notification('Isaac',{body:pushed?'Avisos ligados. Vou te lembrar na hora marcada, mesmo com o app fechado.':'Avisos ligados. Vou te lembrar na hora marcada (com o Isaac aberto no navegador).',tag:'isaac-ligado'})}catch(_){}
   return 'on';
  };
  function esc(s){return String(s??'').replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))}

@@ -1,5 +1,5 @@
 /* Service worker do Isaac: deixa o app instalável e abrir rápido. Nunca guarda conversas nem chamadas de API. */
-const VERSION='isaac-v1';
+const VERSION='isaac-v2';
 const SHELL=['/assets/app.css','/assets/tailwind.css','/assets/isaac-icon.svg','/assets/icons/icon-192.png','/manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL).catch(()=>{})).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -18,4 +18,25 @@ self.addEventListener('fetch',e=>{
    return hit||net;
   }));
  }
+});
+
+/* Avisos com o app fechado: o push chega sem texto; buscamos o texto no servidor pelo identificador da assinatura. */
+async function sha40(text){const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,40)}
+self.addEventListener('push',e=>{
+ e.waitUntil((async()=>{
+  let items=[];
+  try{
+   const sub=await self.registration.pushManager.getSubscription();
+   if(sub){const r=await fetch('/api/push/pending?h='+await sha40(sub.endpoint),{cache:'no-store'});items=(await r.json()).items||[]}
+  }catch(_){}
+  if(!items.length)items=[{text:'Você tem um aviso do Isaac.'}];
+  await Promise.all(items.map(i=>self.registration.showNotification('Isaac',{body:i.text,tag:'isaac-'+i.text,icon:'/assets/icons/icon-192.png',badge:'/assets/icons/icon-192.png',vibrate:[120,60,120],data:{url:'/'}})));
+ })());
+});
+self.addEventListener('notificationclick',e=>{
+ e.notification.close();
+ e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(list=>{
+  for(const c of list){if('focus' in c)return c.focus()}
+  return self.clients.openWindow((e.notification.data&&e.notification.data.url)||'/');
+ }));
 });

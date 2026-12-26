@@ -23,7 +23,7 @@
   });
   return modal;
  }
- const NLABEL={'on':'🔔 Avisos ligados — toque para desligar','off':'🔕 Avisos desligados — toque para ligar','bloqueado':'🔕 Avisos bloqueados no navegador (libere nas configurações do site)','sem-suporte':'🔕 Este navegador não suporta avisos'};
+ const NLABEL={'on':'🔔 Avisos ligados (também com o app fechado) — toque para desligar','off':'🔕 Avisos desligados — toque para ligar','bloqueado':'🔕 Avisos bloqueados no navegador (libere nas configurações do site)','sem-suporte':'🔕 Este navegador não suporta avisos'};
  function notifyLabel(){const b=$('mc-notify');if(!b)return;const st=Isaac.notifyState?Isaac.notifyState():'sem-suporte';b.textContent=NLABEL[st]||NLABEL.off;b.dataset.state=st}
  function err(m){const e=$('mc-error');e.textContent=m||'';e.hidden=!m}
  async function call(path,body){
