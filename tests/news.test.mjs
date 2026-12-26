@@ -28,3 +28,15 @@ test("busca usa a reserva quando o primeiro feed falha", async () => {
   assert.match(formatNews(items), /1\. Governo anuncia/);
   assert.match(formatNews([]), /Não consegui/);
 });
+test("pega a imagem da matéria (só https)", () => {
+  const x = `<rss><channel>
+<item><title>Matéria com imagem na mídia</title><link>https://g1.globo.com/1</link><media:content url="https://s2.glbimg.com/a.jpg" medium="image"/></item>
+<item><title>Matéria com imagem na descrição</title><link>https://g1.globo.com/2</link><description><![CDATA[<img src="https://s2.glbimg.com/b.jpg" /> texto]]></description></item>
+<item><title>Matéria com imagem insegura</title><link>https://g1.globo.com/3</link><media:content url="http://x.com/c.jpg"/></item>
+<item><title>Matéria sem nenhuma imagem</title><link>https://g1.globo.com/4</link></item></channel></rss>`;
+  const it = parseRss(x);
+  assert.equal(it[0].image, "https://s2.glbimg.com/a.jpg");
+  assert.equal(it[1].image, "https://s2.glbimg.com/b.jpg");
+  assert.equal(it[2].image, "");
+  assert.equal(it[3].image, "");
+});

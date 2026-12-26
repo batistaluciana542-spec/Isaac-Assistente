@@ -179,3 +179,6 @@ html.theme-light .keys-modal{filter:none}
 .nw-card{display:flex;flex-direction:column;overflow:hidden;max-height:88dvh}
 .nw-card .keys-head{flex:0 0 auto}
 .nw-card #nw-list{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-right:.25rem}
+.nw-item.nw-has-img{flex-direction:column;gap:.5rem}
+.nw-img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:.9rem;background:#282a2c;display:block}
+.nw-txt{display:flex;flex-direction:column;gap:.2rem}

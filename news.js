@@ -5,6 +5,22 @@ const FEEDS = [
 ];
 const unxml = s => String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
+// Procura a imagem da matéria: media:content/thumbnail, enclosure ou <img> dentro da descrição. Só aceita https.
+function findImage(block) {
+  const raw = block.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const tries = [
+    /<media:(?:content|thumbnail)\b[^>]*?\burl=["']([^"']+)["']/i,
+    /<enclosure\b[^>]*?\burl=["']([^"']+)["'][^>]*?type=["']image/i,
+    /<enclosure\b[^>]*?type=["']image[^>]*?\burl=["']([^"']+)["']/i,
+    /<img\b[^>]*?\bsrc=["']([^"']+)["']/i
+  ];
+  for (const re of tries) {
+    const u = (raw.match(re) || [])[1];
+    if (u && /^https:\/\//i.test(u) && u.length < 500) return u;
+  }
+  return "";
+}
+
 export function parseRss(xml, max = 30) {
   const out = [];
   for (const m of String(xml || "").matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
@@ -14,7 +30,7 @@ export function parseRss(xml, max = 30) {
     const source = unxml((block.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1]);
     const date = unxml((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1]);
     if (title.length < 8 || !/^https?:\/\//i.test(link)) continue;
-    out.push({ title: title.slice(0, 220), url: link, source: source || "", date });
+    out.push({ title: title.slice(0, 220), url: link, source: source || "", date, image: findImage(block) });
     if (out.length >= max) break;
   }
   return out;

@@ -20,7 +20,7 @@
    const r=await fetch('/api/noticias',{headers:Isaac.headers()});
    const d=await r.json();
    const items=d.items||[];
-   list.innerHTML=items.length?items.map((n,i)=>'<a class="nw-item" href="'+esc(n.url)+'" target="_blank" rel="noopener noreferrer"><span>'+(i+1)+'. '+esc(n.title)+'</span>'+(n.source?'<small>'+esc(n.source)+'</small>':'')+'</a>').join(''):'<p class="keys-empty">Não consegui buscar as notícias agora. Tente de novo em instantes.</p>';
+   list.innerHTML=items.length?items.map((n,i)=>'<a class="nw-item'+(n.image?' nw-has-img':'')+'" href="'+esc(n.url)+'" target="_blank" rel="noopener noreferrer">'+(n.image?'<img class="nw-img" src="'+esc(n.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<span class="nw-txt"><span>'+esc(n.title)+'</span>'+(n.source?'<small>'+esc(n.source)+'</small>':'')+'</span></a>').join(''):'<p class="keys-empty">Não consegui buscar as notícias agora. Tente de novo em instantes.</p>';
   }catch(_){list.innerHTML='<p class="keys-empty">Sem conexão para buscar as notícias.</p>'}
  }
  function open(){build();modal.hidden=false;load()}
