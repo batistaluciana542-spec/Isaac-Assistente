@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#131314">
+<title>Testar a API do Isaac</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#131314;color:#e3e3e3;font-family:system-ui,sans-serif;padding:1rem;max-width:34rem;margin-inline:auto}
+h1{font-size:1.2rem;margin:.5rem 0}p{color:#c4c7c5;font-size:.85rem;line-height:1.4}
+label{display:block;font-size:.8rem;color:#c4c7c5;margin:.9rem 0 .3rem}
+input,textarea{width:100%;background:#1e1f20;border:1px solid #333537;border-radius:.75rem;color:#e3e3e3;padding:.7rem;font-size:.95rem;font-family:inherit}
+textarea{min-height:5rem;resize:vertical}
+button{margin-top:.9rem;width:100%;background:#4c8df6;color:#fff;border:0;border-radius:.75rem;padding:.8rem;font-size:1rem;font-weight:600}
+button:disabled{opacity:.5}
+.box{margin-top:1rem;background:#1e1f20;border:1px solid #333537;border-radius:.9rem;padding:.9rem;white-space:pre-wrap;word-break:break-word;font-size:.9rem;line-height:1.5}
+.ok{border-color:#2e7d32}.err{border-color:#c62828;color:#f28b82}.meta{color:#9aa0a6;font-size:.75rem;margin-top:.6rem}
+a{color:#a8c7fa}
+</style>
+</head>
+<body>
+<h1>Testar a API do Isaac</h1>
+<p>Cole a sua chave (<code>isk_…</code>), escreva uma pergunta e toque em Enviar. A chave só é usada nesta chamada e não fica salva.</p>
+<label for="k">Chave de API</label>
+<input id="k" type="password" placeholder="isk_..." autocomplete="off" autocapitalize="off" spellcheck="false">
+<label for="m">Pergunta</label>
+<textarea id="m">Quem foi Santos Dumont?</textarea>
+<button id="go" type="button">Enviar</button>
+<div id="out"></div>
+<p class="meta"><a href="/">Voltar ao Isaac</a></p>
+<script>
+const $=id=>document.getElementById(id);
+$('go').addEventListener('click',async()=>{
+ const key=$('k').value.trim(),message=$('m').value.trim(),out=$('out');
+ if(!key||!message){out.innerHTML='<div class="box err">Preencha a chave e a pergunta.</div>';return}
+ $('go').disabled=true;out.innerHTML='<div class="box">Enviando…</div>';
+ const t0=performance.now();
+ try{
+  const r=await fetch('/v1/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({message})});
+  const d=await r.json().catch(()=>({}));
+  const ms=Math.round(performance.now()-t0);
+  const box=document.createElement('div');box.className='box '+(r.ok&&d.ok?'ok':'err');
+  if(r.ok&&d.ok){
+   box.textContent=d.response;
+   const meta=document.createElement('div');meta.className='meta';
+   meta.textContent='✔ Chave aceita · HTTP '+r.status+' · '+ms+' ms'+(d.searched?' · pesquisou na web':'')+((d.sources||[]).length?'\nFontes: '+d.sources.map(s=>s.title).join(' | '):'');
+   out.replaceChildren(box,meta);
+  }else{
+   box.textContent='✘ HTTP '+r.status+' — '+(d.error||'erro desconhecido')+(d.code?' ('+d.code+')':'');
+   out.replaceChildren(box);
+  }
+ }catch(e){const b=document.createElement('div');b.className='box err';b.textContent='Não consegui chamar a API: '+e.message;out.replaceChildren(b)}
+ $('go').disabled=false;
+});
+</script>
+</body>
+</html>
