@@ -692,3 +692,31 @@ export async function primorisStats(owner){
 
 export async function getUserDb(owner){return getDB(owner);}
 export function persistUserDb(db){return save(db);}
+
+// ---- Painel "Minhas coisas": lista e edita o que a pessoa já guardou (lembretes/tarefas, compras, notas) ----
+export async function panelData(owner){
+  const db=await getDB(owner);
+  const byDate=(a,b)=>String((a.date||"9999")+(a.dueTime||"")).localeCompare(String((b.date||"9999")+(b.dueTime||"")));
+  return {
+    tasks:db.tasks.slice().sort((a,b)=>(a.done===b.done?byDate(a,b):(a.done?1:-1))).slice(0,200).map(t=>({id:t.id,title:t.title,date:t.date||null,time:t.dueTime||null,done:!!t.done})),
+    shopping:db.shopping.slice().sort((a,b)=>(a.done===b.done?0:(a.done?1:-1))).slice(0,300).map(s=>({id:s.id,text:s.text,done:!!s.done})),
+    notes:db.notes.slice().reverse().slice(0,200).map(n=>({id:n.id,text:n.text,createdAt:n.createdAt}))
+  };
+}
+export async function panelAction(owner,{kind,id,op}){
+  const db=await getDB(owner);
+  id=String(id||"");
+  const lists={tasks:["tasks","reminders"],shopping:["shopping"],notes:["notes"]}[kind];
+  if(!lists||!id)return {ok:false,error:"Pedido inválido."};
+  const main=db[lists[0]].find(x=>x.id===id);
+  if(!main)return {ok:false,error:"Item não encontrado."};
+  if(op==="toggle"&&kind!=="notes"){
+    const done=!main.done;
+    for(const l of lists)for(const x of db[l])if(x.id===id){x.done=done;if(kind==="tasks")x.completedAt=done?new Date().toISOString():undefined;}
+  }else if(op==="delete"){
+    for(const l of lists)db[l]=db[l].filter(x=>x.id!==id);
+    if(kind==="tasks")db.events=db.events.filter(x=>x.id!==id);
+  }else return {ok:false,error:"Ação inválida."};
+  await save(db);
+  return {ok:true};
+}

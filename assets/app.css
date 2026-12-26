@@ -157,3 +157,13 @@ html.theme-light img,html.theme-light video,html.theme-light canvas,html.theme-l
 .keys-docs summary{cursor:pointer;padding:.3rem 0}
 .keys-docs pre{background:#131314;border-radius:.7rem;padding:.7rem;overflow-x:auto;font-size:.7rem;color:#e3e3e3;margin:.4rem 0;white-space:pre}
 html.theme-light .keys-modal{filter:none}
+
+.mc-tabs{display:flex;gap:.4rem;margin:.6rem 0}
+.mc-tab{flex:1;padding:.5rem;border-radius:999px;border:1px solid #333537;color:#c4c7c5;font-size:.8rem}
+.mc-tab.on{background:#4c8df6;border-color:#4c8df6;color:#fff}
+.mc-item{display:flex;align-items:center;gap:.6rem;padding:.65rem .1rem;border-top:1px solid #333537}
+.mc-text{flex:1;min-width:0;word-break:break-word;line-height:1.35}
+.mc-item.done .mc-text{text-decoration:line-through;color:#9aa0a6}
+.mc-check{flex:none;width:1.4rem;height:1.4rem;border-radius:.4rem;border:2px solid #5f6368;color:#fff;font-size:.85rem;line-height:1;display:flex;align-items:center;justify-content:center}
+.mc-check.on{background:#34a853;border-color:#34a853}
+.mc-del{flex:none;opacity:.7;padding:.25rem .4rem;border-radius:.5rem}

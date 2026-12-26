@@ -7,7 +7,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { URL } from "node:url";
 import { buildQueries, buildSearchQuery, buildResearchPlan, buildResearchContext, sanitizeWebText, rankSources, extractMainTerms, normalize } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
-import { runPrimorisAction, primorisStats, recentProactiveNotifications, getUserDb, persistUserDb, checkUpcomingEvents, markEventProactive, saveProactiveNotification, hasNotification } from "./primoris-capabilities.js";
+import { runPrimorisAction, primorisStats, recentProactiveNotifications, getUserDb, persistUserDb, panelData, panelAction, checkUpcomingEvents, markEventProactive, saveProactiveNotification, hasNotification } from "./primoris-capabilities.js";
 import { authInfo, userFromRequest } from "./auth.js";
 import { loadMemory, saveMemory } from "./memory.js";
 import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer, extractCorrection, extractFact, applyFeedback } from "./brain.js";
@@ -2545,6 +2545,12 @@ http.createServer(async(req,res)=>{
   }
   if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/health"){
    if(!protectApi(req,res))return;
+  }
+  if(u.pathname==="/api/minhas-coisas"||u.pathname==="/api/minhas-coisas/acao"){
+   const user=await userFromRequest(req);
+   if(!user)return json(res,401,{ok:false,error:"Entre na sua conta para ver o que você guardou.",code:"login_required"});
+   if(u.pathname==="/api/minhas-coisas"&&req.method==="GET")return json(res,200,{ok:true,...await panelData(user.id)});
+   if(req.method==="POST"){const body=await readBody(req).catch(()=>({}));const r=await panelAction(user.id,body||{});return json(res,r.ok?200:400,r);}
   }
   if(u.pathname==="/api/keys"||u.pathname==="/api/keys/revoke"){
    const user=await userFromRequest(req);
