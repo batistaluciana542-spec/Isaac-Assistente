@@ -157,33 +157,33 @@
                             Olá, como posso ajudar hoje?
                         </h1>
                         <p class="text-base sm:text-lg text-[#c4c7c5]/80 font-normal">
-                            Pergunte, pesquise na web, faça contas ou converse por voz com o Isaac.
+                            Veja as notícias, cotações, seus lembretes ou converse por voz com o Isaac.
                         </p>
                     </div>
 
                     <div class="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
-                        <button type="button" data-action="suggestion" data-prompt="Quanto é 25 vezes 4?" class="suggestion-card card-blue group">
+                        <button type="button" data-action="open-news" class="suggestion-card card-blue group">
                             <div class="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-400/25 flex items-center justify-center mb-4 text-blue-400 group-hover:scale-105 transition-transform">
-                                <i data-lucide="calculator" class="w-5 h-5"></i>
+                                <i data-lucide="newspaper" class="w-5 h-5"></i>
                             </div>
-                            <div class="text-sm font-semibold text-white mb-1">Contas e cálculos</div>
-                            <div class="text-xs text-[#c4c7c5]/75 leading-relaxed">Resolve contas na hora, sem precisar de internet</div>
+                            <div class="text-sm font-semibold text-white mb-1">Notícias de hoje</div>
+                            <div class="text-xs text-[#c4c7c5]/75 leading-relaxed">As principais manchetes, com link para ler</div>
                         </button>
 
-                        <button type="button" data-action="suggestion" data-prompt="Quem foi Santos Dumont?" class="suggestion-card card-purple group">
+                        <button type="button" data-action="suggestion" data-prompt="Quanto está o dólar hoje?" class="suggestion-card card-purple group">
                             <div class="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-400/25 flex items-center justify-center mb-4 text-purple-400 group-hover:scale-105 transition-transform">
-                                <i data-lucide="search" class="w-5 h-5"></i>
+                                <i data-lucide="circle-dollar-sign" class="w-5 h-5"></i>
                             </div>
-                            <div class="text-sm font-semibold text-white mb-1">Pesquisar um assunto</div>
-                            <div class="text-xs text-[#c4c7c5]/75 leading-relaxed">Busca em fontes da web e mostra de onde veio</div>
+                            <div class="text-sm font-semibold text-white mb-1">Dólar e euro</div>
+                            <div class="text-xs text-[#c4c7c5]/75 leading-relaxed">Cotação do dia, na hora</div>
                         </button>
 
-                        <button type="button" data-action="suggestion" data-prompt="Como funciona um ventilador?" class="suggestion-card card-cyan group">
+                        <button type="button" data-action="open-panel" class="suggestion-card card-cyan group">
                             <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center mb-4 text-sky-400 group-hover:scale-105 transition-transform">
-                                <i data-lucide="lightbulb" class="w-5 h-5"></i>
+                                <i data-lucide="list-checks" class="w-5 h-5"></i>
                             </div>
-                            <div class="text-sm font-semibold text-white mb-1">Entender como funciona</div>
-                            <div class="text-xs text-[#c4c7c5]/75 leading-relaxed">Explicações curtas, tiradas das fontes que ele leu</div>
+                            <div class="text-sm font-semibold text-white mb-1">Minhas coisas</div>
+                            <div class="text-xs text-[#c4c7c5]/75 leading-relaxed">Lembretes, lista de compras e notas</div>
                         </button>
 
                         <button type="button" data-action="open-voice" class="suggestion-card card-amber group">
