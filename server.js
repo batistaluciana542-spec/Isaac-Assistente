@@ -28,6 +28,7 @@ import { searchPersistentLearning, formatLearningContext } from "./learning-sear
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
 import { localSkill, isConversationalReply } from "./local-skills.js";
 import { reviewDraft } from "./draft-review.js";
+import { createKey, listKeys, revokeKey, findKey, parseKey, keyRate, LIMITS as KEY_LIMITS } from "./apikeys.js";
 import { parseWordMeaning, lookupWord, formatWordAnswer } from "./dictionary.js";
 import { resolveOptionPick, extractiveAnswer, followUpQuote, parseQuoteRequest, answerQuote, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
 
@@ -2506,8 +2507,65 @@ http.createServer(async(req,res)=>{
   const u=new URL(req.url,"http://localhost");
   if(u.pathname==="/api/health")return json(res,200,{ok:true,engine:"Isaac Core",aiModelApi:false,searchApi:searchApiProvider()||false,providers:[],localModel:localModelInfo(),grok:groqStatus(),persistence:persistenceInfo(),webResearch:true,localLearning:true,logging:true});
   if(u.pathname==="/api/local-model/status"&&req.method==="GET")return json(res,200,{ok:true,...await localModelStatus()});
+  // ---- API pública do Isaac: cada pessoa com conta cria as próprias chaves (isk_...) ----
+  if(u.pathname==="/v1/info"&&req.method==="GET"){
+   return json(res,200,{ok:true,name:"Isaac API",version:"v1",endpoint:"/v1/chat",method:"POST",
+    authentication:"Authorization: Bearer isk_... (crie sua chave no Isaac, menu do perfil → Chaves de API)",
+    request:{message:"string (até 4000 caracteres)",sessionId:"string opcional"},
+    response:{ok:"boolean",response:"string",sources:"[{title,url}]",sessionId:"string",searched:"boolean",requestId:"string"},
+    limits:{perMinute:KEY_LIMITS.perMinute,perDay:KEY_LIMITS.perDay},
+    notes:"A API responde perguntas e pesquisas. Lembretes, anotações e lista de compras não ficam disponíveis por chave."});
+  }
+  if(u.pathname==="/v1/chat"&&req.method==="POST"){
+   const ip=clientIp(req);
+   const bad=(status,error,code)=>{
+    if(status===401){const b=rateAllowed("v1bad|"+ip);if(!b.ok)return json(res,429,{ok:false,error:"Muitas tentativas com chave inválida. Aguarde um pouco.",code:"too_many_bad_keys"});}
+    return json(res,status,{ok:false,error,code});
+   };
+   const supplied=String(req.headers.authorization||req.headers["x-api-key"]||"").replace(/^Bearer\s+/i,"").trim();
+   const parsed=parseKey(supplied);
+   if(!parsed)return bad(401,"Chave de API ausente ou inválida. Envie Authorization: Bearer isk_...","invalid_api_key");
+   const kdb=await getUserDb(parsed.owner);
+   const rec=findKey(kdb,parsed.secret);
+   if(!rec)return bad(401,"Chave de API ausente ou inválida.","invalid_api_key");
+   const rate=keyRate(rec.id);
+   res.setHeader("X-RateLimit-Remaining-Minute",String(rate.remainingMinute??0));
+   if(!rate.ok){res.setHeader("Retry-After",String(rate.retryAfter));return json(res,429,{ok:false,error:rate.reason==="day"?"Limite diário da chave atingido.":"Limite por minuto da chave atingido.",code:"rate_limited",retryAfter:rate.retryAfter});}
+   let body;try{body=await readBody(req);}catch{return json(res,400,{ok:false,error:"JSON inválido.",code:"bad_json"});}
+   const message=String(body?.message??body?.question??"").trim();
+   if(!message)return json(res,400,{ok:false,error:"Informe a mensagem.",code:"message_required"});
+   if(message.length>4000)return json(res,400,{ok:false,error:"Mensagem acima de 4000 caracteres.",code:"message_too_long"});
+   rec.uses=(rec.uses||0)+1;rec.lastUsedAt=new Date().toISOString();
+   if(Date.now()-(globalThis.__keyPersistAt?.get(rec.id)||0)>60000){(globalThis.__keyPersistAt??=new Map()).set(rec.id,Date.now());persistUserDb(kdb);}
+   const started=performance.now();
+   const sid="api-"+rec.id+"-"+String(body.sessionId||"default").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,40);
+   const result=await handleChat({question:message,sessionId:sid,deep:body.deep===true,_requestId:req.isaacRequestId,_userId:null,_apiClient:true});
+   log("API_V1","Chamada com chave própria",{keyId:rec.id,durationMs:Math.round(performance.now()-started),provider:result.provider,searched:result.searched});
+   return json(res,200,{ok:true,response:result.answer,sources:(result.sources||[]).slice(0,8).map(x=>({title:String(x.title||"").slice(0,160),url:String(x.url||"")})),sessionId:String(body.sessionId||"default"),searched:!!result.searched,requestId:req.isaacRequestId});
+  }
   if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/health"){
    if(!protectApi(req,res))return;
+  }
+  if(u.pathname==="/api/keys"||u.pathname==="/api/keys/revoke"){
+   const user=await userFromRequest(req);
+   if(!user)return json(res,401,{ok:false,error:"Entre na sua conta para gerenciar chaves de API.",code:"login_required"});
+   const kdb=await getUserDb(user.id);
+   if(u.pathname==="/api/keys"&&req.method==="GET")return json(res,200,{ok:true,keys:listKeys(kdb),limits:KEY_LIMITS});
+   if(u.pathname==="/api/keys"&&req.method==="POST"){
+    const body=await readBody(req).catch(()=>({}));
+    const made=createKey(kdb,body?.name);
+    if(made.error)return json(res,400,{ok:false,error:made.error});
+    await persistUserDb(kdb);
+    log("API_KEYS","Chave criada",{owner:user.id,keyId:made.record.id});
+    return json(res,200,{ok:true,key:made.key,record:made.record,notice:"Guarde esta chave agora: ela não será mostrada de novo."});
+   }
+   if(u.pathname==="/api/keys/revoke"&&req.method==="POST"){
+    const body=await readBody(req).catch(()=>({}));
+    if(!revokeKey(kdb,body?.id))return json(res,404,{ok:false,error:"Chave não encontrada."});
+    await persistUserDb(kdb);
+    log("API_KEYS","Chave apagada",{owner:user.id,keyId:String(body.id)});
+    return json(res,200,{ok:true});
+   }
   }
   if(u.pathname==="/api/admin/isaac-key"&&req.method==="POST"){
    const body=await readBody(req);
