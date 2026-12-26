@@ -210,3 +210,17 @@ test("cotação: 'Dólar comparado ao real' e 'Quanto tá?' depois dele", async 
   assert.equal(followUpQuote("Quanto tá?", enc, "Dólar comparado ao real")?.code, "USD");
   assert.equal(followUpQuote("Quanto tá?", enc, "Bom dia"), null);
 });
+import { parseConversionRequest, answerConversion } from "../assistant-tools.js";
+test("conversão de moedas: entende o pedido e calcula com a cotação", async () => {
+  const c = parseConversionRequest("Quanto seria 5 reais em dólar?");
+  assert.deepEqual([c.amount, c.from.code, c.to.code], [5, "BRL", "USD"]);
+  assert.equal(parseConversionRequest("converte 1.500,50 reais para euro").amount, 1500.5);
+  assert.equal(parseConversionRequest("R$ 200 em dólar").from.code, "BRL");
+  assert.equal(parseConversionRequest("Quanto está o dólar hoje?"), null);
+  assert.equal(parseConversionRequest("quanto é 5 vezes 4"), null);
+  const f = async () => ({ ok: true, json: async () => ({ USDBRL: { bid: "5.00", create_date: "2026-12-26 10:00:00", pctChange: "0" } }) });
+  const r = await answerConversion(parseConversionRequest("50 reais em dólar"), { fetchFn: f });
+  assert.match(r.answer, /US\$ 10,00/);
+  const bad = await answerConversion(parseConversionRequest("50 reais em dólar"), { fetchFn: async () => { throw new Error("x"); } });
+  assert.equal(bad.ok, false);
+});

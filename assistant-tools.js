@@ -424,6 +424,52 @@ export async function answerQuote(asset, ctx = {}) {
   return { ok: true, answer: `${art} ${asset.name} está em **${brl(r.value)}**${sign}${r.when ? ` — atualizado em ${r.when}` : ""}.\nFonte: ${r.source.title}. Valores de câmbio variam ao longo do dia e podem diferir do que o seu banco cobra.`, sources: [r.source] };
 }
 
+// ---------- Conversão de moedas ("quanto seria 5 reais em dólar?") ----------
+const CONV_CUR = [
+  { re: "reais|real|brl", code: "BRL", sym: "R$" },
+  { re: "dolares|dolar|usd", code: "USD", sym: "US$" },
+  { re: "euros|euro|eur", code: "EUR", sym: "€" },
+  { re: "libras|libra|gbp", code: "GBP", sym: "£" },
+  { re: "bitcoins|bitcoin|btc", code: "BTC", sym: "BTC" },
+];
+const curOf = w => CONV_CUR.find(c => new RegExp("^(?:" + c.re + ")$").test(w));
+export function parseAmount(str) {
+  let t = String(str).trim();
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+  else t = t.replace(",", ".");
+  const v = Number(t);
+  return Number.isFinite(v) ? v : NaN;
+}
+export function parseConversionRequest(input) {
+  let n = norm(input).replace(/\s+/g, " ");
+  if (!n || n.length > 120) return null;
+  n = n.replace(/r\$\s*(\d[\d.,]*)/g, "$1 reais").replace(/(?:us\$|\$)\s*(\d[\d.,]*)/g, "$1 dolares").replace(/€\s*(\d[\d.,]*)/g, "$1 euros").replace(/£\s*(\d[\d.,]*)/g, "$1 libras");
+  n = n.replace(/[?!;]+/g, " ").replace(/[.,]+(?=\s|$)/g, "").replace(/\s+/g, " ").trim();
+  const all = CONV_CUR.map(c => c.re).join("|");
+  const m = n.match(new RegExp("(\\d+(?:[.,]\\d+)*)\\s*(" + all + ")\\s+(?:em|para|pra|vira|viram|dao|da|sao|equivale a|equivalem a)\\s+(?:o |a |os |as )?(" + all + ")\\b"));
+  if (!m) return null;
+  const from = curOf(m[2]), to = curOf(m[3]), amount = parseAmount(m[1]);
+  if (!from || !to || from.code === to.code || !(amount >= 0)) return null;
+  return { amount, from, to };
+}
+function fmtMoney(v, cur) {
+  if (cur.code === "BTC") return Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 8 }) + " BTC";
+  return cur.sym + " " + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+export async function answerConversion(conv, ctx = {}) {
+  const rate = async cur => {
+    if (cur.code === "BRL") return { ok: true, value: 1 };
+    const asset = QUOTE_ASSETS.find(a => a.code === cur.code);
+    return fetchQuote(asset, ctx);
+  };
+  const [a, b] = await Promise.all([rate(conv.from), rate(conv.to)]);
+  if (!a.ok || !b.ok) return { ok: false, answer: "Não consegui buscar a cotação agora para fazer essa conversão. Tente de novo em instantes.", sources: [] };
+  const result = conv.amount * a.value / b.value;
+  const src = [a, b].find(x => x.source)?.source;
+  const rateTxt = [[conv.from, a], [conv.to, b]].filter(([c]) => c.code !== "BRL").map(([c, r]) => `1 ${c.code} = ${fmtMoney(r.value, CONV_CUR[0])}`).join(" e ");
+  return { ok: true, answer: `${fmtMoney(conv.amount, conv.from)} equivalem a **${fmtMoney(result, conv.to)}**.\nCotação usada: ${rateTxt}${src ? ` (${src.title})` : ""}. O valor muda ao longo do dia e pode diferir do que o seu banco cobra.`, sources: src ? [src] : [] };
+}
+
 // "Qual o valor dele?", "e o euro?" logo depois de uma cotação: reaproveita a moeda da última resposta.
 export function followUpQuote(input, lastAssistantText, lastUserText = "") {
   const n = norm(input).replace(/[?!.,;:]+/g, " ").replace(/\s+/g, " ").trim();

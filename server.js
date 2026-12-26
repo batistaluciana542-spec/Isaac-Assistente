@@ -32,7 +32,7 @@ import { fetchNews, parseNewsRequest, formatNews } from "./news.js";
 import { generateVapid, endpointAllowed, endpointHash, sendPush } from "./push.js";
 import { createKey, listKeys, revokeKey, findKey, parseKey, keyRate, LIMITS as KEY_LIMITS } from "./apikeys.js";
 import { parseWordMeaning, lookupWord, formatWordAnswer } from "./dictionary.js";
-import { resolveOptionPick, extractiveAnswer, followUpQuote, parseQuoteRequest, answerQuote, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
+import { resolveOptionPick, extractiveAnswer, followUpQuote, parseQuoteRequest, answerQuote, parseConversionRequest, answerConversion, parseTranslateRequest, translateText, parseSummarizeRequest, summarizeText, summarizeUrl, parseUserCorrection, makeTaughtEntry, saveTaught, findTaught } from "./assistant-tools.js";
 
 const PORT=process.env.PORT||3000,HOST="0.0.0.0";
 const SECURITY={
@@ -1547,6 +1547,14 @@ async function handleChat(b, progress=()=>{}){
  {
   const sessionId=String(b.sessionId||"default");
   const llmCtx={ask:askLanguageModel,llmAvailable:languageModelAvailable(),extractText:html=>extractMainText(html)||clean(html)};
+  {
+   const conv=parseConversionRequest(rawQuestion);
+   if(conv){
+    progress("pesquisando","Buscando a cotação para converter");
+    const r=await answerConversion(conv);
+    return finishAssistantTool({sessionId,rawQuestion,answer:r.answer,kind:"cotacao",intent:"COTACAO",sources:r.sources,searched:r.ok});
+   }
+  }
   let quote=parseQuoteRequest(rawQuestion);
   if(!quote){const hist=await recentConversation(sessionId,4);const lastA=[...hist].reverse().find(m=>m.role==="assistant");const lastU=[...hist].reverse().find(m=>m.role==='user'&&String(m.content||'').trim()!==String(rawQuestion||'').trim());quote=followUpQuote(rawQuestion,lastA?.content,lastU?.content);}
   if(quote){
