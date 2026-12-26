@@ -346,29 +346,18 @@
         <span id="toast-msg">Copiado!</span>
     </div>
 
-    <!-- Conversa por voz: esfera, estado, legenda e câmera -->
+    <!-- Conversa por voz: esfera, estado e legenda -->
     <div id="voiceOverlay" aria-hidden="true" role="dialog" aria-label="Conversa por voz">
         <canvas id="energyCanvas"></canvas>
         <button type="button" id="voiceClose" data-action="close-voice" aria-label="Fechar conversa por voz">
             <i data-lucide="x" class="w-5 h-5"></i>
         </button>
-        <div id="isaacCameraRecording" aria-live="polite">● CÂMERA GRAVANDO</div>
-        <button id="isaacCameraCallButton" type="button" aria-label="Iniciar chamada automática da câmera">Iniciar</button>
         <div id="isaacActivity" role="status" aria-live="polite">PRONTO</div>
         <div id="voiceCaption" aria-live="polite">
             <div id="voiceCaptionUser"></div>
             <div id="voiceCaptionIsaac"></div>
         </div>
         <div id="voiceHint">Toque na esfera para falar</div>
-        <div id="isaacCameraQuestion" aria-hidden="true">
-            <div id="isaacCameraQuestionCard" role="dialog" aria-modal="true" aria-labelledby="isaacCameraQuestionTitle">
-                <div id="isaacCameraQuestionTitle">Enviar Perguntas?</div>
-                <div id="isaacCameraQuestionActions">
-                    <button id="isaacCameraQuestionYes" type="button">SIM</button>
-                    <button id="isaacCameraQuestionNo" type="button">NÃO</button>
-                </div>
-            </div>
-        </div>
     </div>
 
     <!-- Monitor técnico (logs, fontes, voz, backup) -->
@@ -396,7 +385,6 @@
     <script src="/assets/js/instalar.js"></script>
     <script src="/assets/js/esfera-voz.js"></script>
     <script src="/assets/js/monitor.js"></script>
-    <script src="/assets/js/camera.js"></script>
     <script src="/assets/js/proativo.js"></script>
     <script src="/assets/js/app.js"></script>
 </body>

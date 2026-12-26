@@ -14,21 +14,6 @@
 
 /* ===== base (continuação) ===== */
 #isaacMonitorPanel button{pointer-events:auto}
-#isaacCameraQuestion{position:fixed;inset:0;z-index:100001;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.42);backdrop-filter:blur(3px);pointer-events:auto}
-#isaacCameraQuestion.open{display:flex}
-#isaacCameraQuestionCard{width:min(88vw,380px);padding:26px 22px 22px;border:1px solid rgba(95,220,255,.36);border-radius:22px;background:rgba(3,9,18,.96);box-shadow:0 0 35px rgba(40,180,255,.2),inset 0 1px rgba(255,255,255,.05);text-align:center;color:#eafcff;font-family:Arial,sans-serif}
-#isaacCameraQuestionTitle{font-size:20px;font-weight:700;letter-spacing:.3px;margin-bottom:20px}
-#isaacCameraQuestionActions{display:flex;justify-content:center;gap:12px}
-#isaacCameraQuestionActions button{min-width:105px;height:44px;border-radius:13px;border:1px solid rgba(100,220,255,.35);background:rgba(50,180,255,.12);color:#dffaff;font:700 12px Arial,sans-serif;letter-spacing:1px;cursor:pointer}
-#isaacCameraQuestionActions button:active{transform:scale(.96)}
-#isaacCameraQuestionNo{background:rgba(255,255,255,.05)!important;border-color:rgba(180,210,220,.22)!important}
-#isaacCameraRecording{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99997;display:none;padding:7px 12px;border:1px solid rgba(255,90,90,.35);border-radius:999px;background:rgba(30,5,8,.82);color:#ffd9dc;font:700 10px Arial,sans-serif;letter-spacing:1.4px;pointer-events:none}
-#isaacCameraRecording.open{display:block}
-#isaacCameraCallButton{position:fixed;top:56px;right:10px;z-index:99997;height:38px;padding:0 13px;border:1px solid rgba(95,220,255,.42);border-radius:11px;background:rgba(4,12,22,.9);color:#bff5ff;font:700 10px Arial,sans-serif;letter-spacing:1px;box-shadow:0 0 16px rgba(40,180,255,.14);cursor:pointer;pointer-events:auto;touch-action:manipulation}
-#isaacCameraCallButton:active{transform:scale(.96)}
-#isaacCameraCallButton.recording{border-color:rgba(255,90,90,.5);color:#ffd9dc;background:rgba(30,5,8,.9)}
-#isaacCameraRecording:before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:#ff5b63;box-shadow:0 0 9px rgba(255,91,99,.9);animation:isaacCameraPulse 1s infinite}
-@keyframes isaacCameraPulse{0%,100%{opacity:1}50%{opacity:.35}}
 #isaacMonitorPanel{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.97);color:#d9f7ff;font-family:Arial,sans-serif;display:none;overflow:auto}
 #isaacMonitorPanel.open{display:block}
 #isaacMonitorHead{position:sticky;top:0;background:#05070b;border-bottom:1px solid rgba(100,220,255,.22);padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
@@ -315,4 +300,3 @@
 #voiceCaptionUser{color:#8fa9b3;font-size:12.5px;margin-bottom:6px}
 #voiceCaptionUser:empty,#voiceCaptionIsaac:empty{display:none}
 #voiceHint{position:absolute;left:0;right:0;bottom:calc(22px + env(safe-area-inset-bottom));text-align:center;font:500 12px Arial,sans-serif;letter-spacing:.6px;color:#6f8f9a;pointer-events:none;z-index:2}
-#isaacCameraCallButton{top:calc(10px + env(safe-area-inset-top))!important;left:12px!important;right:auto!important}

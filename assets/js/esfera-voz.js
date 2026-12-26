@@ -1083,7 +1083,7 @@
             function closeIsaacCameraQuestion(discard=false){
                 const modal=document.getElementById('isaacCameraQuestion');
                 if(modal){modal.classList.remove('open');modal.setAttribute('aria-hidden','true');}
-                if(window.stopIsaacCameraRecording){
+                if(false){
                     try{window.stopIsaacCameraRecording();}catch(_){ }
                 }
             }
