@@ -776,6 +776,11 @@ function decodeSearchUrl(raw){
   const u=new URL(url,"https://www.google.com");
   const redirected=u.searchParams.get("uddg")||u.searchParams.get("q")||u.searchParams.get("url");
   if(redirected)url=decodeURIComponent(redirected);
+  // Bing: https://www.bing.com/ck/a?...&u=a1<base64url do endereço real>
+  if(/bing\.com$/i.test(u.hostname)&&/^\/ck\/a/.test(u.pathname)){
+   const enc=u.searchParams.get("u")||"";
+   if(/^a1/.test(enc)){const real=Buffer.from(enc.slice(2).replace(/-/g,"+").replace(/_/g,"/"),"base64").toString("utf8");if(/^https?:\/\//i.test(real))url=real;}
+  }
  }catch{}
  return url;
 }
@@ -830,7 +835,9 @@ async function searchWeb(query){
  const apiItems=await searchApi(query);
  if(apiItems.length)return apiItems;
  const q=encodeURIComponent(query),targets=[
-  "https://html.duckduckgo.com/html/?q="+q,
+  "https://html.duckduckgo.com/html/?q="+q+"&kl=br-pt",
+  "https://www.bing.com/search?q="+q+"&setlang=pt-BR&cc=BR",
+  "https://www.mojeek.com/search?q="+q,
   "https://www.google.com/search?q="+q+"&hl=pt-BR"
  ];
  const settled=await Promise.allSettled(targets.map(async target=>{
@@ -842,14 +849,18 @@ async function searchWeb(query){
     let m;
     while((m=re.exec(html))&&out.length<25){
      const url=decodeSearchUrl(m[1]),title=anchorText(m[2]);
-     if(!/^https?:\/\//i.test(url)||/duckduckgo\.com|google\.com/i.test(new URL(url).hostname)||title.length<4)continue;
+     if(!/^https?:\/\//i.test(url)||/(?:duckduckgo|google|bing|microsoft|mojeek|msn|live)\.com$/i.test(new URL(url).hostname)||title.length<4)continue;
      if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
     }
+    log("SEARCH_WEB","Motor de busca respondeu",{engine:new URL(target).hostname,results:out.length});
     return out;
-   },{retries:0,timeout:1800,baseDelay:0});
-  }catch{return [];}
+   },{retries:0,timeout:5000,baseDelay:0});
+  }catch(e){log("SEARCH_WEB","Motor de busca falhou",{engine:new URL(target).hostname,error:String(e?.message||e).slice(0,100)});return [];}
  }));
- return settled.flatMap(x=>x.status==="fulfilled"?x.value:[]).slice(0,30);
+ // Intercala os motores (1º de cada, 2º de cada…) e remove endereços repetidos, para não depender de um só.
+ const lists=settled.map(x=>x.status==="fulfilled"?x.value:[]),merged=[],seen=new Set();
+ for(let i=0;i<10;i++)for(const l of lists){const it=l[i];if(it&&!seen.has(it.url)){seen.add(it.url);merged.push(it);}}
+ return merged.slice(0,30);
 }
 async function fetchPages(results){
  const selected=results.slice(0,10);
