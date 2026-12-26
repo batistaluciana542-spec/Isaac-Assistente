@@ -5,7 +5,7 @@ const FEEDS = [
 ];
 const unxml = s => String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
-export function parseRss(xml, max = 8) {
+export function parseRss(xml, max = 30) {
   const out = [];
   for (const m of String(xml || "").matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
     const block = m[0];
@@ -27,7 +27,7 @@ export async function fetchNews(fetchImpl = fetch, now = Date.now()) {
     try {
       const r = await fetchImpl(url, { signal: AbortSignal.timeout(6000), headers: { "user-agent": "Mozilla/5.0 IsaacAssistente/1.0", accept: "application/rss+xml, text/xml, */*" } });
       if (!r.ok) continue;
-      const items = parseRss(await r.text(), 8);
+      const items = parseRss(await r.text(), 30);
       if (items.length) { cache = { at: now, items }; return items; }
     } catch { /* tenta o próximo */ }
   }
@@ -44,5 +44,5 @@ export function parseNewsRequest(text) {
 
 export function formatNews(items) {
   if (!items.length) return "Não consegui buscar as notícias agora. Tente de novo em instantes.";
-  return "**Principais notícias agora:**\n" + items.slice(0, 6).map((x, i) => `${i + 1}. ${x.title}${x.source ? " — " + x.source : ""}`).join("\n");
+  return "**Principais notícias agora:**\n" + items.slice(0, 8).map((x, i) => `${i + 1}. ${x.title}${x.source ? " — " + x.source : ""}`).join("\n");
 }

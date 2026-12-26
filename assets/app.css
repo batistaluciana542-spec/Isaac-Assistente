@@ -176,3 +176,6 @@ html.theme-light .keys-modal{filter:none}
 .nw-item{display:flex;flex-direction:column;gap:.2rem;padding:.7rem .1rem;border-top:1px solid #333537;color:#e3e3e3;text-decoration:none;line-height:1.35}
 .nw-item:hover{color:#a8c7fa}
 .nw-item small{color:#9aa0a6;font-size:.72rem}
+.nw-card{display:flex;flex-direction:column;overflow:hidden;max-height:88dvh}
+.nw-card .keys-head{flex:0 0 auto}
+.nw-card #nw-list{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-right:.25rem}
