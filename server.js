@@ -28,6 +28,7 @@ import { searchPersistentLearning, formatLearningContext } from "./learning-sear
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
 import { localSkill, isConversationalReply } from "./local-skills.js";
 import { reviewDraft } from "./draft-review.js";
+import { parseWeatherRequest, answerWeather } from "./weather.js";
 import { fetchNews, parseNewsRequest, formatNews } from "./news.js";
 import { generateVapid, endpointAllowed, endpointHash, sendPush } from "./push.js";
 import { createKey, listKeys, revokeKey, findKey, parseKey, keyRate, LIMITS as KEY_LIMITS } from "./apikeys.js";
@@ -1561,6 +1562,14 @@ async function handleChat(b, progress=()=>{}){
    progress("pesquisando","Buscando a cotação do "+quote.name);
    const r=await answerQuote(quote);
    return finishAssistantTool({sessionId,rawQuestion,answer:r.answer,kind:"cotacao",intent:"COTACAO",sources:r.sources,searched:r.ok});
+  }
+  {
+   const wr=parseWeatherRequest(rawQuestion);
+   if(wr){
+    if(!wr.ask)progress("pesquisando","Buscando a previsão do tempo em "+wr.city);
+    const r=await answerWeather(wr);
+    return finishAssistantTool({sessionId,rawQuestion,answer:r.answer,kind:"clima",intent:"CLIMA",sources:r.sources,searched:r.ok});
+   }
   }
   if(parseNewsRequest(rawQuestion)){
    progress("pesquisando","Buscando as manchetes de hoje");
