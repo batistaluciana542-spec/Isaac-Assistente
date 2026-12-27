@@ -20,7 +20,7 @@
     deixar de ouvir justo quando o medidor ouviu você falando alto, o efeito se desliga sozinho e fica desligado. */
  const OFF_KEY='isaac_meter_off';
  let mPeak=0,mStream=null,mCtx=null,mAn=null,mRaf=0,mTimer=0,mFloor=0.01,mLevel=0,loudMs=0,lastT=0;
- const meterAllowed=()=>{try{return localStorage.getItem(OFF_KEY)!=='1'&&!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)}catch(_){return false}};
+ const meterAllowed=()=>{try{return localStorage.getItem(OFF_KEY)!=='1'&&!/Android/i.test(navigator.userAgent)&&!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)}catch(_){return false}};
  function stopMeter(){
   clearTimeout(mTimer);if(mRaf)cancelAnimationFrame(mRaf);mRaf=0;
   try{if(mStream)mStream.getTracks().forEach(t=>t.stop())}catch(_){}mStream=null;
@@ -63,6 +63,8 @@
  const ERR={'not-allowed':'Microfone bloqueado. Libere a permissão do microfone no navegador.','service-not-allowed':'Microfone bloqueado. Libere a permissão do microfone no navegador.','audio-capture':'Não encontrei um microfone neste aparelho.','network':'O reconhecimento de voz precisa de internet.'};
  document.addEventListener('isaac-voice-text',e=>{if(el&&!el.hidden&&el.dataset.state==='listening')el.querySelector('.vb-label').textContent='“'+String(e.detail).slice(-60)+'”'});
  document.addEventListener('isaac-voice-error',e=>{
+  // Qualquer erro do reconhecimento com o medidor ativo: o medidor é o suspeito. Desliga de vez.
+  if(mStream&&e.detail!=='no-speech'){try{localStorage.setItem(OFF_KEY,'1')}catch(_){}stopMeter()}
   if(e.detail==='no-speech'&&mStream&&loudMs>500){try{localStorage.setItem(OFF_KEY,'1')}catch(_){}stopMeter();if(window.IsaacApp)IsaacApp.toast('Desliguei o pulsar com a força da voz para ele não atrapalhar a escuta.');return}
   const m=ERR[e.detail];if(m&&window.IsaacApp)IsaacApp.toast(m)});
  document.addEventListener('isaac-voice',e=>{

@@ -1208,6 +1208,7 @@
                     voiceListening=false;
                     stopMicrophoneMonitor();
                     const code=event?.error||'erro_desconhecido';
+                    lastVoiceError=code;
                     try{document.dispatchEvent(new CustomEvent('isaac-voice-error',{detail:code}))}catch(_){ }
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('RECONHECIMENTO','SpeechRecognition: '+code);
                     if(!finalReceived&&!voiceBusy){
@@ -1387,7 +1388,7 @@
             const setActivity = t => { const a = document.getElementById('isaacActivity'); if (a) a.textContent = t; };
             // Conversa contínua: depois de cada resposta volta a ouvir sozinho, até a pessoa tocar de novo no botão
             // ou até 3 escutas seguidas sem ninguém falar. A tela fica acesa enquanto a conversa dura.
-            let emptyStreak = 0, hadQuestion = false, restartTimer = 0, wakeLock = null;
+            let lastVoiceError = '', errRetries = 0, emptyStreak = 0, hadQuestion = false, restartTimer = 0, wakeLock = null;
             async function holdScreen() { try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (_) { wakeLock = null; } }
             function releaseScreen() { try { if (wakeLock) wakeLock.release(); } catch (_) {} wakeLock = null; }
             document.addEventListener('visibilitychange', () => { if (!document.hidden && inlineMode) holdScreen(); });
@@ -1434,7 +1435,7 @@
                 }
                 if (!window.IsaacVoice.supported()) { IsaacApp.toast('O reconhecimento de voz não está disponível neste navegador.'); return; }
                 inlineMode = true;
-                emptyStreak = 0; hadQuestion = false;
+                emptyStreak = 0; hadQuestion = false; errRetries = 0; lastVoiceError = '';
                 holdScreen();
                 window.isaacWritingModeActive = false; // libera a fala enquanto a conversa por voz está ativa
                 IsaacApp.voiceState('listening');
@@ -1460,7 +1461,12 @@
                             if (emptyStreak >= 3) { IsaacApp.toast('Não ouvi nada. Toque no microfone para falar de novo.'); endInline(); }
                             else continueListening();
                         }
-                        else if (FALHAS[t]) { IsaacApp.toast(FALHAS[t]); endInline(); }
+                        else if (t === 'ERRO NA ESCUTA' && inlineMode && errRetries < 1 && ['aborted', 'audio-capture'].includes(lastVoiceError)) { errRetries++; continueListening(); } // falha passageira: tenta de novo uma vez
+                        else if (FALHAS[t]) {
+                            const why = { 'not-allowed': ' O navegador bloqueou o microfone: toque no cadeado ao lado do endereço e permita.', 'service-not-allowed': ' O navegador bloqueou o microfone: toque no cadeado ao lado do endereço e permita.', 'audio-capture': ' Nenhum microfone disponível ou ele está em uso por outro app.', 'network': ' Sem internet para o reconhecimento de voz.', 'aborted': ' A escuta foi interrompida.' }[lastVoiceError];
+                            IsaacApp.toast(t === 'ERRO NA ESCUTA' && lastVoiceError ? 'Não consegui usar o microfone (' + lastVoiceError + ').' + (why || '') : FALHAS[t]);
+                            endInline();
+                        }
                     }
                 }).observe(a, { childList: true, characterData: true, subtree: true });
             })();
