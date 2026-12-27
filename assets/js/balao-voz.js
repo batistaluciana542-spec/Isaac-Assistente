@@ -18,8 +18,11 @@
  document.addEventListener('isaac-voice-text',e=>{if(el&&!el.hidden&&el.dataset.state==='listening')el.querySelector('.vb-label').textContent='“'+String(e.detail).slice(-60)+'”'});
  document.addEventListener('isaac-voice-error',e=>{const m=ERR[e.detail];if(m&&window.IsaacApp)IsaacApp.toast(m)});
  document.addEventListener('isaac-voice',e=>{
-  const st=e.detail;const b=build();
+  const st=(e.detail&&e.detail.state)||e.detail;const txt=e.detail&&e.detail.text;const b=build();
   if(!LABELS[st]){b.hidden=true;b.dataset.state='idle';return}
-  b.dataset.state=st;b.hidden=false;b.querySelector('.vb-label').textContent=LABELS[st];
+  b.dataset.state=st;b.hidden=false;
+  let label=LABELS[st];
+  if(txt){const t=String(txt).replace(/\s+/g,' ').trim();label=t.charAt(0).toUpperCase()+t.slice(1);if(!/[.…]$/.test(label))label+='…'}
+  b.querySelector('.vb-label').textContent=label.slice(0,70);
  });
 })();

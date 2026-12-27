@@ -361,7 +361,7 @@
   const body=block.querySelector('.markdown-body');
   log('PERGUNTA',text);
   try{
-   const data=await Isaac.request(text,{signal:controller.signal,sessionId:chat.id,deep:settings.mode==='pro',onStatus:s=>{card.step(s);scrollToBottom(false);if(viaVoice)voiceState('thinking')}});
+   const data=await Isaac.request(text,{signal:controller.signal,sessionId:chat.id,deep:settings.mode==='pro',onStatus:s=>{card.step(s);scrollToBottom(false);if(viaVoice)voiceState('thinking',String(s&&(s.message||Isaac.activityLabel(s))||''))}});
    const answer=String(data&&data.answer||'').trim()||'Não consegui gerar uma resposta.';
    const sources=Isaac.cleanSources(data&&data.sources);
    const summary=card.finish(false);
@@ -485,13 +485,13 @@
  }
 
  /* ---------- Estado do microfone (cor e ícone do botão) ---------- */
- function voiceState(state){
+ function voiceState(state,detail){
   const btn=$('mic-btn');
   if(!btn)return;
   btn.dataset.voice=state;
   const label=state==='idle'?'Conversar por voz':(state==='listening'?'Parar de ouvir':'Parar a voz');
   btn.setAttribute('aria-label',label);btn.title=label;
-  try{document.dispatchEvent(new CustomEvent('isaac-voice',{detail:state}))}catch(_){}
+  try{document.dispatchEvent(new CustomEvent('isaac-voice',{detail:{state,text:detail||''}}))}catch(_){}
  }
 
  /* ---------- Ponte com a conversa por voz ---------- */
