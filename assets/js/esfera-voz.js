@@ -958,7 +958,14 @@
             }
             let voiceSessionId=localStorage.getItem('isaac-session-id')||crypto.randomUUID();
             localStorage.setItem('isaac-session-id',voiceSessionId);
-            function cleanVoiceText(text){return String(text||'').replace(/[*_#]/g,'').replaceAll('`','').replace(/\s+/g,' ').trim();}
+            function cleanVoiceText(text){
+                let t=String(text||'').replace(/[*_#]/g,'').replaceAll('`','').replace(/\s+/g,' ').trim();
+                // O reconhecimento às vezes escreve a pontuação ditada por extenso.
+                t=t.replace(/\s+(ponto de interrogação|ponto de exclamação|ponto final|interrogação)\s*[.?!]*$/i,(m,w)=>/interroga/i.test(w)?'?':(/exclama/i.test(w)?'!':'.')).trim();
+                // Só barulho/hesitação não é pergunta.
+                if(/^(hum+|hm+|mm+|é+|ãh?|uh+|ah+|eh+|hã)$/i.test(t))return '';
+                return t;
+            }
             function speakVoice(text){
  if(window.isaacWritingModeActive)return;
  const phrase=cleanVoiceText(text);
@@ -1102,6 +1109,7 @@
                 const activity=document.getElementById('isaacActivity');
                 if(activity)activity.textContent='OUVINDO';
                 voiceListening=true;
+                try{if(navigator.vibrate)navigator.vibrate(25)}catch(_){ } // um toquinho avisa que já está ouvindo
                 triggerSurge();
                 // Não abra getUserMedia ao mesmo tempo que SpeechRecognition.
                 // No Android isso pode fazer o reconhecimento encerrar sem entregar onresult.
@@ -1122,7 +1130,10 @@
                         // Parou de falar por um instante: encerra a escuta e manda o que ouviu (o navegador às vezes fica esperando).
                         clearTimeout(silenceTimer);
                         const rec=recognition;
-                        silenceTimer=setTimeout(()=>{try{rec&&rec.stop()}catch(_){ }},1600);
+                        const nWords=question.split(/\s+/).length;
+                        const unfinished=/\b(e|que|de|do|da|dos|das|o|a|os|as|um|uma|para|pra|com|mais|menos|em|no|na|por|ou|se|como|qual|quem|quanto|quando|onde)$/i.test(question);
+                        const wait=unfinished?2600:(nWords<=2?2200:1700); // frase incompleta ou muito curta: espera mais um pouco
+                        silenceTimer=setTimeout(()=>{try{rec&&rec.stop()}catch(_){ }},wait);
                         return;
                     }
                     clearTimeout(silenceTimer);heardText='';
