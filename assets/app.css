@@ -197,10 +197,7 @@ html.theme-light .keys-modal{filter:none}
 .vb-core{position:relative;z-index:1;width:2.6rem;height:2.6rem;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:3px;background:linear-gradient(135deg,#4285f4,#9b72cb 55%,#d96570);transition:transform .2s}
 .vb-core b{display:block;width:3px;height:6px;border-radius:2px;background:#fff;opacity:.95}
 .vb-ring{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(138,180,248,.7);opacity:0}
-/* escutando: anéis se expandindo e o centro respirando */
-#voice-bubble[data-state="listening"] .vb-ring{animation:vbRing 1.6s ease-out infinite}
-#voice-bubble[data-state="listening"] .vb-ring2{animation-delay:.8s}
-#voice-bubble[data-state="listening"] .vb-core{animation:vbBreath 1.2s ease-in-out infinite}
+/* escutando: parada; só se mexe com a força da voz (regras .vb-live mais abaixo) */
 /* falando: barrinhas dançando e o centro pulsando mais rápido */
 #voice-bubble[data-state="speaking"] .vb-core{animation:vbBreath .7s ease-in-out infinite}
 #voice-bubble[data-state="speaking"] .vb-core b{animation:vbBar .55s ease-in-out infinite}
