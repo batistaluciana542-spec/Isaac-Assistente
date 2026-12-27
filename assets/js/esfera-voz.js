@@ -1108,13 +1108,14 @@
                 recognition=new SR;
                 recognition.lang='pt-BR';
                 recognition.continuous=false;
-                recognition.interimResults=false;
+                recognition.interimResults=true; // mostra no balão o que está ouvindo, enquanto a pessoa fala
                 recognition.maxAlternatives=1;
                 let finalReceived=false;
                 recognition.onresult=async event=>{
                     if(finalReceived)return;
                     const question=cleanVoiceText(Array.from(event.results||[]).map(r=>r?.[0]?.transcript||'').join(' '));
                     if(!question)return;
+                    if(!Array.from(event.results||[]).some(r=>r&&r.isFinal)){try{document.dispatchEvent(new CustomEvent('isaac-voice-text',{detail:question}))}catch(_){ }return}
                     finalReceived=true;
                     voiceListening=false;
                     if(activity)activity.textContent='PENSANDO';
@@ -1174,6 +1175,7 @@
                     voiceListening=false;
                     stopMicrophoneMonitor();
                     const code=event?.error||'erro_desconhecido';
+                    try{document.dispatchEvent(new CustomEvent('isaac-voice-error',{detail:code}))}catch(_){ }
                     if(window.isaacMonitorAdd)window.isaacMonitorAdd('RECONHECIMENTO','SpeechRecognition: '+code);
                     if(!finalReceived&&!voiceBusy){
                         if(activity)activity.textContent=code==='no-speech'?'NÃO ENTENDI':'ERRO NA ESCUTA';
@@ -1355,7 +1357,7 @@
                     hadQuestion = false;
                     if (window.IsaacApp) IsaacApp.voiceState('listening');
                     startVoice();
-                }, 450);
+                }, 900);
             }
             function endInline() {
                 clearTimeout(restartTimer);

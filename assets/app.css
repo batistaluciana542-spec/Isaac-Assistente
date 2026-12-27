@@ -190,31 +190,21 @@ html.theme-light .keys-modal{filter:none}
 @keyframes splash-out{to{opacity:0;visibility:hidden}}
 @media (prefers-reduced-motion:reduce){#isaac-splash{animation-delay:.3s}#isaac-splash img{animation:none}}
 
-/* Balão da conversa por voz */
-#voice-bubble{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 6.2rem);z-index:40;display:flex;align-items:center;gap:.7rem;padding:.55rem 1.1rem .55rem .6rem;border-radius:999px;background:rgba(30,31,32,.94);border:1px solid #3c4043;color:#e3e3e3;font-size:.85rem;box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(8px);cursor:pointer}
+/* Balão da conversa por voz: pulsar grande e suave enquanto ouve e enquanto fala */
+#voice-bubble{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 6.2rem);z-index:40;display:flex;flex-direction:column;align-items:center;gap:.9rem;padding:1.1rem 1.6rem 1rem;border-radius:2rem;background:rgba(30,31,32,.94);border:1px solid #3c4043;color:#e3e3e3;font-size:.9rem;max-width:90vw;box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(8px);cursor:pointer}
 #voice-bubble[hidden]{display:none}
-.vb-orb{position:relative;width:2.6rem;height:2.6rem;flex:0 0 auto;display:flex;align-items:center;justify-content:center}
-.vb-core{position:relative;z-index:1;width:2.6rem;height:2.6rem;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:3px;background:linear-gradient(135deg,#4285f4,#9b72cb 55%,#d96570);transition:transform .2s}
-.vb-core b{display:block;width:3px;height:6px;border-radius:2px;background:#fff;opacity:.95}
-.vb-ring{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(138,180,248,.7);opacity:0}
-/* escutando: anéis se expandindo e o centro respirando */
-#voice-bubble[data-state="listening"] .vb-ring{animation:vbRing 1.6s ease-out infinite}
-#voice-bubble[data-state="listening"] .vb-ring2{animation-delay:.8s}
-#voice-bubble[data-state="listening"] .vb-core{animation:vbBreath 1.2s ease-in-out infinite}
-/* falando: barrinhas dançando e o centro pulsando mais rápido */
-#voice-bubble[data-state="speaking"] .vb-core{animation:vbBreath .7s ease-in-out infinite}
-#voice-bubble[data-state="speaking"] .vb-core b{animation:vbBar .55s ease-in-out infinite}
-#voice-bubble[data-state="speaking"] .vb-core b:nth-child(2){animation-delay:.1s}
-#voice-bubble[data-state="speaking"] .vb-core b:nth-child(3){animation-delay:.2s}
-#voice-bubble[data-state="speaking"] .vb-core b:nth-child(4){animation-delay:.3s}
-#voice-bubble[data-state="speaking"] .vb-core b:nth-child(5){animation-delay:.4s}
-#voice-bubble[data-state="speaking"] .vb-ring{animation:vbRing 1.1s ease-out infinite;border-color:rgba(217,101,112,.7)}
-#voice-bubble[data-state="speaking"] .vb-ring2{animation-delay:.55s}
-/* pensando: gira */
-#voice-bubble[data-state="thinking"] .vb-core{animation:vbSpin 1s linear infinite}
-#voice-bubble[data-state="thinking"] .vb-core b{height:4px}
-@keyframes vbRing{0%{transform:scale(1);opacity:.8}100%{transform:scale(1.9);opacity:0}}
-@keyframes vbBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
-@keyframes vbBar{0%,100%{height:5px}50%{height:20px}}
-@keyframes vbSpin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){#voice-bubble .vb-ring,#voice-bubble .vb-core,#voice-bubble .vb-core b{animation:none!important}}
+.vb-orb{position:relative;width:5.5rem;height:5.5rem;flex:0 0 auto;display:flex;align-items:center;justify-content:center}
+.vb-core{position:relative;z-index:1;width:5.5rem;height:5.5rem;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8ab4f8,#9b72cb 55%,#d96570);box-shadow:0 0 28px rgba(155,114,203,.55)}
+.vb-core b{display:none}
+.vb-ring{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(138,180,248,.55);opacity:0}
+.vb-label{max-width:16rem;text-align:center;line-height:1.35;overflow-wrap:anywhere}
+#voice-bubble[data-state="listening"] .vb-core{animation:vbBreath 2.4s ease-in-out infinite}
+#voice-bubble[data-state="listening"] .vb-ring{animation:vbRing 2.4s ease-out infinite}
+#voice-bubble[data-state="listening"] .vb-ring2{animation-delay:1.2s}
+#voice-bubble[data-state="speaking"] .vb-core{animation:vbBreath 1.8s ease-in-out infinite;box-shadow:0 0 36px rgba(217,101,112,.6)}
+#voice-bubble[data-state="speaking"] .vb-ring{animation:vbRing 1.8s ease-out infinite;border-color:rgba(217,101,112,.55)}
+#voice-bubble[data-state="speaking"] .vb-ring2{animation-delay:.9s}
+#voice-bubble[data-state="thinking"] .vb-core{animation:vbBreath 1.2s ease-in-out infinite;opacity:.8}
+@keyframes vbRing{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.8);opacity:0}}
+@keyframes vbBreath{0%,100%{transform:scale(.94)}50%{transform:scale(1.2)}}
+@media (prefers-reduced-motion:reduce){#voice-bubble .vb-ring,#voice-bubble .vb-core{animation:none!important}}

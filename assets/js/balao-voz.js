@@ -14,6 +14,9 @@
   document.body.appendChild(el);
   return el;
  }
+ const ERR={'not-allowed':'Microfone bloqueado. Libere a permissão do microfone no navegador.','service-not-allowed':'Microfone bloqueado. Libere a permissão do microfone no navegador.','audio-capture':'Não encontrei um microfone neste aparelho.','network':'O reconhecimento de voz precisa de internet.'};
+ document.addEventListener('isaac-voice-text',e=>{if(el&&!el.hidden&&el.dataset.state==='listening')el.querySelector('.vb-label').textContent='“'+String(e.detail).slice(-60)+'”'});
+ document.addEventListener('isaac-voice-error',e=>{const m=ERR[e.detail];if(m&&window.IsaacApp)IsaacApp.toast(m)});
  document.addEventListener('isaac-voice',e=>{
   const st=e.detail;const b=build();
   if(!LABELS[st]){b.hidden=true;b.dataset.state='idle';return}
