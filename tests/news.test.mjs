@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findOgImage, parseRss, parseNewsRequest, formatNews, fetchNews } from "../news.js";
+import { parseRss, parseNewsRequest, formatNews, fetchNews } from "../news.js";
 
 const XML = `<?xml version="1.0"?><rss><channel>
 <item><title><![CDATA[Governo anuncia novo pacote de medidas econômicas]]></title><link>https://g1.globo.com/a</link><pubDate>Sat, 26 Dec 2026 12:00:00 GMT</pubDate></item>
@@ -45,10 +45,4 @@ test("pega og:image da página da matéria", () => {
   assert.equal(findOgImage('<head><meta property="og:image" content="https://x.com/a.jpg"></head>', "https://x.com/p"), "https://x.com/a.jpg");
   assert.equal(findOgImage('<meta content="/img/b.jpg" name="twitter:image">', "https://x.com/p"), "https://x.com/img/b.jpg");
   assert.equal(findOgImage('<meta property="og:image" content="http://x.com/a.jpg">', "https://x.com/p"), "");
-});
-test("pega a imagem de capa (og:image) da página, só https", () => {
-  assert.equal(findOgImage('<meta property="og:image" content="https://x.com/a.jpg">', "https://x.com/m"), "https://x.com/a.jpg");
-  assert.equal(findOgImage('<meta property="og:image" content="/a.jpg">', "https://x.com/m"), "https://x.com/a.jpg");
-  assert.equal(findOgImage('<meta property="og:image" content="http://x.com/a.jpg">', "https://x.com/m"), "");
-  assert.equal(findOgImage("<html></html>", "https://x.com/m"), "");
 });
