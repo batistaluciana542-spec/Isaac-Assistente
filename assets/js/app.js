@@ -491,6 +491,7 @@
   btn.dataset.voice=state;
   const label=state==='idle'?'Conversar por voz':(state==='listening'?'Parar de ouvir':'Parar a voz');
   btn.setAttribute('aria-label',label);btn.title=label;
+  try{document.dispatchEvent(new CustomEvent('isaac-voice',{detail:state}))}catch(_){}
  }
 
  /* ---------- Ponte com a conversa por voz ---------- */

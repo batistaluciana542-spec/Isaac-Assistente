@@ -1,5 +1,5 @@
 /* Service worker do Isaac: deixa o app instalável e abrir rápido. Nunca guarda conversas nem chamadas de API. */
-const VERSION='isaac-v2';
+const VERSION='isaac-v3';
 const SHELL=['/assets/app.css','/assets/tailwind.css','/assets/isaac-icon.svg','/assets/icons/icon-192.png','/manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL).catch(()=>{})).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

@@ -1342,12 +1342,30 @@
             // ---- Modo de voz dentro do chat: não abre a esfera, a tela continua a mesma ----
             let inlineMode = false;
             const setActivity = t => { const a = document.getElementById('isaacActivity'); if (a) a.textContent = t; };
+            // Conversa contínua: depois de cada resposta volta a ouvir sozinho, até a pessoa tocar de novo no botão
+            // ou até 3 escutas seguidas sem ninguém falar. A tela fica acesa enquanto a conversa dura.
+            let emptyStreak = 0, hadQuestion = false, restartTimer = 0, wakeLock = null;
+            async function holdScreen() { try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (_) { wakeLock = null; } }
+            function releaseScreen() { try { if (wakeLock) wakeLock.release(); } catch (_) {} wakeLock = null; }
+            document.addEventListener('visibilitychange', () => { if (!document.hidden && inlineMode) holdScreen(); });
+            function continueListening() {
+                clearTimeout(restartTimer);
+                restartTimer = setTimeout(() => {
+                    if (!inlineMode || voiceBusy || voiceListening) return;
+                    hadQuestion = false;
+                    if (window.IsaacApp) IsaacApp.voiceState('listening');
+                    startVoice();
+                }, 450);
+            }
             function endInline() {
+                clearTimeout(restartTimer);
+                releaseScreen();
                 inlineMode = false;
                 if (!overlayOpen) window.isaacWritingModeActive = true; // volta a não falar em voz alta
                 if (window.IsaacApp) IsaacApp.voiceState('idle');
             }
             async function handleInlineQuestion(question) {
+                emptyStreak = 0; hadQuestion = true;
                 voiceBusy = true;
                 if (window.IsaacApp) IsaacApp.voiceState('thinking');
                 let answer = null;
@@ -1361,12 +1379,15 @@
                 if (inlineMode) { // segundo toque: para de ouvir, de pensar ou de falar
                     if (voiceBusy && !voiceListening && window.IsaacApp.abort) IsaacApp.abort();
                     inlineMode = false;
+                    clearTimeout(restartTimer);
                     stopVoice();
                     endInline();
                     return;
                 }
                 if (!window.IsaacVoice.supported()) { IsaacApp.toast('O reconhecimento de voz não está disponível neste navegador.'); return; }
                 inlineMode = true;
+                emptyStreak = 0; hadQuestion = false;
+                holdScreen();
                 window.isaacWritingModeActive = false; // libera a fala enquanto a conversa por voz está ativa
                 IsaacApp.voiceState('listening');
                 startVoice();
@@ -1384,7 +1405,14 @@
                         if (!inlineMode || !window.IsaacApp) return;
                         if (t === 'OUVINDO') IsaacApp.voiceState('listening');
                         else if (t === 'FALANDO') IsaacApp.voiceState('speaking');
-                        else if (t === 'PRONTO' || FALHAS[t]) { if (FALHAS[t]) IsaacApp.toast(FALHAS[t]); endInline(); }
+                        else if (t === 'NÃO ENTENDI') { /* quem decide é o PRONTO que vem logo depois */ }
+                        else if (t === 'PRONTO') {
+                            if (voiceBusy || voiceListening) continue;
+                            if (!hadQuestion) emptyStreak++;
+                            if (emptyStreak >= 3) { IsaacApp.toast('Não ouvi nada. Toque no microfone para falar de novo.'); endInline(); }
+                            else continueListening();
+                        }
+                        else if (FALHAS[t]) { IsaacApp.toast(FALHAS[t]); endInline(); }
                     }
                 }).observe(a, { childList: true, characterData: true, subtree: true });
             })();
