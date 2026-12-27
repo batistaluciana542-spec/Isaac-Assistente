@@ -26,10 +26,11 @@
   try{if(mStream)mStream.getTracks().forEach(t=>t.stop())}catch(_){}mStream=null;
   try{if(mCtx)mCtx.close()}catch(_){}mCtx=null;mAn=null;mLevel=0;loudMs=0;mPeak=0;
   if(el){el.style.removeProperty('--vb-level');el.classList.remove('vb-live')}
+  if(typeof stopActivity==='function')stopActivity();
  }
  function startMeter(){
   stopMeter();
-  if(!meterAllowed())return;
+  if(!meterAllowed()){startActivity();return}
   mTimer=setTimeout(async()=>{
    try{
     if(!el||el.dataset.state!=='listening')return;
@@ -60,6 +61,26 @@
   },700);
  }
  window.IsaacVoiceMeter={live:()=>!!mAn,peak:()=>mPeak};
+
+ /* Pulsar sem abrir o microfone de novo: usa os avisos do próprio reconhecimento de voz
+    (começou/terminou de falar) e cada palavra nova que chega. No Android é o jeito seguro. */
+ let aOn=false,aLevel=0,aRaf=0,aT=0;
+ function actLoop(t){
+  if(!el||el.dataset.state!=='listening'||(mAn)){aRaf=0;return}
+  const target=aOn?0.35+0.12*Math.sin(t/110)+0.08*Math.sin(t/47):0;
+  aLevel=Math.max(aLevel*0.9,target);
+  el.style.setProperty('--vb-level',Math.min(1,aLevel).toFixed(3));
+  aRaf=requestAnimationFrame(actLoop);
+ }
+ function startActivity(){el&&el.classList.add('vb-live');aOn=false;aLevel=0;if(!aRaf)aRaf=requestAnimationFrame(actLoop)}
+ function stopActivity(){if(aRaf)cancelAnimationFrame(aRaf);aRaf=0;aOn=false;aLevel=0}
+ document.addEventListener('isaac-voice-activity',e=>{
+  if(!el||el.dataset.state!=='listening'||mAn)return;
+  aOn=!!(e.detail&&e.detail.on);
+  const k=(e.detail&&e.detail.kick)||0;
+  if(k)aLevel=Math.min(1,Math.max(aLevel,0.55+Math.min(k,12)*0.04)); // palavra nova: um empurrão na bolinha
+  if(!aRaf)aRaf=requestAnimationFrame(actLoop);
+ });
  const ERR={'not-allowed':'Microfone bloqueado. Libere a permissão do microfone no navegador.','service-not-allowed':'Microfone bloqueado. Libere a permissão do microfone no navegador.','audio-capture':'Não encontrei um microfone neste aparelho.','network':'O reconhecimento de voz precisa de internet.'};
  document.addEventListener('isaac-voice-text',e=>{if(el&&!el.hidden&&el.dataset.state==='listening')el.querySelector('.vb-label').textContent='“'+String(e.detail).slice(-60)+'”'});
  document.addEventListener('isaac-voice-error',e=>{

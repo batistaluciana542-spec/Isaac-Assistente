@@ -1125,6 +1125,7 @@
                     const question=cleanVoiceText(Array.from(event.results||[]).map(r=>r?.[0]?.transcript||'').join(' '));
                     if(!question)return;
                     if(!Array.from(event.results||[]).some(r=>r&&r.isFinal)){
+                        try{document.dispatchEvent(new CustomEvent('isaac-voice-activity',{detail:{on:true,kick:Math.abs(question.length-heardText.length)}}))}catch(_){ }
                         heardText=question;
                         try{document.dispatchEvent(new CustomEvent('isaac-voice-text',{detail:question}))}catch(_){ }
                         // Parou de falar por um instante: encerra a escuta e manda o que ouviu (o navegador às vezes fica esperando).
@@ -1204,6 +1205,11 @@
                         if(window.isaacMonitorAdd)window.isaacMonitorAdd('ERRO',err?.message||'Não consegui processar sua solicitação.');
                     }
                 };
+                // Atividade da voz (para a bolinha pulsar com a fala sem abrir um segundo microfone, o que derruba a escuta no Android)
+                const act=(on)=>{try{document.dispatchEvent(new CustomEvent('isaac-voice-activity',{detail:{on}}))}catch(_){ }};
+                recognition.onspeechstart=()=>act(true);
+                recognition.onspeechend=()=>act(false);
+                recognition.onsoundend=()=>act(false);
                 recognition.onerror=event=>{
                     voiceListening=false;
                     stopMicrophoneMonitor();

@@ -190,7 +190,7 @@ export function smallTalk(text, opts = {}) {
   if (new RegExp("\\bquem (?:te|lhe) " + VERBO + "\\b").test(full) || new RegExp("\\bquem " + VERBO + " (?:voce|vc|o isaac)\\b").test(full)
     || /\bquem (e|eh) (o )?(seu )?(criador|dono|desenvolvedor|programador)\b/.test(full) || /\bquem (e|eh) (o )?(criador|dono|desenvolvedor|programador) (de )?(voce|vc|do isaac)\b/.test(full))
     return { answer: "Eu sou o Isaac, desenvolvido por Anthony.", kind: "identidade" };
-  if (/\bo que (voce )?(sabe|pode|consegue|faz) fazer\b|\bcomo (voce )?(pode|consegue) (me )?ajudar\b|\bpara que (voce )?serve\b|\bquais (sao )?(as )?(suas )?(funcoes|habilidades|capacidades)\b|^(me )?ajuda$|^o que voce faz$/.test(n))
+  if (/\bo que (voce )?(sabe|pode|consegue|faz) fazer\b|\bcomo (voce )?(pode|consegue) (me )?ajudar\b|\bpara que (voce|vc|o isaac|isaac) serve\b|\bquais (sao )?(as )?(suas )?(funcoes|habilidades|capacidades)\b|^(me )?ajuda$|^o que voce faz$/.test(n))
     return {
       answer: "Eu faço contas e conversões de unidades, respondo perguntas pesquisando na web e mostrando as fontes, lembro de fatos que você me conta, ajudo com compromissos, tarefas e lembretes, e converso por texto ou por voz. No modo Pro, eu sempre pesquiso antes de responder.",
       kind: "capacidades",
