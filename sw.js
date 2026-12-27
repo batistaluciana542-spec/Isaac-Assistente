@@ -1,5 +1,5 @@
 /* Service worker do Isaac: deixa o app instalável e abrir rápido. Nunca guarda conversas nem chamadas de API. */
-const VERSION='isaac-v3';
+const VERSION='isaac-v4';
 const SHELL=['/assets/app.css','/assets/tailwind.css','/assets/isaac-icon.svg','/assets/icons/icon-192.png','/manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL).catch(()=>{})).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -13,9 +13,8 @@ self.addEventListener('fetch',e=>{
  }
  if(url.pathname.startsWith('/assets/')){
   e.respondWith(caches.open(VERSION).then(async c=>{
-   const hit=await c.match(req);
-   const net=fetch(req).then(r=>{if(r.ok)c.put(req,r.clone());return r}).catch(()=>hit);
-   return hit||net;
+   // Rede primeiro: a atualização aparece na hora. Sem internet, usa a cópia guardada.
+   try{const r=await fetch(req);if(r.ok)c.put(req,r.clone());return r}catch(_){const hit=await c.match(req);if(hit)return hit;throw _}
   }));
  }
 });
