@@ -335,6 +335,20 @@
                     <span id="mic-permission-badge" class="text-[11px] px-2 py-0.5 rounded-full border border-[#333537] text-[#c4c7c5]">Verificando</span>
                 </button>
 
+                <div class="rounded-xl bg-[#131314] border border-[#333537] px-4 py-3 text-sm text-[#e3e3e3]">
+                    <button type="button" id="mic-test-btn" class="w-full flex items-center gap-3 text-left">
+                        <i data-lucide="audio-lines" class="w-4 h-4 text-blue-400"></i>
+                        <div class="flex-1">
+                            <div class="font-medium">Testar transcrição</div>
+                            <div class="text-[11px] text-[#c4c7c5]/60">Fale e veja na hora o que o aparelho entende, passo a passo</div>
+                        </div>
+                    </button>
+                    <div id="mic-test-box" class="hidden mt-3 text-xs leading-relaxed">
+                        <div id="mic-test-steps" class="space-y-1 mb-2"></div>
+                        <div id="mic-test-text" class="min-h-[2.5rem] rounded-lg bg-[#1e1f20] border border-[#333537] px-3 py-2 text-sm text-white"></div>
+                    </div>
+                </div>
+
                 <button type="button" data-action="open-monitor" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-[#131314] border border-[#333537] hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors text-left">
                     <i data-lucide="scroll-text" class="w-4 h-4 text-blue-400"></i>
                     <div class="flex-1">

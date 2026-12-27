@@ -55,3 +55,45 @@
  });
  read();
 })();
+
+/* Testar transcrição: roda o reconhecimento de voz sozinho, fora da conversa, e mostra cada etapa.
+   Serve para descobrir ONDE falha: microfone abriu? ouviu som? ouviu fala? chegou texto? */
+(function(){
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ let rec=null;
+ const STEPS=[['start','Escuta iniciada'],['audiostart','Microfone aberto'],['soundstart','Som detectado'],['speechstart','Fala detectada'],['result','Texto recebido']];
+ function paintSteps(done,err){
+  const box=$('mic-test-steps');if(!box)return;
+  box.innerHTML=STEPS.map(([k,l])=>'<div>'+(done[k]?'✅':'⬜')+' '+l+'</div>').join('')+(err?'<div class="text-red-300">❌ Erro: <b>'+err+'</b>'+explain(err)+'</div>':'');
+ }
+ function explain(code){
+  return ({'not-allowed':' — o navegador bloqueou o microfone (use “Permissão do microfone”)','service-not-allowed':' — o navegador bloqueou o serviço de voz','audio-capture':' — nenhum microfone disponível ou em uso por outro app','network':' — sem internet para o reconhecimento de voz','no-speech':' — o microfone abriu mas não ouviu fala (fale mais perto/alto)','aborted':' — a escuta foi interrompida','language-not-supported':' — idioma não suportado'})[code]||'';
+ }
+ function stop(){try{rec&&rec.abort()}catch(_){}rec=null}
+ function run(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const steps=$('mic-test-steps'),out=$('mic-test-text');
+  if(!SR){steps.innerHTML='<div class="text-red-300">❌ Este navegador não tem reconhecimento de voz. Use o Chrome.</div>';out.textContent='';return}
+  stop();
+  const done={};let err='';
+  out.textContent='Fale agora…';paintSteps(done,'');
+  rec=new SR();rec.lang='pt-BR';rec.continuous=false;rec.interimResults=true;rec.maxAlternatives=1;
+  const mark=k=>{done[k]=true;paintSteps(done,err)};
+  rec.onstart=()=>mark('start');rec.onaudiostart=()=>mark('audiostart');rec.onsoundstart=()=>mark('soundstart');rec.onspeechstart=()=>mark('speechstart');
+  rec.onresult=e=>{
+   mark('result');
+   const parts=Array.from(e.results).map(r=>r[0].transcript).join(' ').trim();
+   const conf=Array.from(e.results).filter(r=>r.isFinal).map(r=>r[0].confidence);
+   out.textContent=parts+(conf.length?'  (confiança '+Math.round(Math.max(...conf)*100)+'%)':'');
+  };
+  rec.onerror=e=>{err=e.error||'desconhecido';paintSteps(done,err);if(!done.result)out.textContent='Nada foi transcrito.'};
+  rec.onend=()=>{if(!done.result&&!err){err='no-speech';paintSteps(done,err);out.textContent='Nada foi transcrito.'}rec=null};
+  try{rec.start()}catch(x){err=(x&&x.name)||'erro ao iniciar';paintSteps(done,err)}
+ }
+ document.addEventListener('click',e=>{
+  if(!(e.target.closest&&e.target.closest('#mic-test-btn')))return;
+  e.preventDefault();$('mic-test-box').classList.remove('hidden');run();
+ });
+ document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-action="close-settings"]'))stop()});
+})();
