@@ -326,6 +326,15 @@
                     <p class="text-[11px] text-[#c4c7c5]/60 mt-1">Só é preciso se o servidor foi configurado com ISAAC_API_KEY. Fica guardada apenas neste aparelho.</p>
                 </div>
 
+                <button type="button" id="mic-permission-btn" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-[#131314] border border-[#333537] hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors text-left">
+                    <i data-lucide="mic" class="w-4 h-4 text-blue-400"></i>
+                    <div class="flex-1">
+                        <div class="font-medium">Permissão do microfone</div>
+                        <div id="mic-permission-status" class="text-[11px] text-[#c4c7c5]/60">Toque para permitir o uso do microfone</div>
+                    </div>
+                    <span id="mic-permission-badge" class="text-[11px] px-2 py-0.5 rounded-full border border-[#333537] text-[#c4c7c5]">Verificando</span>
+                </button>
+
                 <button type="button" data-action="open-monitor" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-[#131314] border border-[#333537] hover:bg-[#282a2c] text-[#e3e3e3] text-sm transition-colors text-left">
                     <i data-lucide="scroll-text" class="w-4 h-4 text-blue-400"></i>
                     <div class="flex-1">
@@ -400,6 +409,7 @@
     <script src="/assets/js/chaves.js"></script>
     <script src="/assets/js/painel.js"></script>
     <script src="/assets/js/balao-voz.js"></script>
+    <script src="/assets/js/permissoes.js"></script>
     <script src="/assets/js/noticias.js"></script>
     <script src="/assets/js/instalar.js"></script>
     <script src="/assets/js/esfera-voz.js"></script>
