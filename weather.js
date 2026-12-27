@@ -12,7 +12,13 @@ const CITY = "([a-z0-9][a-z0-9 .'-]{1,40}?)";
 export function parseWeatherRequest(input) {
   const n = norm(input).replace(/[?!.,;:]+/g, " ").replace(/\s+/g, " ").trim();
   if (!n || n.length > 90) return null;
-  if (/^(clima|previsao do tempo|como esta o tempo|temperatura|previsao)$/.test(n)) return { city: "", ask: true };
+  // Sem cidade ("clima", "como está o tempo aqui", "vai chover hoje?"): vale a localização do aparelho, se a pessoa permitiu.
+  const tomorrowAll = /\bamanha\b/.test(n);
+  const HERE = "(?: (?:aqui|por aqui|onde estou|na minha cidade|em minha cidade|perto de mim|na minha regiao))?(?: de hoje| hoje| agora| atual| amanha)?";
+  if (new RegExp(`^(?:me (?:diz|diga|fala|mostra) )?(?:qual (?:e )?)?(?:como (?:esta|ta) )?(?:a |o )?(?:previsao do tempo|previsao|clima|tempo|temperatura)${HERE}$`).test(n)
+    || new RegExp(`^(?:vai|ira) chover(?: hoje| amanha)?${HERE}$`).test(n)
+    || new RegExp(`^(?:esta|ta|vai estar|vai fazer) (?:calor|frio|quente|friozinho)${HERE}$`).test(n)
+    || new RegExp(`^(?:quantos graus|que temperatura) (?:esta fazendo|faz|esta)${HERE}$`).test(n)) return { here: true, tomorrow: tomorrowAll };
   const m = n.match(new RegExp(`^(?:me (?:diz|diga|fala|mostra) )?(?:qual (?:e )?)?(?:como (?:esta|ta) )?(?:a |o )?(?:previsao do tempo|previsao|clima|tempo|temperatura)(?: de hoje| hoje| agora| atual)?(?: (?:em|de|para|pra|na|no|da|do) ${CITY})?(?: hoje| agora| amanha)?$`))
     || n.match(new RegExp(`^(?:vai|ira) chover(?: hoje| amanha)? (?:em|na|no|em) ${CITY}(?: hoje| amanha)?$`))
     || n.match(new RegExp(`^(?:esta|ta|vai estar|vai fazer) (?:calor|frio|quente|friozinho) (?:em|na|no) ${CITY}(?: hoje| agora| amanha)?$`))
@@ -21,8 +27,7 @@ export function parseWeatherRequest(input) {
   // "tempo de cozimento", "tempo para chegar"...: com a palavra "tempo" só vale "em/na/no" + cidade
   if (/^(?:me (?:diz|diga|fala|mostra) )?(?:qual (?:e )?)?(?:como (?:esta|ta) )?(?:a |o )?tempo (?:de|para|pra|da|do) /.test(n)) return null;
   const city = (m[1] || "").replace(/\b(hoje|agora|amanha)$/, "").trim();
-  if (!city) return { city: "", ask: true };
-  if (/^(minha|sua|nossa|ele|ela|isso|voce|mim|geral)\b/.test(city)) return { city: "", ask: true };
+  if (!city || /^(minha|sua|nossa|ele|ela|isso|voce|mim|geral|aqui)\b/.test(city)) return { here: true, tomorrow: tomorrowAll };
   return { city, tomorrow: /amanha/.test(n) };
 }
 
@@ -32,10 +37,29 @@ async function getJson(fetchFn, url) {
   return r.json();
 }
 
-export async function fetchWeather(city, { fetchFn = fetch } = {}) {
-  const g = await getJson(fetchFn, `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=pt&format=json`);
-  const place = g?.results?.[0];
-  if (!place) return { ok: false, notFound: true };
+// Nome do lugar a partir das coordenadas (BigDataCloud, sem chave). Se falhar, usa um nome genérico.
+async function placeFromCoords(fetchFn, lat, lon) {
+  try {
+    const g = await getJson(fetchFn, `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=pt`);
+    const name = g?.city || g?.locality || g?.principalSubdivision || "";
+    return { name: name || "sua localização", admin1: name ? (g?.principalSubdivision && g.principalSubdivision !== name ? g.principalSubdivision : "") : "", country: g?.countryName || "", latitude: lat, longitude: lon };
+  } catch { return { name: "sua localização", admin1: "", country: "", latitude: lat, longitude: lon }; }
+}
+export function validGeo(geo) {
+  const lat = Number(geo?.lat), lon = Number(geo?.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return { lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 }; // ~1 km: não guardamos a posição exata
+}
+
+export async function fetchWeather(cityOrGeo, { fetchFn = fetch } = {}) {
+  let place;
+  if (typeof cityOrGeo === "object" && cityOrGeo) {
+    place = await placeFromCoords(fetchFn, cityOrGeo.lat, cityOrGeo.lon);
+  } else {
+    const g = await getJson(fetchFn, `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityOrGeo)}&count=1&language=pt&format=json`);
+    place = g?.results?.[0];
+    if (!place) return { ok: false, notFound: true };
+  }
   const f = await getJson(fetchFn, `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=3`);
   if (!f?.current || !f?.daily) return { ok: false };
   return { ok: true, place: { name: place.name, region: place.admin1 || "", country: place.country || "" }, current: f.current, daily: f.daily };
@@ -43,13 +67,15 @@ export async function fetchWeather(city, { fetchFn = fetch } = {}) {
 
 const r0 = v => Math.round(Number(v));
 export async function answerWeather(req, ctx = {}) {
+  const geo = req.here ? validGeo(ctx.geo) : null;
+  if (req.here && !geo) return { ok: false, answer: "Não consegui saber onde você está. Permita a localização do navegador para o Isaac, ou diga a cidade, por exemplo: “clima em Fortaleza”.", sources: [] };
   if (req.ask) return { ok: false, answer: "De qual cidade você quer saber o tempo? Por exemplo: “clima em Fortaleza”.", sources: [] };
   let w;
-  try { w = await fetchWeather(req.city, ctx); } catch { w = { ok: false }; }
+  try { w = await fetchWeather(geo || req.city, ctx); } catch { w = { ok: false }; }
   if (w.notFound) return { ok: false, answer: `Não encontrei a cidade “${req.city}”. Tente escrever o nome completo, por exemplo “clima em São Paulo”.`, sources: [] };
   if (!w.ok) return { ok: false, answer: "Não consegui buscar a previsão agora. Tente de novo em instantes.", sources: [] };
   const { place, current: c, daily: d } = w;
-  const where = [place.name, place.region].filter(Boolean).join(", ");
+  const where = geo && place.name === "sua localização" ? "sua localização" : [place.name, place.region].filter(Boolean).join(", ");
   const day = i => `${weatherText(d.weather_code[i])}, mínima ${r0(d.temperature_2m_min[i])}°C e máxima ${r0(d.temperature_2m_max[i])}°C, chance de chuva ${r0(d.precipitation_probability_max[i] ?? 0)}%`;
   const lines = [];
   if (req.tomorrow) {
@@ -60,5 +86,5 @@ export async function answerWeather(req, ctx = {}) {
     lines.push(`**Amanhã:** ${day(1)}.`);
   }
   const src = { title: "Open-Meteo – previsão do tempo", url: "https://open-meteo.com" };
-  return { ok: true, answer: lines.join("\n") + "\nFonte: Open-Meteo.", sources: [src] };
+  return { ok: true, answer: lines.join("\n") + "\nFonte: Open-Meteo." + (geo ? " Usei sua localização aproximada só para esta consulta; ela não fica guardada." : ""), sources: [src] };
 }

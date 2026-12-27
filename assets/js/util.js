@@ -122,7 +122,7 @@
     Usa /api/chat/stream (Server-Sent Events via fetch). Devolve o resultado final ("done"), ou null se o
     stream não estiver disponível — nesse caso quem chamou usa o /api/chat normal. */
  Isaac.streamChat=async function(opts){
-  const {question,sessionId,signal,onStatus,deep}=opts||{};
+  const {question,sessionId,signal,onStatus,deep,geo}=opts||{};
   let response;
   try{
    response=await fetch('/api/chat/stream',{
@@ -130,7 +130,7 @@
     headers:Isaac.headers({Accept:'text/event-stream'}),
     credentials:'same-origin',
     signal,
-    body:JSON.stringify({question,candidates:[question],sessionId:sessionId||'default',deep:deep===true})
+    body:JSON.stringify({question,candidates:[question],sessionId:sessionId||'default',deep:deep===true,geo:geo||undefined})
    });
   }catch(err){
    if(err&&err.name==='AbortError')throw err;
@@ -172,16 +172,41 @@
  };
 
  /* Pergunta ao Isaac: tenta o stream (com as etapas reais) e, se não houver, usa o chat normal. */
+ /* ---------- Localização para o clima ----------
+    Só pedimos a localização quando a pessoa pergunta do tempo SEM dizer a cidade ("clima", "vai chover hoje?",
+    "como está o tempo aqui?"). Vai junto só dessa pergunta, arredondada (~1 km), e o servidor não guarda. */
+ const plain=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[?!.,;:]+/g,' ').replace(/\s+/g,' ').trim();
+ Isaac.wantsLocalWeather=function(text){
+  const n=plain(text);if(!n||n.length>70)return false;
+  const HERE='(?: (?:aqui|por aqui|onde estou|na minha cidade|em minha cidade|perto de mim|na minha regiao))?(?: de hoje| hoje| agora| atual| amanha)?';
+  return new RegExp('^(?:me (?:diz|diga|fala|mostra) )?(?:qual (?:e )?)?(?:como (?:esta|ta) )?(?:a |o )?(?:previsao do tempo|previsao|clima|tempo|temperatura)'+HERE+'$').test(n)
+   ||new RegExp('^(?:vai|ira) chover(?: hoje| amanha)?'+HERE+'$').test(n)
+   ||new RegExp('^(?:esta|ta|vai estar|vai fazer) (?:calor|frio|quente|friozinho)'+HERE+'$').test(n)
+   ||new RegExp('^(?:quantos graus|que temperatura) (?:esta fazendo|faz|esta)'+HERE+'$').test(n);
+ };
+ Isaac.getGeo=function(){
+  return new Promise(resolve=>{
+   try{
+    if(!navigator.geolocation)return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+     p=>resolve({lat:p.coords.latitude,lon:p.coords.longitude}),
+     ()=>resolve(null),
+     {enableHighAccuracy:false,timeout:9000,maximumAge:10*60*1000}
+    );
+   }catch(_){resolve(null)}
+  });
+ };
  Isaac.request=async function(question,opts){
   const {signal,sessionId,onStatus,deep}=opts||{};
-  const streamed=await Isaac.streamChat({question,signal,sessionId,onStatus,deep});
+  const geo=Isaac.wantsLocalWeather(question)?await Isaac.getGeo():null;
+  const streamed=await Isaac.streamChat({question,signal,sessionId,onStatus,deep,geo});
   if(streamed)return streamed;
   const response=await fetch('/api/chat',{
    method:'POST',
    headers:Isaac.headers(),
    credentials:'same-origin',
    signal,
-   body:JSON.stringify({question,candidates:[question],sessionId:sessionId||'default',deep:deep===true})
+   body:JSON.stringify({question,candidates:[question],sessionId:sessionId||'default',deep:deep===true,geo:geo||undefined})
   });
   let data=null;
   try{data=await response.json()}catch(_){}

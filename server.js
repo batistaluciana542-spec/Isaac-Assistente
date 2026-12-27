@@ -1566,8 +1566,9 @@ async function handleChat(b, progress=()=>{}){
   {
    const wr=parseWeatherRequest(rawQuestion);
    if(wr){
-    if(!wr.ask)progress("pesquisando","Buscando a previsão do tempo em "+wr.city);
-    const r=await answerWeather(wr);
+    if(!wr.ask&&!wr.here)progress("pesquisando","Buscando a previsão do tempo em "+wr.city);
+    if(wr.here&&b.geo)progress("pesquisando","Buscando a previsão do tempo onde você está");
+    const r=await answerWeather(wr,{geo:b.geo});
     return finishAssistantTool({sessionId,rawQuestion,answer:r.answer,kind:"clima",intent:"CLIMA",sources:r.sources,searched:r.ok});
    }
   }
