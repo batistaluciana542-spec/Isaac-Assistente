@@ -1137,6 +1137,18 @@
                         return;
                     }
                     clearTimeout(silenceTimer);heardText='';
+                    // Filtro de ruído: descarta o que o reconhecimento "entendeu" de barulho de fundo.
+                    // 1) confiança muito baixa do próprio reconhecimento; 2) o microfone quase não captou voz (quando o medidor está ligado).
+                    {
+                        const conf=Math.max(0,...Array.from(event.results||[]).map(r=>Number(r&&r[0]&&r[0].confidence)||0));
+                        const peak=window.IsaacVoiceMeter&&window.IsaacVoiceMeter.live()?window.IsaacVoiceMeter.peak():null;
+                        if((conf>0&&conf<0.3)||(peak!==null&&peak<0.08)){
+                            if(window.isaacMonitorAdd)window.isaacMonitorAdd('RUIDO','Descartado como ruído de fundo (confiança '+conf.toFixed(2)+(peak!==null?', pico '+peak.toFixed(2):'')+'): '+question);
+                            heardText='';
+                            const a2=document.getElementById('isaacActivity');if(a2)a2.textContent='NÃO ENTENDI';
+                            return;
+                        }
+                    }
                     finalReceived=true;
                     voiceListening=false;
                     if(activity)activity.textContent='PENSANDO';

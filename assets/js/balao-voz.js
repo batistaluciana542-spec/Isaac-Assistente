@@ -19,12 +19,12 @@
     O microfone só é aberto um instante DEPOIS de o reconhecimento de voz começar. Se o reconhecimento
     deixar de ouvir justo quando o medidor ouviu você falando alto, o efeito se desliga sozinho e fica desligado. */
  const OFF_KEY='isaac_meter_off';
- let mStream=null,mCtx=null,mAn=null,mRaf=0,mTimer=0,mFloor=0.01,mLevel=0,loudMs=0,lastT=0;
+ let mPeak=0,mStream=null,mCtx=null,mAn=null,mRaf=0,mTimer=0,mFloor=0.01,mLevel=0,loudMs=0,lastT=0;
  const meterAllowed=()=>{try{return localStorage.getItem(OFF_KEY)!=='1'&&!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)}catch(_){return false}};
  function stopMeter(){
   clearTimeout(mTimer);if(mRaf)cancelAnimationFrame(mRaf);mRaf=0;
   try{if(mStream)mStream.getTracks().forEach(t=>t.stop())}catch(_){}mStream=null;
-  try{if(mCtx)mCtx.close()}catch(_){}mCtx=null;mAn=null;mLevel=0;loudMs=0;
+  try{if(mCtx)mCtx.close()}catch(_){}mCtx=null;mAn=null;mLevel=0;loudMs=0;mPeak=0;
   if(el){el.style.removeProperty('--vb-level');el.classList.remove('vb-live')}
  }
  function startMeter(){
@@ -49,6 +49,7 @@
      mFloor=mFloor*0.97+Math.min(rms,0.05)*0.03;
      const target=Math.max(0,Math.min(1,(rms-mFloor*1.5)/0.1));
      mLevel+= (target>mLevel?0.5:0.12)*(target-mLevel);
+     if(mLevel>mPeak)mPeak=mLevel;
      if(mLevel>0.35)loudMs+=t-lastT;
      lastT=t;
      el.style.setProperty('--vb-level',mLevel.toFixed(3));
@@ -58,6 +59,7 @@
    }catch(_){stopMeter()}
   },700);
  }
+ window.IsaacVoiceMeter={live:()=>!!mAn,peak:()=>mPeak};
  const ERR={'not-allowed':'Microfone bloqueado. Libere a permissão do microfone no navegador.','service-not-allowed':'Microfone bloqueado. Libere a permissão do microfone no navegador.','audio-capture':'Não encontrei um microfone neste aparelho.','network':'O reconhecimento de voz precisa de internet.'};
  document.addEventListener('isaac-voice-text',e=>{if(el&&!el.hidden&&el.dataset.state==='listening')el.querySelector('.vb-label').textContent='“'+String(e.detail).slice(-60)+'”'});
  document.addEventListener('isaac-voice-error',e=>{
