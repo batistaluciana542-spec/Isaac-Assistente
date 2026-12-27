@@ -40,3 +40,9 @@ test("pega a imagem da matéria (só https)", () => {
   assert.equal(it[2].image, "");
   assert.equal(it[3].image, "");
 });
+import { findOgImage } from "../news.js";
+test("pega og:image da página da matéria", () => {
+  assert.equal(findOgImage('<head><meta property="og:image" content="https://x.com/a.jpg"></head>', "https://x.com/p"), "https://x.com/a.jpg");
+  assert.equal(findOgImage('<meta content="/img/b.jpg" name="twitter:image">', "https://x.com/p"), "https://x.com/img/b.jpg");
+  assert.equal(findOgImage('<meta property="og:image" content="http://x.com/a.jpg">', "https://x.com/p"), "");
+});

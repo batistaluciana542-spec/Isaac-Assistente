@@ -36,6 +36,25 @@ export function parseRss(xml, max = 30) {
   return out;
 }
 
+// Quando o feed não traz foto, tenta pegar a imagem de capa (og:image) da própria página da matéria.
+export function findOgImage(html, base) {
+  const h = String(html || "").slice(0, 200000);
+  const tag = h.match(/<meta[^>]+(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image)["'][^>]*>/i);
+  const c = tag && (tag[0].match(/content=["']([^"']+)["']/i) || [])[1];
+  if (!c) return "";
+  try { const u = new URL(c.replace(/&amp;/g, "&"), base); return u.protocol === "https:" && u.href.length < 500 ? u.href : ""; } catch { return ""; }
+}
+async function addImages(items, fetchImpl) {
+  const todo = items.filter(x => !x.image && !/news\.google\./i.test(x.url)).slice(0, 20);
+  await Promise.all(todo.map(async it => {
+    try {
+      const r = await fetchImpl(it.url, { signal: AbortSignal.timeout(4000), headers: { "user-agent": "Mozilla/5.0 (compatible; IsaacBot/1.0)", accept: "text/html" } });
+      if (r.ok) it.image = findOgImage(await r.text(), it.url);
+    } catch { /* sem imagem */ }
+  }));
+  return items;
+}
+
 let cache = { at: 0, items: [] };
 export async function fetchNews(fetchImpl = fetch, now = Date.now()) {
   if (cache.items.length && now - cache.at < 10 * 60_000) return cache.items;
@@ -44,7 +63,7 @@ export async function fetchNews(fetchImpl = fetch, now = Date.now()) {
       const r = await fetchImpl(url, { signal: AbortSignal.timeout(6000), headers: { "user-agent": "Mozilla/5.0 IsaacAssistente/1.0", accept: "application/rss+xml, text/xml, */*" } });
       if (!r.ok) continue;
       const items = parseRss(await r.text(), 30);
-      if (items.length) { cache = { at: now, items }; return items; }
+      if (items.length) { await addImages(items, fetchImpl); cache = { at: now, items }; return items; }
     } catch { /* tenta o próximo */ }
   }
   return cache.items; // se tudo falhar, devolve o último que tinha (pode ser vazio)
