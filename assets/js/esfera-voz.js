@@ -1105,6 +1105,7 @@
                 triggerSurge();
                 // Não abra getUserMedia ao mesmo tempo que SpeechRecognition.
                 // No Android isso pode fazer o reconhecimento encerrar sem entregar onresult.
+                heardText='';clearTimeout(silenceTimer);
                 recognition=new SR;
                 recognition.lang='pt-BR';
                 recognition.continuous=false;
@@ -1115,7 +1116,16 @@
                     if(finalReceived)return;
                     const question=cleanVoiceText(Array.from(event.results||[]).map(r=>r?.[0]?.transcript||'').join(' '));
                     if(!question)return;
-                    if(!Array.from(event.results||[]).some(r=>r&&r.isFinal)){try{document.dispatchEvent(new CustomEvent('isaac-voice-text',{detail:question}))}catch(_){ }return}
+                    if(!Array.from(event.results||[]).some(r=>r&&r.isFinal)){
+                        heardText=question;
+                        try{document.dispatchEvent(new CustomEvent('isaac-voice-text',{detail:question}))}catch(_){ }
+                        // Parou de falar por um instante: encerra a escuta e manda o que ouviu (o navegador às vezes fica esperando).
+                        clearTimeout(silenceTimer);
+                        const rec=recognition;
+                        silenceTimer=setTimeout(()=>{try{rec&&rec.stop()}catch(_){ }},1600);
+                        return;
+                    }
+                    clearTimeout(silenceTimer);heardText='';
                     finalReceived=true;
                     voiceListening=false;
                     if(activity)activity.textContent='PENSANDO';
@@ -1182,6 +1192,13 @@
                     }
                 };
                 recognition.onend=()=>{
+                    clearTimeout(silenceTimer);
+                    if(!finalReceived&&!voiceBusy&&heardText&&recognition){
+                        // A escuta acabou sem entregar o texto final: usa o que já tinha sido ouvido.
+                        const t=heardText;heardText='';
+                        recognition.onresult({results:[Object.assign([{transcript:t}],{isFinal:true})]});
+                        return;
+                    }
                     voiceListening=false;
                     stopMicrophoneMonitor();
                     // Se houve transcrição, o fluxo de PENSANDO/resposta já está em andamento.
@@ -1343,6 +1360,7 @@
             }
             // ---- Modo de voz dentro do chat: não abre a esfera, a tela continua a mesma ----
             let inlineMode = false;
+            let heardText = '', silenceTimer = 0; // o que já foi ouvido nesta escuta, e o relógio do silêncio
             const setActivity = t => { const a = document.getElementById('isaacActivity'); if (a) a.textContent = t; };
             // Conversa contínua: depois de cada resposta volta a ouvir sozinho, até a pessoa tocar de novo no botão
             // ou até 3 escutas seguidas sem ninguém falar. A tela fica acesa enquanto a conversa dura.
@@ -1378,6 +1396,11 @@
             }
             function toggleInline() {
                 if (overlayOpen || !window.IsaacApp) return;
+                if (inlineMode && voiceListening && heardText) { // tocou enquanto ouvia e já havia fala: encerra a escuta e ENVIA
+                    clearTimeout(silenceTimer);
+                    try { recognition && recognition.stop(); } catch (_) {}
+                    return;
+                }
                 if (inlineMode) { // segundo toque: para de ouvir, de pensar ou de falar
                     if (voiceBusy && !voiceListening && window.IsaacApp.abort) IsaacApp.abort();
                     inlineMode = false;
