@@ -1133,7 +1133,7 @@
                         const rec=recognition;
                         const nWords=question.split(/\s+/).length;
                         const unfinished=/\b(e|que|de|do|da|dos|das|o|a|os|as|um|uma|para|pra|com|mais|menos|em|no|na|por|ou|se|como|qual|quem|quanto|quando|onde)$/i.test(question);
-                        const wait=unfinished?2600:(nWords<=2?2200:1700); // frase incompleta ou muito curta: espera mais um pouco
+                        const wait=1000; // 1 segundo de silêncio encerra a escuta e envia
                         silenceTimer=setTimeout(()=>{try{rec&&rec.stop()}catch(_){ }},wait);
                         return;
                     }
