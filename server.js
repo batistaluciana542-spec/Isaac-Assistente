@@ -346,9 +346,16 @@ function isInsufficientKnowledgeAnswer(text){
   || /\bconhecimento\s+(?:local|suficiente)\s+(?:para|pra)\s+responder\b/i.test(s)
   || /\bnao\s+consigo\s+responder\s+(?:isso|essa|a\s+pergunta)\b/i.test(s);
 }
+// Perguntas sobre números/estado "de agora" (PIB atual, cotação, quem é o presidente hoje…) não podem ser
+// respondidas de memória do modelo: os dados envelhecem e a resposta sairia sem fonte. Sem pesquisa, vale o aviso honesto.
+function needsFreshData(q){
+ const n=String(q||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ return /\b(atual|atuais|atualmente|hoje|agora|neste momento|recente|recentes|ultimo|ultima|ultimos|ultimas|este ano|esse ano)\b/.test(n)&&/\b(pib|inflacao|ipca|selic|juros|populacao|desemprego|taxa|preco|valor|cotacao|salario minimo|presidente|governador|prefeito|ministro|campeao|lider|ranking|resultado|placar|quantos|quanto)\b/.test(n);
+}
 async function modelKnowledgeFallback(question){
  const q=String(question||"").trim();
  if(!q)return "";
+ if(needsFreshData(q)){log("FALLBACK","Pergunta de dado atual: não respondo de memória do modelo",{question:q.slice(0,200)});return "";}
 
  // Primeiro tenta o modelo local, quando configurado.
  const localAttempts=localModelConfigured();
