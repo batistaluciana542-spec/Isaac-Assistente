@@ -844,7 +844,7 @@ async function searchWeb(query){
   "https://www.mojeek.com/search?q="+q,
   "https://www.google.com/search?q="+q+"&hl=pt-BR"
  ];
- const settled=await Promise.allSettled(targets.map(async target=>{
+ const jobs=targets.map(async target=>{
   try{
    return await withRetry(async(signal)=>{
     const r=await fetch(target,{headers:{"User-Agent":"Mozilla/5.0 (compatible; IsaacResearch/2.0)"},signal});
@@ -860,7 +860,19 @@ async function searchWeb(query){
     return out;
    },{retries:0,timeout:5000,baseDelay:0});
   }catch(e){log("SEARCH_WEB","Motor de busca falhou",{engine:new URL(target).hostname,error:String(e?.message||e).slice(0,100)});return [];}
- }));
+ });
+ // Não espera o motor mais lento: assim que um motor traz resultados de verdade, os outros têm só 0,7 s de prazo.
+ // (No Render, DuckDuckGo/Mojeek costumam estourar o tempo e seguravam a pesquisa inteira por 5 s.)
+ const results=targets.map(()=>[]);
+ await new Promise(resolve=>{
+  let pending=jobs.length,grace=false;
+  jobs.forEach((j,i)=>j.then(out=>{
+   results[i]=out||[];pending--;
+   if(pending===0)return resolve();
+   if(!grace&&results[i].length>=5){grace=true;setTimeout(resolve,700);}
+  },()=>{pending--;if(pending===0)resolve();}));
+ });
+ const settled=results.map(v=>({status:"fulfilled",value:v}));
  // Intercala os motores (1º de cada, 2º de cada…) e remove endereços repetidos, para não depender de um só.
  const lists=settled.map(x=>x.status==="fulfilled"?x.value:[]),merged=[],seen=new Set();
  for(let i=0;i<10;i++)for(const l of lists){const it=l[i];if(it&&!seen.has(it.url)){seen.add(it.url);merged.push(it);}}
@@ -1936,7 +1948,7 @@ async function handleChat(b, progress=()=>{}){
   progress("pesquisando","Não encontrei uma resposta local suficiente. Pesquisando na web para tentar ajudar");
   log("WEB_FALLBACK","Pesquisa automática acionada por falta de conhecimento local",{question:q.slice(0,1000),reason:explicitResearch?"pesquisa_explicita":statementNeedsResearch?"problema_declarado":needsAnswer?"pergunta_sem_resposta":"resposta_local_indisponivel"});
   const rp=gatedProgress(progress);
-  try{ const researchBudgetMs=Math.max(6000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||8000,8000));
+  try{ const researchBudgetMs=Math.max(6000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||10000,12000));
    r=await Promise.race([
     research(researchQuestion,conversationContext,rp),
     new Promise((_,reject)=>setTimeout(()=>{rp.stop();reject(new Error("Pesquisa excedeu o limite de "+researchBudgetMs+"ms."))},researchBudgetMs))
@@ -2859,7 +2871,7 @@ http.createServer(async(req,res)=>{
    const q=u.searchParams.get("q")?.trim();
    if(!q)return json(res,400,{error:"Informe uma pesquisa."});
    try{
-    const researchBudgetMs=Math.max(6000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||8000,8000));
+    const researchBudgetMs=Math.max(6000,Math.min(Number(process.env.ISAAC_RESEARCH_TIMEOUT_MS)||10000,12000));
     const r=await Promise.race([research(q),new Promise((_,reject)=>setTimeout(()=>reject(new Error("Pesquisa excedeu o limite de "+researchBudgetMs+"ms.")),researchBudgetMs))]);
     return json(res,200,{ok:true,query:q,searchQuery:r.searchQuery||"",queries:r.queries||[],analysis:r.analysis||{},results:Array.isArray(r.sources)?r.sources.map(s=>({title:s.title,url:s.url,score:s._score})):[]});
    }catch(e){
