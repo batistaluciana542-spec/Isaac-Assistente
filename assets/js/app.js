@@ -572,6 +572,10 @@
   defs.innerHTML='<defs><linearGradient id="isaac-spark-grad" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse"><stop stop-color="#4285F4"/><stop offset="0.5" stop-color="#9B72CB"/><stop offset="1" stop-color="#D96570"/></linearGradient></defs>';
   document.body.prepend(defs);
 
+  // Saudação do título conforme a hora do aparelho.
+  const hi=$('wt-hi');
+  if(hi){const h=new Date().getHours();hi.textContent=h>=5&&h<12?'Bom dia':h>=12&&h<18?'Boa tarde':'Boa noite'}
+
   load();
   applySettings();applyMode(false);
   renderChatList();renderActiveChat();
