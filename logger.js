@@ -48,13 +48,20 @@ async function loadPersistedLogs(){
   }
 }
 
+let persistFailures=0,persistOff=false;
 function persistEntry(entry){
-  if(!hasPersistence())return;
+  if(!hasPersistence()||persistOff)return;
   supabase(SUPABASE_TABLE,{
     method:"POST",
     headers:{"Prefer":"return=minimal"},
     body:JSON.stringify({id:entry.id,created_at:entry.time,entry})
-  }).catch(error=>console.error("[ISAAC][LOGGER] Falha ao salvar log:",error.message));
+  }).then(()=>{persistFailures=0;}).catch(error=>{
+    // Erro de tabela/coluna (400/404) não se resolve sozinho: avisa UMA vez e para de tentar, em vez de poluir o log a cada mensagem.
+    if(/HTTP (400|404)/.test(error.message)&&++persistFailures>=3){
+      persistOff=true;
+      console.error("[ISAAC][LOGGER] Logs no Supabase desligados: a tabela '"+SUPABASE_TABLE+"' não existe ou está diferente. Rode o arquivo supabase-isaac-logs.sql no SQL Editor do Supabase e reinicie o serviço.");
+    }else if(!persistOff)console.error("[ISAAC][LOGGER] Falha ao salvar log:",error.message);
+  });
 }
 
 export function log(type,message,meta={}){

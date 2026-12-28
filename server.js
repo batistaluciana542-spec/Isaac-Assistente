@@ -90,15 +90,18 @@ async function askGroq({messages,temperature=0.3,maxTokens=600,timeoutMs=12000}=
  }
  return null;
 }
+// Túnel/modelo fora do ar: a pausa cresce a cada falha seguida (1 min, 5 min, 15 min) em vez de tentar a cada minuto.
+let localFails=0;
+function localPause(){localFails++;return localFails<=1?60_000:localFails===2?300_000:900_000;}
 async function askLanguageModel({messages,temperature=0.3,maxTokens=600,timeoutMs=12000,think}={}){
  if(localModelConfiguredRaw()&&!engineIsDown("local")){
   try{
    const t=await askLocalModelRaw({messages,temperature,maxTokens,timeoutMs,think});
-   if(t&&String(t).trim())return t;
+   if(t&&String(t).trim()){localFails=0;return t;}
    // askLocalModelRaw devolve null (sem lançar) quando o Ollama/ngrok não responde.
-   engineTrip("local",60_000,"sem resposta do modelo próprio");
+   engineTrip("local",localPause(),"sem resposta do modelo próprio");
   }catch(e){
-   engineTrip("local",90_000,e?.message);
+   engineTrip("local",localPause(),e?.message);
    logError(e,{route:"language-model-local"});
   }
  }
@@ -842,15 +845,26 @@ async function searchApi(query){
   return [];
  }
 }
+// Disjuntor dos buscadores: o que falha seguido (403, 429, tempo esgotado) é pulado por um tempo, que dobra a cada nova falha.
+// Se todos estiverem pausados, tenta todos de novo (melhor tentar do que ficar sem pesquisa).
+const engineHealth=new Map();
+function engineSkip(host){const h=engineHealth.get(host);return !!(h&&h.until>Date.now());}
+function engineFail(host,hard){
+ const h=engineHealth.get(host)||{fails:0,until:0};h.fails++;
+ if(hard||h.fails>=2)h.until=Date.now()+Math.min(30*60_000,2*60_000*Math.pow(2,Math.max(0,h.fails-1)));
+ engineHealth.set(host,h);
+}
 async function searchWeb(query){
  const apiItems=await searchApi(query);
  if(apiItems.length)return apiItems;
- const q=encodeURIComponent(query),targets=[
+ const q=encodeURIComponent(query),allTargets=[
   "https://html.duckduckgo.com/html/?q="+q+"&kl=br-pt",
   "https://www.bing.com/search?q="+q+"&setlang=pt-BR&cc=BR",
   "https://www.mojeek.com/search?q="+q,
   "https://www.google.com/search?q="+q+"&hl=pt-BR"
  ];
+ let targets=allTargets.filter(t=>!engineSkip(new URL(t).hostname));
+ if(!targets.length)targets=allTargets;
  const jobs=targets.map(async target=>{
   try{
    return await withRetry(async(signal)=>{
@@ -864,9 +878,13 @@ async function searchWeb(query){
      if(!out.some(x=>x.url===url))out.push({title:title.slice(0,180),url});
     }
     log("SEARCH_WEB","Motor de busca respondeu",{engine:new URL(target).hostname,results:out.length});
+    if(out.length)engineHealth.delete(new URL(target).hostname);else engineFail(new URL(target).hostname,false);
     return out;
    },{retries:0,timeout:5000,baseDelay:0});
-  }catch(e){log("SEARCH_WEB","Motor de busca falhou",{engine:new URL(target).hostname,error:String(e?.message||e).slice(0,100)});return [];}
+  }catch(e){
+   const msg=String(e?.message||e);
+   engineFail(new URL(target).hostname,/HTTP (403|429)/.test(msg));
+   log("SEARCH_WEB","Motor de busca falhou",{engine:new URL(target).hostname,error:msg.slice(0,100)});return [];}
  });
  // Não espera o motor mais lento: assim que um motor traz resultados de verdade, os outros têm só 0,7 s de prazo.
  // (No Render, DuckDuckGo/Mojeek costumam estourar o tempo e seguravam a pesquisa inteira por 5 s.)
@@ -2299,7 +2317,7 @@ if(answer&&needsLiveData(contextualQuestion)&&searched&&(r.sources||[]).length&&
  }else{
   // Se o Groq estiver deliberadamente desativado, mantém o comportamento local.
   answer=firstIsaacAnswer;
-  log("GROK","Gate não aplicado porque o Groq está desativado ou sem configuração",{sessionId});
+  log("GROK","Gate total não aplicado (o Groq só revisa o rascunho do Isaac)",{sessionId,groqLigado:isGroqEnabled(),groqConfigurado:Boolean(grokConfigured()),gateTotal:groqGateAll===true});
  }
  
  if(looksLikeReviewLeak(answer)){
