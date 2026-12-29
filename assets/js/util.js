@@ -189,7 +189,7 @@
    try{
     if(!navigator.geolocation)return resolve(null);
     navigator.geolocation.getCurrentPosition(
-     p=>resolve({lat:p.coords.latitude,lon:p.coords.longitude}),
+     p=>{resolve({lat:p.coords.latitude,lon:p.coords.longitude});try{window.dispatchEvent(new CustomEvent('isaac-geo'))}catch(_){}},
      ()=>resolve(null),
      {enableHighAccuracy:false,timeout:9000,maximumAge:10*60*1000}
     );

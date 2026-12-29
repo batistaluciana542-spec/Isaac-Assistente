@@ -123,6 +123,8 @@ def("massa", [
   ["lb|libra|libras", 0.45359237], ["oz|onca|oncas", 0.028349523125], ["tonelada|toneladas|t", 1000],
 ]);
 def("volume", [["l|litro|litros", 1], ["ml|mililitro|mililitros", 0.001], ["galao|galoes", 3.785411784]]);
+def("volume", [["xicara|xicaras", 0.24], ["csopa", 0.015], ["ccha", 0.005]]);
+def("velocidade", [["kmh", 1 / 3.6], ["mph", 0.44704], ["ms", 1], ["nos|no", 0.514444]]);
 def("tempo", [
   ["s|segundo|segundos", 1], ["min|minuto|minutos", 60], ["h|hora|horas", 3600], ["dia|dias", 86400], ["semana|semanas", 604800],
 ]);
@@ -136,6 +138,8 @@ const PRETTY = {
   tonelada: ["tonelada", "toneladas"], toneladas: ["tonelada", "toneladas"], t: ["tonelada", "toneladas"],
   l: ["litro", "litros"], litro: ["litro", "litros"], litros: ["litro", "litros"], ml: ["mililitro", "mililitros"], mililitro: ["mililitro", "mililitros"], mililitros: ["mililitro", "mililitros"],
   galao: ["galão", "galões"], galoes: ["galão", "galões"],
+  xicara: ["xícara", "xícaras"], xicaras: ["xícara", "xícaras"], csopa: ["colher de sopa", "colheres de sopa"], ccha: ["colher de chá", "colheres de chá"],
+  kmh: ["km/h", "km/h"], mph: ["milha por hora", "milhas por hora"], ms: ["m/s", "m/s"],
   s: ["segundo", "segundos"], segundo: ["segundo", "segundos"], segundos: ["segundo", "segundos"], min: ["minuto", "minutos"], minuto: ["minuto", "minutos"], minutos: ["minuto", "minutos"],
   h: ["hora", "horas"], hora: ["hora", "horas"], horas: ["hora", "horas"], dia: ["dia", "dias"], dias: ["dia", "dias"], semana: ["semana", "semanas"], semanas: ["semana", "semanas"],
 };
@@ -144,10 +148,19 @@ const TEMP_NAME = { C: "°C", F: "°F", K: "K" };
 const pretty = (u, value) => { const p = PRETTY[u]; if (!p) return u; return Math.abs(value) === 1 ? p[0] : p[1]; };
 
 export function convertUnits(text) {
-  const q = norm(text).replace(/[?!]+/g, " ").replace(/(\d),(\d)/g, "$1.$2").replace(/°|º/g, "").replace(/\bgraus?\b/g, "").replace(/\s+/g, " ").trim();
-  const m = q.match(/(-?\d+(?:\.\d+)?)\s*([a-z]+)\s+(?:em|para|pra|to|na|no)\s+([a-z]+)\b/);
-  if (!m) return null;
-  const value = Number(m[1]), from = m[2], to = m[3];
+  const q = norm(text).replace(/[?!]+/g, " ").replace(/(\d),(\d)/g, "$1.$2").replace(/°|º/g, "").replace(/\bgraus?\b/g, "")
+    .replace(/\bcolher(?:es)?\s+de\s+sopa\b/g, "csopa").replace(/\bcolher(?:es)?\s+de\s+cha\b/g, "ccha")
+    .replace(/\bkm\s*\/\s*h\b|\bquilometros?\s+por\s+hora\b/g, "kmh").replace(/\bmilhas?\s+por\s+hora\b/g, "mph").replace(/\bm\s*\/\s*s\b|\bmetros?\s+por\s+segundo\b/g, "ms")
+    .replace(/\s+/g, " ").trim();
+  // "em/para": "10 milhas em km". Pergunta pelo destino: "quantos km são 10 milhas", "quantos ml tem 1 xícara".
+  let m = q.match(/(-?\d+(?:\.\d+)?)\s*([a-z]+)\s+(?:em|para|pra|to|na|no)\s+([a-z]+)\b/);
+  let value, from, to;
+  if (m) { value = Number(m[1]); from = m[2]; to = m[3]; }
+  else {
+    m = q.match(/^(?:quantos?|quantas?)\s+([a-z]+)\s+(?:sao|tem|vale|valem|da|dao|equivale|equivalem|ha)\s+(?:em\s+)?(-?\d+(?:\.\d+)?)\s*([a-z]+)\b/);
+    if (!m) return null;
+    to = m[1]; value = Number(m[2]); from = m[3];
+  }
   // Temperatura
   if (TEMP[from] && TEMP[to]) {
     const a = TEMP[from], b = TEMP[to];
@@ -161,6 +174,77 @@ export function convertUnits(text) {
   const r = value * u1.factor / u2.factor;
   const shown = Math.abs(r) >= 1000 ? Number(r.toFixed(2)) : Number(r.toPrecision(6));
   return { answer: `${formatNumber(value)} ${pretty(from, value)} ${Math.abs(value) === 1 ? "equivale" : "equivalem"} a ${formatNumber(shown)} ${pretty(to, shown)}.`, kind: "conversao" };
+}
+
+/* ---------- Contas do dia a dia (desconto, gorjeta, média, divisão, frações) ---------- */
+const money = v => formatNumber(Number(v.toFixed(2)));
+const NUM = "(\\d+(?:\\.\\d+)?)";
+export function solveEveryday(text) {
+  const q = norm(text).replace(/[?!]+/g, " ").replace(/(\d),(\d)/g, "$1.$2").replace(/r\$\s*/g, "").replace(/\s+/g, " ").trim().replace(/\.$/, "");
+  if (!q || /\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2}/.test(q)) return null;
+  const pct = "(?:%|por\\s*cento)";
+  let m;
+  // "30 é quantos % de 120", "qual a porcentagem de 30 em 120", "30 representa quantos por cento de 120"
+  m = q.match(new RegExp(`^(?:quanto\\s+e\\s+)?${NUM}\\s+(?:e|eh|representa|equivale a)\\s+quantos?\\s*${pct}\\s+d[eo]s?\\s+${NUM}$`))
+    || q.match(new RegExp(`^(?:qual\\s+(?:e\\s+)?a\\s+)?porcentagem\\s+d[eo]s?\\s+${NUM}\\s+(?:em|de|sobre)\\s+${NUM}$`));
+  if (m) {
+    const a = Number(m[1]), b = Number(m[2]);
+    if (b === 0) return null;
+    return { answer: `${formatNumber(a)} é ${formatNumber(Number((a / b * 100).toFixed(2)))}% de ${formatNumber(b)}.`, kind: "porcentagem" };
+  }
+  // Desconto: "200 com 15% de desconto", "15% de desconto em 200", "descontar 15% de 200"
+  m = q.match(new RegExp(`^(?:quanto\\s+(?:fica|fica\\s+o|e)\\s+)?${NUM}\\s+com\\s+${NUM}\\s*${pct}\\s+de\\s+(desconto|acrescimo|aumento|gorjeta)$`))
+    || q.match(new RegExp(`^(?:quanto\\s+(?:fica|e)\\s+)?${NUM}\\s*${pct}\\s+de\\s+(desconto|acrescimo|aumento|gorjeta)\\s+(?:em|de|sobre|para)\\s+${NUM}$`));
+  if (m) {
+    const first = q.match(new RegExp(`^(?:quanto\\s+(?:fica|fica\\s+o|e)\\s+)?${NUM}\\s+com`));
+    const base = first ? Number(m[1]) : Number(m[3]), p = first ? Number(m[2]) : Number(m[1]), kind = first ? m[3] : m[2];
+    return everydayPct(base, p, kind);
+  }
+  m = q.match(new RegExp(`^(descontar|desconta|diminuir|diminui|reduzir|reduz|tirar|tira|aumentar|aumenta|acrescentar|acrescenta|somar|soma)\\s+${NUM}\\s*${pct}\\s+(?:de|em|do|no|ao)\\s+${NUM}$`));
+  if (m) {
+    const down = /^(desc|dimin|reduz|tir)/.test(m[1]);
+    return everydayPct(Number(m[3]), Number(m[2]), down ? "desconto" : "acrescimo");
+  }
+  // Gorjeta: "gorjeta de 10% em 85,50", "10% de gorjeta em 85,50"
+  m = q.match(new RegExp(`^(?:quanto\\s+(?:e|fica)\\s+(?:a\\s+)?)?(?:gorjeta\\s+de\\s+${NUM}\\s*${pct}|${NUM}\\s*${pct}\\s+de\\s+gorjeta)\\s+(?:em|de|sobre|para|na)\\s+${NUM}$`));
+  if (m) return everydayPct(Number(m[3]), Number(m[1] ?? m[2]), "gorjeta");
+  // Média: "média de 7, 8 e 9"
+  m = q.match(/^(?:qual\s+(?:e\s+)?a\s+|calcul\w+\s+a\s+)?media\s+(?:de|entre|dos|das)?\s*((?:\d+(?:\.\d+)?(?:\s*(?:,|;|e|ou|\s)\s*)?)+)$/);
+  if (m) {
+    const nums = (m[1].match(/\d+(?:\.\d+)?/g) || []).map(Number);
+    if (nums.length >= 2) return { answer: `A média de ${nums.map(formatNumber).join(", ").replace(/, ([^,]*)$/, " e $1")} é ${formatNumber(Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(4)))}.`, kind: "conta" };
+  }
+  // Dividir a conta: "dividir 100 por 3 pessoas", "100 dividido entre 3"
+  m = q.match(new RegExp(`^(?:dividir|divide|racha|rachar)\\s+${NUM}\\s+(?:por|entre|com)\\s+(\\d+)(?:\\s+(?:pessoas|amigos|partes))?$`))
+    || q.match(new RegExp(`^${NUM}\\s+dividido\\s+entre\\s+(\\d+)(?:\\s+(?:pessoas|amigos|partes))?$`));
+  if (m) {
+    const total = Number(m[1]), n = Number(m[2]);
+    if (n >= 1) return { answer: `Dividindo ${formatNumber(total)} por ${n}, cada um fica com ${money(total / n)}.`, kind: "conta" };
+  }
+  // Frações: "1/3 de 90", "metade de 80", "um terço de 90", "dobro de 7", "triplo de 7"
+  m = q.match(new RegExp(`^(?:quanto\\s+(?:e|vale)\\s+)?(\\d+)\\s*\\/\\s*(\\d+)\\s+d[eoa]s?\\s+${NUM}$`));
+  if (m && Number(m[2]) !== 0) {
+    const r = Number(m[1]) / Number(m[2]) * Number(m[3]);
+    return { answer: `${m[1]}/${m[2]} de ${formatNumber(Number(m[3]))} é ${formatNumber(Number(r.toFixed(4)))}.`, kind: "conta" };
+  }
+  m = q.match(new RegExp(`^(?:quanto\\s+(?:e|vale)\\s+)?(?:(?:o|a)\\s+)?(?:(um|uma|dois|duas|tres)\\s+)?(metade|terco|tercos|quarto|quartos|quinto|quintos|decimo|decimos|dobro|triplo|quadruplo)\\s+d[eoa]s?\\s+${NUM}$`));
+  if (m) {
+    const wordN = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3 }[m[1]] || 1;
+    const part = { metade: 1 / 2, terco: 1 / 3, tercos: 1 / 3, quarto: 1 / 4, quartos: 1 / 4, quinto: 1 / 5, quintos: 1 / 5, decimo: 1 / 10, decimos: 1 / 10, dobro: 2, triplo: 3, quadruplo: 4 }[m[2]];
+    const mult = /^(dobro|triplo|quadruplo)$/.test(m[2]) ? 1 : wordN;
+    const base = Number(m[3]);
+    const nome = { metade: "A metade", terco: "Um terço", tercos: `${wordN === 1 ? "Um" : wordN === 2 ? "Dois" : "Três"} terços`, quarto: "Um quarto", quartos: `${wordN === 1 ? "Um" : wordN === 2 ? "Dois" : "Três"} quartos`, quinto: "Um quinto", quintos: `${wordN === 1 ? "Um" : wordN === 2 ? "Dois" : "Três"} quintos`, decimo: "Um décimo", decimos: `${wordN === 1 ? "Um" : wordN === 2 ? "Dois" : "Três"} décimos`, dobro: "O dobro", triplo: "O triplo", quadruplo: "O quádruplo" }[m[2]];
+    return { answer: `${nome} de ${formatNumber(base)} ${wordN > 1 && mult === wordN ? "são" : "é"} ${formatNumber(Number((base * part * mult).toFixed(4)))}.`, kind: "conta" };
+  }
+  return null;
+}
+function everydayPct(base, p, kind) {
+  const delta = base * p / 100;
+  const sinal = kind === "desconto";
+  const total = sinal ? base - delta : base + delta;
+  const nome = kind === "gorjeta" ? "A gorjeta de" : sinal ? "O desconto de" : "O acréscimo de";
+  const fim = kind === "gorjeta" ? `é ${money(delta)}; o total com gorjeta fica ${money(total)}` : `é ${money(delta)}; o valor final fica ${money(total)}`;
+  return { answer: `${nome} ${formatNumber(p)}% sobre ${formatNumber(base)} ${fim}.`, kind: "porcentagem" };
 }
 
 /* ---------- Conversa básica ---------- */
@@ -263,7 +347,7 @@ export function timeFacts(text) {
 export function localSkill(text, opts = {}) {
   const raw = String(text || "").trim();
   if (!raw || raw.length > 400) return null;
-  return smallTalk(raw, opts) || timeFacts(raw) || convertUnits(raw) || solveMath(raw);
+  return smallTalk(raw, opts) || timeFacts(raw) || convertUnits(raw) || solveEveryday(raw) || solveMath(raw);
 }
 
 // Resposta curta a uma pergunta que o próprio Isaac fez ("Sim tenho", "não", "com certeza", "um pouco").

@@ -1,7 +1,7 @@
 // Testes das habilidades locais (contas, conversões, conversa básica). Rodar: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { solveMath, convertUnits, smallTalk, localSkill, formatNumber, timeFacts } from "../local-skills.js";
+import { solveMath, convertUnits, smallTalk, localSkill, formatNumber, timeFacts, solveEveryday } from "../local-skills.js";
 
 const ans = (f, q) => { const r = f(q); return r ? r.answer : null; };
 
@@ -150,4 +150,31 @@ test("frase longa com 'minha mãe… e eu quero' não vira fato aprendido", asyn
   assert.equal(extractFact("Minha mãe colocou family link no meu celular e eu quero pegar meu Minecraft de volta, como eu faço isso?"), null);
   assert.equal(extractFact("Minha mãe colocou filme de meu celular e eu quero"), null);
   assert.equal(extractFact("Meu nome é Ana")?.value, "Ana");
+});
+
+test("conversões em forma de pergunta e medidas de cozinha", () => {
+  assert.match(ans(localSkill, "quantos km são 10 milhas"), /10 milhas equivalem a 16,0934 quilômetros/);
+  assert.match(ans(localSkill, "quantos quilos são 150 libras"), /68,0389 quilos/);
+  assert.match(ans(localSkill, "quantos ml tem 1 xícara"), /240 mililitros/);
+  assert.match(ans(localSkill, "quantos ml tem 2 colheres de sopa"), /30 mililitros/);
+  assert.match(ans(localSkill, "100 km/h em mph"), /62,1371 milhas por hora/);
+  assert.match(ans(localSkill, "quantos graus fahrenheit são 25 celsius"), /77 °F/);
+  assert.equal(ans(localSkill, "quantos dias tem o mês"), null);
+});
+
+test("desconto, gorjeta, porcentagem inversa, média, divisão e frações", () => {
+  assert.match(ans(solveEveryday, "200 com 15% de desconto"), /desconto de 15% sobre 200 é 30; o valor final fica 170/);
+  assert.match(ans(solveEveryday, "aumentar 10% em 80"), /final fica 88/);
+  assert.match(ans(solveEveryday, "gorjeta de 10% em 85,50"), /é 8,55; o total com gorjeta fica 94,05/);
+  assert.equal(ans(solveEveryday, "30 é quantos % de 120"), "30 é 25% de 120.");
+  assert.equal(ans(solveEveryday, "média de 7, 8 e 9"), "A média de 7, 8 e 9 é 8.");
+  assert.equal(ans(solveEveryday, "dividir 100 por 3 pessoas"), "Dividindo 100 por 3, cada um fica com 33,33.");
+  assert.equal(ans(solveEveryday, "1/3 de 90"), "1/3 de 90 é 30.");
+  assert.equal(ans(solveEveryday, "metade de 80"), "A metade de 80 é 40.");
+  assert.equal(ans(solveEveryday, "o dobro de 7"), "O dobro de 7 é 14.");
+  assert.equal(ans(solveEveryday, "dois terços de 90"), "Dois terços de 90 são 60.");
+  // não pega o que não é conta
+  assert.equal(solveEveryday("15/03/2026"), null);
+  assert.equal(solveEveryday("qual a capital da França"), null);
+  assert.equal(solveEveryday("200 dividido por 0 pessoas"), null);
 });

@@ -88,3 +88,21 @@ export async function answerWeather(req, ctx = {}) {
   const src = { title: "Open-Meteo – previsão do tempo", url: "https://open-meteo.com" };
   return { ok: true, answer: lines.join("\n") + "\nFonte: Open-Meteo." + (geo ? " Usei sua localização aproximada só para esta consulta; ela não fica guardada." : ""), sources: [src] };
 }
+
+// Resumo curto para o cartão da tela inicial: temperatura, condição e nome do lugar. Cache de 10 min por ~1 km.
+const miniCache = new Map();
+export async function miniWeather(geoIn, { fetchFn = fetch, now = Date.now } = {}) {
+  const geo = validGeo(geoIn);
+  if (!geo) return { ok: false, error: "geo" };
+  const key = geo.lat + "," + geo.lon;
+  const hit = miniCache.get(key);
+  if (hit && now() - hit.at < 10 * 60 * 1000) return hit.value;
+  let w;
+  try { w = await fetchWeather(geo, { fetchFn }); } catch { return { ok: false, error: "fetch" }; }
+  if (!w?.ok) return { ok: false, error: "fetch" };
+  const name = w.place.name === "sua localização" ? "" : w.place.name;
+  const value = { ok: true, temp: Math.round(Number(w.current.temperature_2m)), code: Number(w.current.weather_code), text: weatherText(w.current.weather_code), place: name };
+  if (miniCache.size > 300) miniCache.clear();
+  miniCache.set(key, { at: now(), value });
+  return value;
+}

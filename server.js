@@ -28,7 +28,7 @@ import { searchPersistentLearning, formatLearningContext } from "./learning-sear
 import { analyzeQuery, composeAnswer, composeAnswerDetailed, extractMainText, stripCitationMarkers, isFailureAnswer, lifeAnswer, lifeKind } from "./qa.js";
 import { localSkill, isConversationalReply } from "./local-skills.js";
 import { reviewDraft } from "./draft-review.js";
-import { parseWeatherRequest, answerWeather } from "./weather.js";
+import { parseWeatherRequest, answerWeather, miniWeather } from "./weather.js";
 import { fetchNews, parseNewsRequest, formatNews } from "./news.js";
 import { generateVapid, endpointAllowed, endpointHash, sendPush } from "./push.js";
 import { createKey, listKeys, revokeKey, findKey, parseKey, keyRate, LIMITS as KEY_LIMITS } from "./apikeys.js";
@@ -2689,6 +2689,12 @@ http.createServer(async(req,res)=>{
    return json(res,200,{ok:true});
   }
   if(u.pathname==="/api/noticias"&&req.method==="GET")return json(res,200,{ok:true,items:await fetchNews()});
+  if(u.pathname==="/api/clima"){
+   if(req.method!=="POST")return json(res,405,{ok:false,error:"Use POST."});
+   const body=await readBody(req).catch(()=>({}));
+   const r=await miniWeather(body?.geo);
+   return json(res,r.ok?200:(r.error==="geo"?400:502),r);
+  }
   if(u.pathname==="/api/keys"||u.pathname==="/api/keys/revoke"){
    const user=await userFromRequest(req);
    if(!user)return json(res,401,{ok:false,error:"Entre na sua conta para gerenciar chaves de API.",code:"login_required"});

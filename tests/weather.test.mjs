@@ -52,3 +52,17 @@ test("clima sem cidade usa a localização do aparelho", async () => {
   const semGeo = await answerWeather({ here: true }, { fetchFn: f });
   assert.match(semGeo.answer, /Permita a localização/);
 });
+
+test("resumo do cartão: temperatura, condição e lugar, com cache", async () => {
+  const { miniWeather } = await import("../weather.js");
+  let calls = 0;
+  const f = async url => { calls++; return url.includes("bigdatacloud")
+    ? { ok: true, json: async () => ({ city: "Fortaleza", principalSubdivision: "Ceará", countryName: "Brasil" }) }
+    : fakeFetch(url); };
+  const a = await miniWeather({ lat: -3.7312, lon: -38.5271 }, { fetchFn: f });
+  assert.deepEqual(a, { ok: true, temp: 30, code: 2, text: "parcialmente nublado", place: "Fortaleza" });
+  const n = calls;
+  await miniWeather({ lat: -3.7312, lon: -38.5271 }, { fetchFn: f });
+  assert.equal(calls, n, "segunda chamada vem do cache");
+  assert.equal((await miniWeather({ lat: 999, lon: 0 }, { fetchFn: f })).error, "geo");
+});
