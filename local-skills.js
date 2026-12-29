@@ -276,7 +276,7 @@ export function smallTalk(text, opts = {}) {
     return { answer: "Eu sou o Isaac, desenvolvido por Anthony.", kind: "identidade" };
   if (/\bo que (voce )?(sabe|pode|consegue|faz) fazer\b|\bcomo (voce )?(pode|consegue) (me )?ajudar\b|\bpara que (voce|vc|o isaac|isaac) serve\b|\bquais (sao )?(as )?(suas )?(funcoes|habilidades|capacidades)\b|^(me )?ajuda$|^o que voce faz$/.test(n))
     return {
-      answer: "Eu faço contas e conversões de unidades, respondo perguntas pesquisando na web e mostrando as fontes, lembro de fatos que você me conta, ajudo com compromissos, tarefas e lembretes, e converso por texto ou por voz. No modo Pro, eu sempre pesquiso antes de responder.",
+      answer: "Eu faço contas e conversões de unidades, respondo perguntas pesquisando na web e mostrando as fontes, lembro de fatos que você me conta, ajudo com compromissos, tarefas e lembretes, ligo timer e cronômetro, mostro notícias, cotações e o clima, e converso por texto ou por voz. No modo Pro, eu sempre pesquiso antes de responder.",
       kind: "capacidades",
     };
   if (/\b(conta|conte|me conta|me conte|diga|fale|manda|mande)\b.*\bpiada\b|^(uma )?piada$/.test(n)) {

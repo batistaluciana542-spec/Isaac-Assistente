@@ -198,6 +198,9 @@
  };
  Isaac.request=async function(question,opts){
   const {signal,sessionId,onStatus,deep}=opts||{};
+  // Timer e cronômetro rodam no aparelho: respondem na hora, sem servidor.
+  const timerReply=window.IsaacTimer&&IsaacTimer.handle(question);
+  if(timerReply)return timerReply;
   const geo=Isaac.wantsLocalWeather(question)?await Isaac.getGeo():null;
   const streamed=await Isaac.streamChat({question,signal,sessionId,onStatus,deep,geo});
   if(streamed)return streamed;

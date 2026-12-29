@@ -377,7 +377,7 @@ export async function runPrimorisAction(question,owner,opts={}){
   const db=await getDB(owner);
 
   if(action.type==="list_events"){
-    const items=db.events.filter(x=>!action.date||x.date===action.date);
+    const items=db.events.filter(x=>!x.timer&&(!action.date||x.date===action.date));
     const answer=items.length
       ? "Você tem "+items.length+" compromisso"+(items.length===1?"":"s")+": "+items.map((x,i)=>(i+1)+". "+x.title+(x.date?" em "+x.date:"")+(x.time?" às "+x.time:"")).join("; ")+"."
       : (action.date?"Não há compromissos salvos para "+action.date+".":"Você não tem compromissos salvos.");
@@ -666,6 +666,32 @@ export async function checkUpcomingEvents({now=new Date(),windowMinutes=60,grace
     upcoming.push({event,minutes,start,sentKey});
   }
   return upcoming;
+}
+
+// ---- Aviso de reserva do timer do app: vira um lembrete invisível (não aparece em compromissos) que o push já entende ----
+const hhmm=d=>new Intl.DateTimeFormat("en-GB",{timeZone:TZ,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(d);
+export async function scheduleTimerEvent({owner,id,endsAt,title},{now=Date.now()}={}){
+  const end=Number(endsAt);
+  const key="timer:"+String(id||"").slice(0,40);
+  if(!id||!Number.isFinite(end)||end<=now||end-now>24*3600*1000+60000)return {ok:false,error:"datas"};
+  const db=await getDB(owner);
+  db.events=db.events.filter(x=>x.id!==key);
+  // O aviso dispara até 1 min antes da hora cheia marcada; por isso marcamos 1 min depois do fim, arredondado para cima: nunca adianta.
+  const at=new Date(Math.ceil((end+60000)/60000)*60000);
+  const name=String(title||"Timer acabou").replace(/\s+/g," ").trim().slice(0,100)||"Timer acabou";
+  db.events=db.events.filter(x=>!(x.timer&&zonedToDate(x.date,x.time).getTime()<now-3600000));
+  if(db.events.filter(x=>x.timer).length>=10)return {ok:false,error:"limite"};
+  db.events.push({id:key,title:"Lembrete: "+name,date:localDateISO(at),time:hhmm(at),description:"",createdAt:new Date(now).toISOString(),source:"isaac-timer",reminder:true,timer:true});
+  await save(db);
+  return {ok:true};
+}
+export async function cancelTimerEvent({owner,id}){
+  const db=await getDB(owner);
+  const key="timer:"+String(id||"").slice(0,40);
+  const before=db.events.length;
+  db.events=db.events.filter(x=>x.id!==key);
+  if(db.events.length!==before)await save(db);
+  return {ok:true,removed:before-db.events.length};
 }
 
 export async function markEventProactive(eventId,stamp,owner){

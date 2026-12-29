@@ -7,7 +7,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { URL } from "node:url";
 import { buildQueries, buildSearchQuery, buildResearchPlan, buildResearchContext, sanitizeWebText, rankSources, extractMainTerms, normalize } from "./researcher.js";
 import { runTools, formatToolResult } from "./tools.js";
-import { runPrimorisAction, primorisStats, recentProactiveNotifications, getUserDb, persistUserDb, panelData, panelAction, checkUpcomingEvents, markEventProactive, saveProactiveNotification, hasNotification } from "./primoris-capabilities.js";
+import { runPrimorisAction, primorisStats, recentProactiveNotifications, getUserDb, persistUserDb, panelData, panelAction, checkUpcomingEvents, markEventProactive, scheduleTimerEvent, cancelTimerEvent, saveProactiveNotification, hasNotification } from "./primoris-capabilities.js";
 import { authInfo, userFromRequest } from "./auth.js";
 import { loadMemory, saveMemory } from "./memory.js";
 import { decide, analyzeQuestion, learnFromExchange, buildLocalAnswer, extractCorrection, extractFact, applyFeedback } from "./brain.js";
@@ -2689,6 +2689,17 @@ http.createServer(async(req,res)=>{
    return json(res,200,{ok:true});
   }
   if(u.pathname==="/api/noticias"&&req.method==="GET")return json(res,200,{ok:true,items:await fetchNews()});
+  if(u.pathname==="/api/timer"){
+   if(req.method!=="POST")return json(res,405,{ok:false,error:"Use POST."});
+   const user=await userFromRequest(req);
+   if(!user)return json(res,401,{ok:false,error:"Sem login: o timer funciona só neste aparelho.",code:"login_required"});
+   const body=await readBody(req).catch(()=>({}));
+   const id=String(body?.id||"").replace(/[^\w-]/g,"").slice(0,40);
+   if(body?.action==="cancel"){return json(res,200,await cancelTimerEvent({owner:user.id,id}));}
+   if(body?.action!=="start")return json(res,400,{ok:false,error:"Ação inválida."});
+   const r=await scheduleTimerEvent({owner:user.id,id,endsAt:Number(body.endsAt),title:String(body.title||"")});
+   return json(res,r.ok?200:400,r);
+  }
   if(u.pathname==="/api/clima"){
    if(req.method!=="POST")return json(res,405,{ok:false,error:"Use POST."});
    const body=await readBody(req).catch(()=>({}));
